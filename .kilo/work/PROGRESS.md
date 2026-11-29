@@ -45,6 +45,116 @@ Plan of record: `.kilo/plans/1795976866433-commodities-inventories-calendar-plan
   restored clean.
 - Next: land the Slice 0 PR; only then start Slice 1 (schema/catalog foundation).
 
+## Commodities/inventories/calendar — Slice 1 foundation (complete locally)
+
+Plan: `.kilo/plans/1795976866433-commodities-inventories-calendar-plan.md`.
+Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
+
+- `MetricDefinition`: `entity_dimension`, `fixed_entity_code`, `entity_type`,
+  `dimension_filters`; `MetricsCatalog` rejects invalid entity_type, fixed+dimension
+  conflicts, and dimension filters on FRED/EIA series sources.
+- SQLite: entity vocabulary adds `commodity`; metric vocabulary adds `commodity`/
+  `inventory` categories and `Weekly`/`Daily` frequencies; new `dbe_economic_events`
+  table with `(source, source_event_id)` uniqueness and three indexes.
+- `SchemaInitializer` now rebuilds legacy `dbe_entities`/`dbe_metrics` (foreign-keys-off,
+  id-preserving) before the DDL script, dropping dependent views first; tiers_written is
+  migrated independently.
+- Config: 111 IMF PCPS commodity entities + 6 FRED benchmark commodities + 23 Eurostat
+  countries, 148 aliases, 21 metrics; new `config/calendar.json` (TE country map, skip list,
+  730/90-day windows).
+- Evidence (observed): build 0 warnings; 425 Core + 167 Web tests pass;
+  `verify.sh --enforce-coverage` -> 100.0% lines and branches, `verify: ok`;
+  mutation (disable metrics rebuild) fails `Initialize_MigratesLegacyVocabularyAndPreservesIds`;
+  scratch `init-db`/`check-db` -> integrity ok, 16 dbe tables.
+- Next: Slice 2 (DBnomics commodities/inventories extraction).
+
+## Commodities/inventories/calendar — Slice 2 extraction (complete locally)
+
+- `DBnomicsExtractor` uses catalog `dimension_filters` when present, else the legacy
+  provider indicator key; tests assert both request shapes.
+- `DataTransformer` selects entities by `entity_dimension`, honours `fixed_entity_code`,
+  and skips unknown commodity codes without registering them as countries.
+- `PeriodParser` reports exact dates as `Daily`.
+- End-to-end scratch DB (`/tmp/kilo/slice2.db`): PCPS USD 82 series/32,440 obs/82 entities;
+  PCPS index 110 series/43,656 obs; Eurostat total 37 series/4,892 obs (DEU monthly values);
+  0 commodity codes registered as countries.
+- Evidence: `verify.sh --enforce-coverage` -> 100% line/branch, `verify: ok`.
+- Next: Slice 3 (FRED/EIA extractors, composite dispatch, missing-key skip).
+
+## Commodities/inventories/calendar — Slice 3 keyed sources (complete locally)
+
+- `FredExtractor` (daily, `/fred/series/observations`) and `EiaExtractor` (v2
+  `/v2/seriesid/...`) implement `ISeriesSource`, share an internal retrying
+  `HttpJsonFetcher`, and skip with a warning when the key is absent.
+- `CompositeSeriesSource` routes by catalog provider (FRED/EIA/else DBnomics); CLI and Web
+  wiring switched to it. `AppConfig` exposes `FRED_API_KEY`/`EIA_API_KEY`.
+- `PeriodParser` adds ISO weekly (`YYYY-Www`) with `ISOWeek.GetWeeksInYear` validation.
+- Evidence: `verify.sh --enforce-coverage` -> 100% line/branch, `verify: ok`;
+  missing-key CLI UAT exit 0 with warnings and 0 observations.
+- Live FRED/EIA extraction un-runnable (no keys in environment); parsers tested with canned
+  payloads (missing values, `.` marker, weekly dates).
+- Next: Slice 4 (Trading Economics calendar ingestion).
+
+## Commodities/inventories/calendar — Slice 4 calendar ingestion (complete locally)
+
+- `CalendarConfig` (country map/skip/windows), `TradingEconomicsParser`,
+  `TradingEconomicsCalendarSource` (keyed, skips without key), `EconomicEventStore`
+  (upsert on `(source, source_event_id)`, skips unseeded entities), `CalendarSyncService`
+  (30-day chunks, country mapping).
+- CLI `calendar sync [--from] [--to]` seeds entities, initializes the schema, and reports
+  fetched/mapped/stored/skipped; `TRADING_ECONOMICS_API_KEY` via `AppConfig`; `--from` flag
+  registered in the doc guard.
+- Evidence: 14 calendar tests pass; `verify.sh --enforce-coverage` -> 100% line/branch,
+  `verify: ok`; scratch CLI no-key run exit 0, `fetched=0 stored=0`, 0 event rows.
+- Live Trading Economics sync un-runnable (no key); parser/store/sync covered with fixtures.
+- Next: Slice 5 (calendar API, page, chat tool, runner job).
+
+## Commodities/inventories/calendar — Slice 5 read surfaces (complete locally)
+
+- `EconomicEventStore` implements `IEconomicCalendarReader` with window/entity/category/
+  importance/limit filtering; `WebReadModel.GetCalendarAsync` caches it; `/api/calendar`
+  validates the window and clamps the limit.
+- `Calendar.razor` page with from/to/entity/category/min-importance filters and a nav link;
+  `get_calendar` chat tool wired through `ChatTools`, `ChatOrchestrator`, and Web DI.
+- Evidence: `verify.sh --enforce-coverage` -> 465 Core + Web tests, 100% line/branch,
+  `verify: ok`. Live UAT on a scratch host: `/api/calendar` returned the seeded CPI event,
+  inverted window -> 400, `/calendar` -> 200.
+- Browser interaction for the page remains Playwright-opt-in (not run here).
+- Next: Slice 6 (docs, CHANGELOG, final gate).
+
+## Commodities/inventories/calendar — Slice 6 docs + final gate (complete locally)
+
+- README (features, quick start, lake note, Web UI, API, configuration, tests, links),
+  `EXPLAINER.md` (catalog entity selection + keyed sources + calendar module),
+  `docs/DEV_GUIDE.md` (calendar commands/config/section), new `docs/DATA_SOURCES.md`,
+  and `CHANGELOG.md` updated.
+- Final gate: `verify.sh --enforce-coverage` -> 465 Core + 167 Web tests, Core/Cli/Web
+  100% lines and branches, `verify: ok`.
+- Lake parity (monthly): Eurostat total -> 4,892 obs; silver 1 partition/4,892 rows;
+  gold 4,892; `lake rebuild` reconciled 4,892. Weekly parity un-runnable (no EIA key).
+- Live Trading Economics sync un-runnable (no key); the no-key path is verified.
+
+## Commodities/inventories — calendar dropped; live keyed verification (2026-11-29)
+
+- User decision: Trading Economics is paid and will not be used. Removed Slice 4 (TE
+  config/parser/source/store/sync, `calendar sync`) and the Slice 5 calendar surfaces
+  (`dbe_economic_events`, `IEconomicCalendarReader`, `/api/calendar`, `/calendar`,
+  `get_calendar`), plus their tests/config/docs.
+- Removed the invalid daily gold metric (`GOLDPMGBD228NLBM` -> HTTP 400; FRED retired the
+  LBMA series). Gold stays available via monthly IMF PCPS. Totals: 46 metrics, 218
+  entities.
+- `AppConfig` reads `EIA_API_KEY` or `EIA_API`; `config/appsettings.json` now holds the
+  user's `FRED_API_KEY`/`EIA_API` (kept uncommitted).
+- Security: `HttpJsonFetcher` redacts `api_key`/`apikey`/`c` query values in retry logs;
+  the leaked key was scrubbed from local logs. Rotate the FRED key because it appeared in
+  an earlier log/tool output.
+- Live FRED/EIA extraction: 11 metrics, 48,965 observations, exit 0 (Brent 91.8 on
+  2026-11-24; US crude 418,906 MBBL on 2026-11-20); no key in logs.
+- Weekly lake parity: EIA crude 1,925 -> silver 1 partition/1,925 -> gold 1,925 ->
+  rebuild 1,925.
+- Gate: build 0 warnings; full suite green; Core/Cli/Web 100% lines and branches;
+  `verify: ok`.
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

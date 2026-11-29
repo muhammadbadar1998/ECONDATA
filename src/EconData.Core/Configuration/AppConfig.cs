@@ -30,6 +30,8 @@ public sealed class AppConfig
     public string MetricsConfigPath { get; init; } = DefaultMetricsConfigPath;
     public string EntitiesConfigPath { get; init; } = DefaultEntitiesConfigPath;
     public string DbNomicsBaseUrl { get; init; } = DefaultDbNomicsBaseUrl;
+    public string FredApiKey { get; init; } = string.Empty;
+    public string EiaApiKey { get; init; } = string.Empty;
     public string SqliteVecExtensionPath { get; init; } = DefaultSqliteVecExtensionPath;
     public string OllamaHost { get; init; } = DefaultOllamaHost;
     public string OllamaEmbeddingModel { get; init; } = DefaultOllamaEmbeddingModel;
@@ -56,6 +58,8 @@ public sealed class AppConfig
             MetricsConfigPath = configuration["CONFIG_PATH"] ?? DefaultMetricsConfigPath,
             EntitiesConfigPath = configuration["ECONDATA_ENTITIES_PATH"] ?? DefaultEntitiesConfigPath,
             DbNomicsBaseUrl = (configuration["DBNOMICS_BASE_URL"] ?? DefaultDbNomicsBaseUrl).TrimEnd('/'),
+            FredApiKey = (configuration["FRED_API_KEY"] ?? string.Empty).Trim(),
+            EiaApiKey = (configuration["EIA_API_KEY"] ?? configuration["EIA_API"] ?? string.Empty).Trim(),
             SqliteVecExtensionPath = configuration["ECONDATA_SQLITE_VEC_PATH"] ?? DefaultSqliteVecExtensionPath,
             OllamaHost = (configuration["OLLAMA_HOST"] ?? DefaultOllamaHost).TrimEnd('/'),
             OllamaEmbeddingModel = configuration["OLLAMA_EMBEDDING_MODEL"] ?? DefaultOllamaEmbeddingModel,

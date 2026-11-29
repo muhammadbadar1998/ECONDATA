@@ -14,9 +14,11 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 
 ## Features
 
-- **ETL**: 26 indicators — 24 historical (World Bank WDI) and 2 forecast (World Bank
-  GEP, OECD). The WDI metrics cover ~265 economies and aggregates. Typed dates, unit
-  normalization, and bulk UPSERTs throughout.
+- **ETL**: 46 metrics — 24 historical (World Bank WDI), 2 forecast (World Bank GEP,
+  OECD), 2 IMF commodity price sets (PCPS prices and indices for ~110 commodities),
+  7 Eurostat oil-stock inventories, 5 FRED daily benchmarks, and 6 EIA weekly
+  inventories. The country metrics cover ~265 economies and aggregates. Typed dates,
+  unit normalization, and bulk UPSERTs throughout.
 - **Medallion lake** (optional): append-only **bronze** Parquet, typed **silver**
   partitions, and a **DuckDB gold** serving database with idempotent upserts,
   derived aggregates, and run auditing.
@@ -27,7 +29,8 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 - **Vector catalog (RAG)**: embeds metric/entity/series summaries into `sqlite-vec`
   (768-dim cosine) for explanatory questions.
 - **Analytics API**: growth (YoY/CAGR), rankings, correlations, and data freshness.
-- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`, `chat`.
+- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`,
+  `chat`.
 - **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
   Entities, Lake, Runs, and a drag/resize dashboard builder (ECharts + GridStack).
 - **Hermetic tests**: temporary SQLite and DuckDB databases, including real
@@ -199,7 +202,7 @@ dotnet build EconData.slnx
 # Create the schema (SQLite + vector table)
 dotnet run --project src/EconData.Cli -- init-db
 
-# Extract all metrics and load them into SQLite
+# Extract all metrics and load them into SQLite (FRED/EIA metrics skip without keys)
 dotnet run --project src/EconData.Cli -- extract --metrics all --db
 
 # Embed the catalog (requires Ollama)
@@ -328,6 +331,8 @@ win), with safe defaults. Main variables:
 | `CONFIG_PATH` | `./config/metrics.json` |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` |
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` |
+| `FRED_API_KEY` | empty (FRED metrics skip without it) |
+| `EIA_API_KEY` (or `EIA_API`) | empty (EIA metrics skip without it) |
 | `ECONDATA_SQLITE_VEC_PATH` | `native/sqlite-vec/<rid>/vec0.{dll,so,dylib}` |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` |
@@ -352,7 +357,7 @@ docs/               Developer guide and deploy notes
 ## Tests
 
 ```bash
-dotnet test EconData.slnx                    # 260 tests (217 Core + 43 Web)
+dotnet test EconData.slnx                    # run the full hermetic suite (Playwright opt-in)
 dotnet format EconData.slnx --verify-no-changes
 ```
 
@@ -364,6 +369,8 @@ SQLite and DuckDB. No network or Ollama is needed.
 
 - [`docs/DEV_GUIDE.md`](docs/DEV_GUIDE.md) — architecture, Web services, builder,
   configuration details, troubleshooting.
+- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — providers, series IDs, units,
+  frequencies, and the keys each source needs.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — operational runbook.
 - [`EXPLAINER.md`](EXPLAINER.md) — architecture and codebase explainer.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history.

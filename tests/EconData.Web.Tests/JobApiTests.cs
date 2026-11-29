@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using EconData.Core.Configuration;
 using EconData.Web.Services;
 
 namespace EconData.Web.Tests;
@@ -88,7 +89,7 @@ public class JobApiTests : IClassFixture<JobsWebAppFixture>
         var metrics = await _client.GetFromJsonAsync<IReadOnlyList<MetricItem>>("/api/catalog/metrics");
 
         Assert.NotNull(metrics);
-        Assert.Equal(26, metrics!.Count);
+        Assert.Equal(MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")).Codes.Count, metrics!.Count);
         Assert.Contains(metrics, metric => metric.Code == "gdp_usd");
     }
 

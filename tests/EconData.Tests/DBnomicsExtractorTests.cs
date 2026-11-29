@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using EconData.Core.Configuration;
 using EconData.Core.Extraction;
 
@@ -35,6 +36,51 @@ public class DBnomicsExtractorTests
         Assert.Equal(new[] { "2023", "2024" }, series[0].Periods);
         Assert.Equal(1.0, double.Parse(series[0].Values[0]!));
         Assert.Equal("DE", series[1].SeriesName);
+    }
+
+    [Theory]
+    [InlineData("commodity_price_usd", "FREQ", "M", "UNIT_MEASURE", "USD")]
+    [InlineData("eu_oil_stocks_total", "stk_flow", "STKCL_NAT", "siec", "O4000")]
+    public async Task UsesCatalogDimensionFiltersForCommoditiesAndInventories(
+        string metricCode,
+        string firstKey,
+        string firstValue,
+        string secondKey,
+        string secondValue)
+    {
+        var handler = new StubHandler(CannedJson);
+        using var http = new HttpClient(handler);
+        var extractor = new DBnomicsExtractor(http);
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+
+        await extractor.FetchMetricSeriesAsync(metricCode, catalog);
+
+        var dimensions = RequestDimensions(handler.LastRequestUri!);
+        Assert.Contains(firstValue, dimensions[firstKey]);
+        Assert.Contains(secondValue, dimensions[secondKey]);
+    }
+
+    [Fact]
+    public async Task LegacyMetricsKeepIndicatorDimension()
+    {
+        var handler = new StubHandler(CannedJson);
+        using var http = new HttpClient(handler);
+        var extractor = new DBnomicsExtractor(http);
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+
+        await extractor.FetchMetricSeriesAsync("gdp_usd", catalog);
+
+        var dimensions = RequestDimensions(handler.LastRequestUri!);
+        Assert.Equal(new[] { "NY.GDP.MKTP.CD" }, dimensions["indicator"]);
+    }
+
+    private static Dictionary<string, string[]> RequestDimensions(Uri uri)
+    {
+        var segment = uri.Query.TrimStart('?')
+            .Split('&')
+            .Single(part => part.StartsWith("dimensions=", StringComparison.Ordinal));
+        var json = Uri.UnescapeDataString(segment["dimensions=".Length..]);
+        return JsonSerializer.Deserialize<Dictionary<string, string[]>>(json)!;
     }
 
     [Fact]
@@ -171,9 +217,12 @@ public class DBnomicsExtractorTests
 
         public int Calls { get; private set; }
 
+        public Uri? LastRequestUri { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
+            LastRequestUri = request.RequestUri;
             var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(_json, Encoding.UTF8, "application/json"),
@@ -190,9 +239,12 @@ public class DBnomicsExtractorTests
 
         public int Calls { get; private set; }
 
+        public Uri? LastRequestUri { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
+            LastRequestUri = request.RequestUri;
             if (!_responses.TryDequeue(out var next))
             {
                 throw new InvalidOperationException("No canned response left.");

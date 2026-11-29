@@ -21,6 +21,9 @@ public class ImportFromSqliteTests : IDisposable
     private readonly GoldTier _gold;
     private readonly ILogger _logger = LogManager.CreateNullLogger();
 
+    private static int EntityCount => EntitySeed.Load(TestPaths.ConfigFile("entities.json")).Entities.Count;
+    private static int MetricCount => MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")).Codes.Count;
+
     public ImportFromSqliteTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "econdata-import-" + Guid.NewGuid().ToString("N"));
@@ -82,9 +85,9 @@ public class ImportFromSqliteTests : IDisposable
 
         _gold.ImportFromSqlite(_sqlite);
 
-        Assert.Equal(85, Scalar("SELECT COUNT(*) FROM dbe_entities"));
-        Assert.Equal(26, Scalar("SELECT COUNT(*) FROM dbe_metrics"));
-        Assert.Equal(26, Scalar("SELECT COUNT(*) FROM dbe_sources"));
+        Assert.Equal(EntityCount, Scalar("SELECT COUNT(*) FROM dbe_entities"));
+        Assert.Equal(MetricCount, Scalar("SELECT COUNT(*) FROM dbe_metrics"));
+        Assert.Equal(MetricCount, Scalar("SELECT COUNT(*) FROM dbe_sources"));
         Assert.Equal(3, Scalar("SELECT COUNT(*) FROM dbe_observations"));
 
         // Values and natural-key joins survive the id remapping.
@@ -96,9 +99,9 @@ public class ImportFromSqliteTests : IDisposable
 
         // Second import changes nothing.
         _gold.ImportFromSqlite(_sqlite);
-        Assert.Equal(85, Scalar("SELECT COUNT(*) FROM dbe_entities"));
-        Assert.Equal(26, Scalar("SELECT COUNT(*) FROM dbe_metrics"));
-        Assert.Equal(26, Scalar("SELECT COUNT(*) FROM dbe_sources"));
+        Assert.Equal(EntityCount, Scalar("SELECT COUNT(*) FROM dbe_entities"));
+        Assert.Equal(MetricCount, Scalar("SELECT COUNT(*) FROM dbe_metrics"));
+        Assert.Equal(MetricCount, Scalar("SELECT COUNT(*) FROM dbe_sources"));
         Assert.Equal(3, Scalar("SELECT COUNT(*) FROM dbe_observations"));
     }
 
@@ -117,9 +120,9 @@ public class ImportFromSqliteTests : IDisposable
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM dbe_sources"));
         Assert.Equal(0, Scalar("SELECT COUNT(*) FROM dbe_observations"));
         // Source counts are real, not aliases of the empty gold state.
-        Assert.Equal(85, summary.EntitiesSource);
-        Assert.Equal(26, summary.MetricsSource);
-        Assert.Equal(26, summary.SourcesSource);
+        Assert.Equal(EntityCount, summary.EntitiesSource);
+        Assert.Equal(MetricCount, summary.MetricsSource);
+        Assert.Equal(MetricCount, summary.SourcesSource);
         Assert.Equal(3, summary.ObservationsSource);
         Assert.Equal(0, summary.ObservationsGold);
         Assert.False(summary.IsMatch);
@@ -134,12 +137,12 @@ public class ImportFromSqliteTests : IDisposable
         var summary = _gold.ImportFromSqlite(_sqlite);
 
         Assert.True(summary.IsMatch);
-        Assert.Equal(85, summary.EntitiesSource);
-        Assert.Equal(85, summary.EntitiesGold);
-        Assert.Equal(26, summary.MetricsSource);
-        Assert.Equal(26, summary.MetricsGold);
-        Assert.Equal(26, summary.SourcesSource);
-        Assert.Equal(26, summary.SourcesGold);
+        Assert.Equal(EntityCount, summary.EntitiesSource);
+        Assert.Equal(EntityCount, summary.EntitiesGold);
+        Assert.Equal(MetricCount, summary.MetricsSource);
+        Assert.Equal(MetricCount, summary.MetricsGold);
+        Assert.Equal(MetricCount, summary.SourcesSource);
+        Assert.Equal(MetricCount, summary.SourcesGold);
         Assert.Equal(3, summary.ObservationsSource);
         Assert.Equal(3, summary.ObservationsGold);
         Assert.Equal(summary.AliasesSource, summary.AliasesGold);

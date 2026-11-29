@@ -39,7 +39,35 @@ public sealed class MetricsCatalog
         using var stream = File.OpenRead(path);
         var file = JsonSerializer.Deserialize<MetricsConfigFile>(stream, JsonDefaults.Options)
                    ?? throw new InvalidDataException($"Metrics config is empty or invalid: {path}");
+        Validate(file.Metrics);
         return new MetricsCatalog(file.Settings, file.Metrics);
+    }
+
+    /// <summary>Rejects catalog combinations that cannot be fetched or resolved consistently.</summary>
+    internal static void Validate(IEnumerable<MetricDefinition> metrics)
+    {
+        foreach (var metric in metrics)
+        {
+            if (metric.EntityType is not ("country" or "commodity"))
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' has invalid entity_type '{metric.EntityType}' (expected country or commodity).");
+            }
+
+            var hasFixedEntity = !string.IsNullOrWhiteSpace(metric.FixedEntityCode);
+            var hasEntityDimension = !string.IsNullOrWhiteSpace(metric.EntityDimension);
+            if (hasFixedEntity && hasEntityDimension)
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' sets both fixed_entity_code and entity_dimension.");
+            }
+
+            if (metric.DimensionFilters.Count > 0 && metric.Provider is "FRED" or "EIA")
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' declares dimension_filters for provider '{metric.Provider}', which fetches by series id.");
+            }
+        }
     }
 
     private sealed class MetricsConfigFile

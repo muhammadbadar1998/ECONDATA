@@ -106,7 +106,7 @@ public class LakeImportCommandTests : IDisposable
         Assert.Equal(0, GoldScalar("SELECT COUNT(*) FROM dbe_metrics"));
         Assert.Equal(0, GoldScalar("SELECT COUNT(*) FROM dbe_sources"));
         Assert.Equal(0, GoldScalar("SELECT COUNT(*) FROM dbe_observations"));
-        Assert.Equal(85, summary.EntitiesSource);
+        Assert.Equal(EntitySeed.Load(TestPaths.ConfigFile("entities.json")).Entities.Count, summary.EntitiesSource);
         Assert.Equal(3, summary.ObservationsSource);
     }
 

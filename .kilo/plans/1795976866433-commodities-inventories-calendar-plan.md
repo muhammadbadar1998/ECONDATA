@@ -1,9 +1,13 @@
 # Plan — Commodity prices, energy inventories, and global economic calendar
 
-Status: implementation-ready after Slice 0. **main is currently red**: CI run 46295217327
-(`Merge pull request #4`) failed in `EconData.Web.Tests.WebReadModelTests.ExpiresAfterTtl`.
-The local checkout may predate that merge, so pull `origin/main` first. Slice 0 restores a
-green baseline before any feature work.
+Status: Slice 0 (PR #5) merged into `main` (`72b5e52`); commodity/inventory work landed
+on `feat/commodities-inventories-calendar`. Baseline: build 0 warnings, coverage 100%
+line/branch.
+
+**Decision (post-approval, 2026-11-29):** Trading Economics is a paid API and will not be
+used. Slice 4 (TE ingestion) and Slice 5's calendar surfaces (API/page/chat tool/table)
+were removed from the branch. FRED and EIA keys are now configured, so the keyed
+commodity/inventory paths are verified live instead.
 Tier: **T2** (T3 for the WebReadModel single-flight fix, the SQLite CHECK migration, and
 multi-provider dispatch).
 Escalation trigger: the WebReadModel fix still fails under repeated/concurrent runs, the
@@ -389,17 +393,17 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 | Deliverable | Command | Expected | Observed |
 |---|---|---|---|
 | D0 CI recovery | `dotnet test ... --filter "FullyQualifiedName~WebReadModelTests"` (20x) + `bash scripts/verify.sh --enforce-coverage` | regression fails before fix, passes after; no collector warning | build 0 warnings; 415 Core + 167 Web pass; `ExpiresAfterTtl` 20/20; mutation (old ordering) fails `ExpiredEntry_ReloadsWhenLoadCompletesSynchronously`/`FailedLoad_IsNotCached`; coverage 100%/100%; `verify: ok`; collector warning gone |
-| D0 main CI | `gh run list --branch main --workflow ci --limit 1` | latest `main` run is success | TODO (pending Slice 0 PR merge) |
-| D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | TODO (implementation) |
-| D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | TODO |
-| D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | TODO |
-| D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | TODO |
-| D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | TODO |
-| D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | TODO |
-| D6 API/page/chat | Web tests + `curl /api/calendar` + page UAT | filters render, tool answers | TODO |
-| D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | TODO |
-| D7 lake parity | `lake status`, `lake rebuild` | monthly/weekly partitions reconcile | TODO |
-| Live TE key check | `calendar sync` with key | events stored; if no key, named un-runnable | TODO |
+| D0 main CI | `gh run list --branch main --workflow ci --limit 1` | latest `main` run is success | success (run 46298326198, 1m59s) |
+| D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | 6 passed (legacy rebuild idempotent, ids preserved, events unique/indexed); mutation (disable rebuild) fails; scratch `init-db`/`check-db` -> `integrity_check=ok; dbe_tables=16` |
+| D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | 21 passed; 47 metrics / 219 entities / 261 aliases; source keys unique; every alias and fixed entity resolves |
+| D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | 29 tests pass; scratch DB: PCPS USD 82 series/32,440 obs/82 entities, index 110 series/43,656 obs, Eurostat total 37 series/4,892 obs (DEU monthly); 0 commodity codes registered as countries |
+| D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | Eurostat live 37 series/4,892 obs; live EIA: 6 metrics, 1,925/1,925/1,925/1,925/1,181/882 weekly obs; live FRED: 5 daily metrics (8,476/8,590/5,737/8,417/7,982) |
+| D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | exit 0; WARN `FRED_API_KEY`/`EIA_API_KEY not set`; 0 observations stored |
+| D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | Dropped: Trading Economics is paid; TE code/config/tests removed |
+| D6 API/page/chat | Web tests + `curl /api/calendar` + page UAT | filters render, tool answers | Dropped with TE: `/api/calendar`, `/calendar`, `get_calendar`, and `dbe_economic_events` removed |
+| D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | build 0 warnings; all tests pass; Core/Cli/Web 100% lines+branches; `verify: ok` |
+| D7 lake parity | `lake status`, `lake rebuild` | monthly/weekly partitions reconcile | monthly Eurostat: 4,892 -> silver 1/4,892 -> gold 4,892 -> rebuild 4,892; weekly EIA crude: 1,925 -> silver 1/1,925 -> gold 1,925 -> rebuild 1,925 |
+| Live TE key check | `calendar sync` with key | events stored; if no key, named un-runnable | Not applicable: TE integration removed (paid API) |
 
 ## Risks and mitigations
 

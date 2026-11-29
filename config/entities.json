@@ -594,6 +594,937 @@
       "entity_type": "aggregate",
       "is_aggregate": false,
       "parent_entity_code": "TLA"
+    },
+    {
+      "entity_code": "ALB",
+      "entity_name": "Albania",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "BGR",
+      "entity_name": "Bulgaria",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "CYP",
+      "entity_name": "Cyprus",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "EST",
+      "entity_name": "Estonia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "GEO",
+      "entity_name": "Georgia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "HRV",
+      "entity_name": "Croatia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "LTU",
+      "entity_name": "Lithuania",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "LUX",
+      "entity_name": "Luxembourg",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "LVA",
+      "entity_name": "Latvia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "MDA",
+      "entity_name": "Moldova",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "MNE",
+      "entity_name": "Montenegro",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "MKD",
+      "entity_name": "North Macedonia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "MLT",
+      "entity_name": "Malta",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "ROU",
+      "entity_name": "Romania",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "SRB",
+      "entity_name": "Serbia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "SVN",
+      "entity_name": "Slovenia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "SVK",
+      "entity_name": "Slovakia",
+      "entity_type": "country",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_All_Indicators",
+      "entity_name": "All Indicators",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_LMICS",
+      "entity_name": "Low and Middle Income Commodity Index (World Bank)",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PAGRI",
+      "entity_name": "Agriculture",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PALLFNF",
+      "entity_name": "All index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PALLMETA",
+      "entity_name": "All Metals Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PALUM",
+      "entity_name": "Aluminum",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PAPPLE",
+      "entity_name": "Non-Citrus Fruit, Apple",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PBANSOP",
+      "entity_name": "Bananas",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PBARL",
+      "entity_name": "Barley",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PBEEF",
+      "entity_name": "Beef",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PBEVE",
+      "entity_name": "Beverages index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCERE",
+      "entity_name": "Cereal  index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCHANA",
+      "entity_name": "Legumes, Chickpea",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCHROM",
+      "entity_name": "Chromium",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOAL",
+      "entity_name": "Coal index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOALAU",
+      "entity_name": "Coal, Australia",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOALSA",
+      "entity_name": "Coal, South Africa",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOBA",
+      "entity_name": "Cobalt",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOCO",
+      "entity_name": "Cocoa",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOFF",
+      "entity_name": "Coffee index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOFFOTM",
+      "entity_name": "Coffee, Other Mild Arabica",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOFFROB",
+      "entity_name": "Coffee, Robustas",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOIL",
+      "entity_name": "Coconut Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOPP",
+      "entity_name": "Copper",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PCOTTIND",
+      "entity_name": "Cotton",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PDAP",
+      "entity_name": "Diammonium phosphate",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PENTM",
+      "entity_name": "Energy Transition Metal Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PEXGALL",
+      "entity_name": "Commodities for Index: All, excluding Gold",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PEXGMETA",
+      "entity_name": "All Metals EX GOLD Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PFANDB",
+      "entity_name": "Food and beverage index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PFERT",
+      "entity_name": "Fertilizer",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PFOOD",
+      "entity_name": "Food index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PFSHMEAL",
+      "entity_name": "Fish Meal",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PGASO",
+      "entity_name": "Gasoline",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PGNUTS",
+      "entity_name": "Groundnuts",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PGOLD",
+      "entity_name": "Gold",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PHARD",
+      "entity_name": "Hardwood index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PHEATOIL",
+      "entity_name": "Heating Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PHIDE",
+      "entity_name": "Hides",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PINDU",
+      "entity_name": "Industrial Materials index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PIORECR",
+      "entity_name": "Iron Ore",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLAMB",
+      "entity_name": "Lamb",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLEAD",
+      "entity_name": "Lead",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLITH",
+      "entity_name": "Lithium",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLMMODY",
+      "entity_name": "Molybdenum",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLOGORE",
+      "entity_name": "Soft Logs",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PLOGSK",
+      "entity_name": "Hard Logs, Import Price Japan",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PMAIZMT",
+      "entity_name": "Corn",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PMANGELE",
+      "entity_name": "Manganese",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PMEAT",
+      "entity_name": "Meat Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PMETA",
+      "entity_name": "Metal index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PMILK",
+      "entity_name": "Dairy Products, Milk",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNFUEL",
+      "entity_name": "Non-Fuel index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNGAS",
+      "entity_name": "Natural gas index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNGASEU",
+      "entity_name": "Natural gas, EU",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNGASJP",
+      "entity_name": "LNG, Asia",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNGASUS",
+      "entity_name": "Natural Gas, US Henry Hub Gas",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNICK",
+      "entity_name": "Nickel",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PNRG",
+      "entity_name": "Energy index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POATS",
+      "entity_name": "Oats",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POILAPSP",
+      "entity_name": "APSP crude oil($/bbl)",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POILBRE",
+      "entity_name": "Brent Crude",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POILDUB",
+      "entity_name": "Dubai Crude",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POILWTI",
+      "entity_name": "WTI Crude",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_POLVOIL",
+      "entity_name": "Olive Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PORANG",
+      "entity_name": "Orange",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPALLA",
+      "entity_name": "Palladium",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPLAT",
+      "entity_name": "Platinum",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPMETA",
+      "entity_name": "Precious Metals Price Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPOIL",
+      "entity_name": "Palm Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPORK",
+      "entity_name": "Swine",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPOTASH",
+      "entity_name": "Potassium Fertilizer",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPOULT",
+      "entity_name": "Poultry",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PPROPANE",
+      "entity_name": "Propane",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PRAWM",
+      "entity_name": "Agr. Raw Material Index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PREODOM",
+      "entity_name": "Rare Earth Elements",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PRICENPQ",
+      "entity_name": "Rice, Thailand",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PROIL",
+      "entity_name": "Rapeseed Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PRUBB",
+      "entity_name": "Rubber",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSALM",
+      "entity_name": "Fish",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSAWMAL",
+      "entity_name": "Hard Sawnwood, Dark Red Meranti",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSAWORE",
+      "entity_name": "Soft Sawnwood, Average of Softwoods,",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSEAF",
+      "entity_name": "Seafood index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSHRI",
+      "entity_name": "Shrimp",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSILLUMP",
+      "entity_name": "Silicon",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSILVER",
+      "entity_name": "Silver",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSMEA",
+      "entity_name": "Soybean Meal",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSOFT",
+      "entity_name": "Softwood index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSOIL",
+      "entity_name": "Soybeans Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSORG",
+      "entity_name": "Sorghum",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSOYB",
+      "entity_name": "Soybeans",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSUGA",
+      "entity_name": "Sugar index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSUGAISA",
+      "entity_name": "Sugar, No. 11, World",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSUGAUSA",
+      "entity_name": "Sugar, No. 16, US",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PSUNO",
+      "entity_name": "Sunflower Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTEA",
+      "entity_name": "Tea, Kenyan",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTEAINDIA",
+      "entity_name": "Tea, Kolkata",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTEAMOM",
+      "entity_name": "Tea, Mombasa",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTEASL",
+      "entity_name": "Tea, Colombo",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTIMB",
+      "entity_name": "Timber index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTIN",
+      "entity_name": "Tin",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PTOMATO",
+      "entity_name": "Vegetables, Tomato",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PURAN",
+      "entity_name": "Uranium",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PUREA",
+      "entity_name": "Urea",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PVANPENT",
+      "entity_name": "Vanadium",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PVOIL",
+      "entity_name": "Vegetable oil index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PWHEAMT",
+      "entity_name": "Wheat",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PWOOL",
+      "entity_name": "Wool index",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PWOOLC",
+      "entity_name": "Wool, Coarse",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PWOOLF",
+      "entity_name": "Wool, Fine",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_PZINC",
+      "entity_name": "Zinc",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_BRENT",
+      "entity_name": "Brent Crude Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_WTI",
+      "entity_name": "WTI Crude Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_HENRY_HUB",
+      "entity_name": "Henry Hub Natural Gas",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_US_GASOLINE",
+      "entity_name": "US Gulf Coast Gasoline",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
+    },
+    {
+      "entity_code": "COMM_US_HEATING_OIL",
+      "entity_name": "New York Harbor Heating Oil",
+      "entity_type": "commodity",
+      "is_aggregate": false,
+      "parent_entity_code": null
     }
   ],
   "aliases": [
@@ -1161,6 +2092,746 @@
       "provider": "WB",
       "provider_code": "PER",
       "entity_code": "PER"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "AL",
+      "entity_code": "ALB"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "AT",
+      "entity_code": "AUT"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "BE",
+      "entity_code": "BEL"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "BG",
+      "entity_code": "BGR"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "CY",
+      "entity_code": "CYP"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "CZ",
+      "entity_code": "CZE"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "DE",
+      "entity_code": "DEU"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "DK",
+      "entity_code": "DNK"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "EE",
+      "entity_code": "EST"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "EL",
+      "entity_code": "GRC"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "ES",
+      "entity_code": "ESP"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "EU27_2020",
+      "entity_code": "EUU"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "FI",
+      "entity_code": "FIN"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "FR",
+      "entity_code": "FRA"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "GE",
+      "entity_code": "GEO"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "HR",
+      "entity_code": "HRV"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "HU",
+      "entity_code": "HUN"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "IE",
+      "entity_code": "IRL"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "IT",
+      "entity_code": "ITA"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "LT",
+      "entity_code": "LTU"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "LU",
+      "entity_code": "LUX"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "LV",
+      "entity_code": "LVA"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "MD",
+      "entity_code": "MDA"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "ME",
+      "entity_code": "MNE"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "MK",
+      "entity_code": "MKD"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "MT",
+      "entity_code": "MLT"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "NL",
+      "entity_code": "NLD"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "NO",
+      "entity_code": "NOR"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "PL",
+      "entity_code": "POL"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "PT",
+      "entity_code": "PRT"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "RO",
+      "entity_code": "ROU"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "RS",
+      "entity_code": "SRB"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "SE",
+      "entity_code": "SWE"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "SI",
+      "entity_code": "SVN"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "SK",
+      "entity_code": "SVK"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "TR",
+      "entity_code": "TUR"
+    },
+    {
+      "provider": "Eurostat",
+      "provider_code": "UK",
+      "entity_code": "GBR"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "All_Indicators",
+      "entity_code": "COMM_All_Indicators"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "LMICS",
+      "entity_code": "COMM_LMICS"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PAGRI",
+      "entity_code": "COMM_PAGRI"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PALLFNF",
+      "entity_code": "COMM_PALLFNF"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PALLMETA",
+      "entity_code": "COMM_PALLMETA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PALUM",
+      "entity_code": "COMM_PALUM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PAPPLE",
+      "entity_code": "COMM_PAPPLE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PBANSOP",
+      "entity_code": "COMM_PBANSOP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PBARL",
+      "entity_code": "COMM_PBARL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PBEEF",
+      "entity_code": "COMM_PBEEF"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PBEVE",
+      "entity_code": "COMM_PBEVE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCERE",
+      "entity_code": "COMM_PCERE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCHANA",
+      "entity_code": "COMM_PCHANA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCHROM",
+      "entity_code": "COMM_PCHROM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOAL",
+      "entity_code": "COMM_PCOAL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOALAU",
+      "entity_code": "COMM_PCOALAU"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOALSA",
+      "entity_code": "COMM_PCOALSA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOBA",
+      "entity_code": "COMM_PCOBA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOCO",
+      "entity_code": "COMM_PCOCO"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOFF",
+      "entity_code": "COMM_PCOFF"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOFFOTM",
+      "entity_code": "COMM_PCOFFOTM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOFFROB",
+      "entity_code": "COMM_PCOFFROB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOIL",
+      "entity_code": "COMM_PCOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOPP",
+      "entity_code": "COMM_PCOPP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PCOTTIND",
+      "entity_code": "COMM_PCOTTIND"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PDAP",
+      "entity_code": "COMM_PDAP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PENTM",
+      "entity_code": "COMM_PENTM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PEXGALL",
+      "entity_code": "COMM_PEXGALL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PEXGMETA",
+      "entity_code": "COMM_PEXGMETA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PFANDB",
+      "entity_code": "COMM_PFANDB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PFERT",
+      "entity_code": "COMM_PFERT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PFOOD",
+      "entity_code": "COMM_PFOOD"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PFSHMEAL",
+      "entity_code": "COMM_PFSHMEAL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PGASO",
+      "entity_code": "COMM_PGASO"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PGNUTS",
+      "entity_code": "COMM_PGNUTS"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PGOLD",
+      "entity_code": "COMM_PGOLD"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PHARD",
+      "entity_code": "COMM_PHARD"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PHEATOIL",
+      "entity_code": "COMM_PHEATOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PHIDE",
+      "entity_code": "COMM_PHIDE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PINDU",
+      "entity_code": "COMM_PINDU"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PIORECR",
+      "entity_code": "COMM_PIORECR"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLAMB",
+      "entity_code": "COMM_PLAMB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLEAD",
+      "entity_code": "COMM_PLEAD"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLITH",
+      "entity_code": "COMM_PLITH"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLMMODY",
+      "entity_code": "COMM_PLMMODY"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLOGORE",
+      "entity_code": "COMM_PLOGORE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PLOGSK",
+      "entity_code": "COMM_PLOGSK"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PMAIZMT",
+      "entity_code": "COMM_PMAIZMT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PMANGELE",
+      "entity_code": "COMM_PMANGELE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PMEAT",
+      "entity_code": "COMM_PMEAT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PMETA",
+      "entity_code": "COMM_PMETA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PMILK",
+      "entity_code": "COMM_PMILK"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNFUEL",
+      "entity_code": "COMM_PNFUEL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNGAS",
+      "entity_code": "COMM_PNGAS"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNGASEU",
+      "entity_code": "COMM_PNGASEU"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNGASJP",
+      "entity_code": "COMM_PNGASJP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNGASUS",
+      "entity_code": "COMM_PNGASUS"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNICK",
+      "entity_code": "COMM_PNICK"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PNRG",
+      "entity_code": "COMM_PNRG"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POATS",
+      "entity_code": "COMM_POATS"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POILAPSP",
+      "entity_code": "COMM_POILAPSP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POILBRE",
+      "entity_code": "COMM_POILBRE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POILDUB",
+      "entity_code": "COMM_POILDUB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POILWTI",
+      "entity_code": "COMM_POILWTI"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "POLVOIL",
+      "entity_code": "COMM_POLVOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PORANG",
+      "entity_code": "COMM_PORANG"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPALLA",
+      "entity_code": "COMM_PPALLA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPLAT",
+      "entity_code": "COMM_PPLAT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPMETA",
+      "entity_code": "COMM_PPMETA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPOIL",
+      "entity_code": "COMM_PPOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPORK",
+      "entity_code": "COMM_PPORK"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPOTASH",
+      "entity_code": "COMM_PPOTASH"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPOULT",
+      "entity_code": "COMM_PPOULT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PPROPANE",
+      "entity_code": "COMM_PPROPANE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PRAWM",
+      "entity_code": "COMM_PRAWM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PREODOM",
+      "entity_code": "COMM_PREODOM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PRICENPQ",
+      "entity_code": "COMM_PRICENPQ"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PROIL",
+      "entity_code": "COMM_PROIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PRUBB",
+      "entity_code": "COMM_PRUBB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSALM",
+      "entity_code": "COMM_PSALM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSAWMAL",
+      "entity_code": "COMM_PSAWMAL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSAWORE",
+      "entity_code": "COMM_PSAWORE"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSEAF",
+      "entity_code": "COMM_PSEAF"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSHRI",
+      "entity_code": "COMM_PSHRI"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSILLUMP",
+      "entity_code": "COMM_PSILLUMP"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSILVER",
+      "entity_code": "COMM_PSILVER"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSMEA",
+      "entity_code": "COMM_PSMEA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSOFT",
+      "entity_code": "COMM_PSOFT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSOIL",
+      "entity_code": "COMM_PSOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSORG",
+      "entity_code": "COMM_PSORG"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSOYB",
+      "entity_code": "COMM_PSOYB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSUGA",
+      "entity_code": "COMM_PSUGA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSUGAISA",
+      "entity_code": "COMM_PSUGAISA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSUGAUSA",
+      "entity_code": "COMM_PSUGAUSA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PSUNO",
+      "entity_code": "COMM_PSUNO"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTEA",
+      "entity_code": "COMM_PTEA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTEAINDIA",
+      "entity_code": "COMM_PTEAINDIA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTEAMOM",
+      "entity_code": "COMM_PTEAMOM"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTEASL",
+      "entity_code": "COMM_PTEASL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTIMB",
+      "entity_code": "COMM_PTIMB"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTIN",
+      "entity_code": "COMM_PTIN"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PTOMATO",
+      "entity_code": "COMM_PTOMATO"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PURAN",
+      "entity_code": "COMM_PURAN"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PUREA",
+      "entity_code": "COMM_PUREA"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PVANPENT",
+      "entity_code": "COMM_PVANPENT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PVOIL",
+      "entity_code": "COMM_PVOIL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PWHEAMT",
+      "entity_code": "COMM_PWHEAMT"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PWOOL",
+      "entity_code": "COMM_PWOOL"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PWOOLC",
+      "entity_code": "COMM_PWOOLC"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PWOOLF",
+      "entity_code": "COMM_PWOOLF"
+    },
+    {
+      "provider": "IMF",
+      "provider_code": "PZINC",
+      "entity_code": "COMM_PZINC"
     }
   ],
   "memberships": {

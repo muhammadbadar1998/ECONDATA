@@ -77,7 +77,14 @@ builder.Services.AddSingleton(sp => new LakeStatusService(
 builder.Services.AddSingleton(sp => new WebReadModel(
     sp.GetRequiredService<AnalyticsService>(),
     sp.GetRequiredService<LakeStatusService>()));
-builder.Services.AddSingleton<ISeriesSource>(_ => new DBnomicsExtractor(new HttpClient(), config.DbNomicsBaseUrl, logger: logger));
+builder.Services.AddSingleton<ISeriesSource>(_ =>
+{
+    var client = new HttpClient();
+    return new CompositeSeriesSource(
+        new DBnomicsExtractor(client, config.DbNomicsBaseUrl, logger: logger),
+        new FredExtractor(client, config.FredApiKey, logger: logger),
+        new EiaExtractor(client, config.EiaApiKey, logger: logger));
+});
 builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, new HttpClient(), logger));
 builder.Services.AddSingleton(sp => new VectorStore(sp.GetRequiredService<SqliteConnectionFactory>(), vecPath, logger));
 builder.Services.AddSingleton(sp => new SchemaInitializer(sp.GetRequiredService<SqliteConnectionFactory>(), logger));

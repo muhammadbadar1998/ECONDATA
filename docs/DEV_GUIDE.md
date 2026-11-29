@@ -171,6 +171,8 @@ win), with compiled defaults. None are secrets — the store is a local file.
 | `CONFIG_PATH` | `./config/metrics.json` | Metric catalog |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` | Entity/alias/membership seed |
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` | Source API |
+| `FRED_API_KEY` | *(empty)* | FRED daily series; missing key skips those metrics |
+| `EIA_API_KEY` (or `EIA_API`) | *(empty)* | EIA weekly series; missing key skips those metrics |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Embedding service base URL |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model (768-dim) |
 | `OLLAMA_TIMEOUT` | `60` | Per-request timeout for *embedding* calls |

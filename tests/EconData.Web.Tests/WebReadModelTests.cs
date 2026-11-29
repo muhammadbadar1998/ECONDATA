@@ -68,8 +68,8 @@ public class WebReadModelTests : IDisposable
     {
         var model = NewModel();
 
-        var first = await model.GetEntitiesAsync("USA", null, 1000);
-        var second = await model.GetEntitiesAsync("USA", null, 1000);
+        var first = await model.GetEntitiesAsync("CHN", null, 1000);
+        var second = await model.GetEntitiesAsync("CHN", null, 1000);
 
         Assert.Single(first);
         Assert.NotSame(first, second);

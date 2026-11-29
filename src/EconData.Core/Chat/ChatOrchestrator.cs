@@ -365,22 +365,18 @@ public sealed class ChatOrchestrator
             : filtered;
     }
 
-    private const string ObjectiveSystemPrompt = """
-        You answer objective questions about an economic-data catalog ONLY by calling the available
-        tools with their exact parameter names. You never author SQL, never recall figures from
-        memory, and never estimate.
-
-        Available tools: get_series, get_latest, compare_entities, rank_entities, list_metrics,
-        list_entities.
-
-        Rules:
-        1. Pick the single tool that best answers the question and call it with validated parameters.
-        2. If a tool returns no data, say the catalog does not cover that combination; do not guess.
-        3. If multiple lookups are needed, call one tool at a time and incorporate each result.
-        4. When you have enough information, give the final answer as plain text, citing the values
-           exactly as returned by the tools. Preserve units exactly.
-        5. Be concise.
-        """;
+    private static readonly string ObjectiveSystemPrompt =
+        "You answer objective questions about an economic-data catalog ONLY by calling the available\n" +
+        "tools with their exact parameter names. You never author SQL, never recall figures from\n" +
+        "memory, and never estimate.\n\n" +
+        "Available tools: " + string.Join(", ", ChatTools.All.Select(tool => tool.Name)) + ".\n\n" +
+        "Rules:\n" +
+        "1. Pick the single tool that best answers the question and call it with validated parameters.\n" +
+        "2. If a tool returns no data, say the catalog does not cover that combination; do not guess.\n" +
+        "3. If multiple lookups are needed, call one tool at a time and incorporate each result.\n" +
+        "4. When you have enough information, give the final answer as plain text, citing the values\n" +
+        "   exactly as returned by the tools. Preserve units exactly.\n" +
+        "5. Be concise.";
 }
 
 /// <summary>The result of a chat turn.</summary>

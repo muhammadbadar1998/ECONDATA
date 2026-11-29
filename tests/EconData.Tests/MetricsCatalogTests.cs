@@ -1,4 +1,5 @@
 using EconData.Core.Configuration;
+using EconData.Core.Entities;
 
 namespace EconData.Tests;
 
@@ -9,8 +10,12 @@ public class MetricsCatalogTests
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
 
-        Assert.Equal(26, catalog.Codes.Count);
+        Assert.Equal(46, catalog.Codes.Count);
         Assert.NotNull(catalog.Get("gdp_usd"));
+        Assert.NotNull(catalog.Get("commodity_price_usd"));
+        Assert.Equal("commodity", catalog.Get("commodity_price_usd")!.EntityType);
+        Assert.Equal("COMMODITY", catalog.Get("commodity_price_usd")!.EntityDimension);
+        Assert.Equal("COMM_BRENT", catalog.Get("brent_crude_price_daily")!.FixedEntityCode);
     }
 
     [Fact]
@@ -39,5 +44,84 @@ public class MetricsCatalogTests
     {
         var missing = Path.Combine(TestPaths.RepoRoot, "config", "does-not-exist.json");
         Assert.Throws<FileNotFoundException>(() => MetricsCatalog.Load(missing));
+    }
+
+    [Fact]
+    public void LoadsEntitySelectionAndDimensionFilters()
+    {
+        var path = WriteConfig("""
+            {
+              "metrics": [
+                {
+                  "metric_code": "commodity_price_usd",
+                  "provider": "IMF",
+                  "dataset": "PCPS",
+                  "entity_type": "commodity",
+                  "entity_dimension": "COMMODITY",
+                  "dimension_filters": { "UNIT_MEASURE": ["USD"] },
+                  "dimension_key": "COMMODITY",
+                  "entity_scope": "commodity"
+                }
+              ]
+            }
+            """);
+
+        var metric = MetricsCatalog.Load(path).Get("commodity_price_usd");
+
+        Assert.NotNull(metric);
+        Assert.Equal("commodity", metric!.EntityType);
+        Assert.Equal("COMMODITY", metric.EntityDimension);
+        Assert.Equal(string.Empty, metric.FixedEntityCode);
+        Assert.Equal(new[] { "USD" }, metric.DimensionFilters["UNIT_MEASURE"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "metric_code": "m", "fixed_entity_code": "USA", "entity_dimension": "geo" }""",
+        "fixed_entity_code and entity_dimension")]
+    [InlineData("""{ "metric_code": "m", "entity_type": "planet" }""", "invalid entity_type")]
+    [InlineData("""{ "metric_code": "m", "provider": "FRED", "dimension_filters": { "FREQ": ["D"] } }""", "dimension_filters")]
+    public void InvalidCatalogCombinationsAreRejected(string metricJson, string expectedMessage)
+    {
+        var path = WriteConfig($$"""{ "metrics": [{{metricJson}}] }""");
+
+        var exception = Assert.Throws<InvalidDataException>(() => MetricsCatalog.Load(path));
+        Assert.Contains(expectedMessage, exception.Message);
+    }
+
+    [Fact]
+    public void SourceNaturalKeysAreUnique()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+
+        var keys = catalog.ByCode.Values
+            .Select(metric => (metric.Provider, metric.Dataset, metric.IndicatorCode))
+            .ToList();
+
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void FixedEntitiesAndCommodityDimensionsResolveToSeed()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var codes = seed.Entities.Select(entity => entity.EntityCode).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(
+            catalog.ByCode.Values.Where(metric => !string.IsNullOrEmpty(metric.FixedEntityCode)),
+            metric => Assert.Contains(metric.FixedEntityCode, codes));
+
+        Assert.Contains(
+            catalog.ByCode.Values,
+            metric => metric.EntityType == "commodity"
+                && metric.EntityDimension == "COMMODITY"
+                && metric.DimensionFilters.ContainsKey("UNIT_MEASURE"));
+    }
+
+    private static string WriteConfig(string json)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-metrics-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+        return path;
     }
 }

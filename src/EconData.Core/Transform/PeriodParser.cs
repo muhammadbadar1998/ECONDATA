@@ -14,7 +14,7 @@ public readonly record struct PeriodResult(DateOnly? Start, DateOnly? End, strin
 /// <summary>
 /// Parses DBnomics period literals into typed date ranges. Supported:
 /// YYYY (Annual); YYYY-Qn / YYYYQn / Qn-YYYY (Quarterly); YYYY-MM / YYYY/MM
-/// (Monthly); YYYY-MM-DD (exact range, Monthly frequency).
+/// (Monthly); YYYY-MM-DD (exact range, Daily frequency).
 /// </summary>
 public static partial class PeriodParser
 {
@@ -29,6 +29,9 @@ public static partial class PeriodParser
 
     [GeneratedRegex(@"^Q(?:tr)?(\d{1,2})[-/ ]?(\d{4})$", RegexOptions.IgnoreCase)]
     private static partial Regex QuarterYearRegex();
+
+    [GeneratedRegex(@"^(\d{4})-W(\d{1,2})$", RegexOptions.IgnoreCase)]
+    private static partial Regex WeekRegex();
 
     [GeneratedRegex(@"^(\d{4})$")]
     private static partial Regex YearRegex();
@@ -45,7 +48,7 @@ public static partial class PeriodParser
         var match = DailyRegex().Match(text);
         if (match.Success && TryDate(Int(match, 1), Int(match, 2), Int(match, 3), out var daily))
         {
-            return new PeriodResult(daily, daily, "Monthly");
+            return new PeriodResult(daily, daily, "Daily");
         }
 
         match = MonthRegex().Match(text);
@@ -74,6 +77,12 @@ public static partial class PeriodParser
             return quarter is >= 1 and <= 4 ? QuarterResult(year, quarter) : PeriodResult.Invalid;
         }
 
+        match = WeekRegex().Match(text);
+        if (match.Success)
+        {
+            return WeekResult(Int(match, 1), Int(match, 2));
+        }
+
         match = YearRegex().Match(text);
         if (match.Success)
         {
@@ -88,6 +97,18 @@ public static partial class PeriodParser
 
     private static PeriodResult QuarterResult(int year, int quarter)
         => new(new DateOnly(year, ((quarter - 1) * 3) + 1, 1), MonthEnd(year, quarter * 3), "Quarterly");
+
+    private static PeriodResult WeekResult(int year, int week)
+    {
+        if (week < 1 || week > ISOWeek.GetWeeksInYear(year))
+        {
+            return PeriodResult.Invalid;
+        }
+
+        var start = DateOnly.FromDateTime(ISOWeek.ToDateTime(year, week, DayOfWeek.Monday));
+        var end = DateOnly.FromDateTime(ISOWeek.ToDateTime(year, week, DayOfWeek.Sunday));
+        return new PeriodResult(start, end, "Weekly");
+    }
 
     private static int Int(Match match, int group)
         => int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
