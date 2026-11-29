@@ -46,7 +46,7 @@ internal static class Program
         var root = rootDir ?? CliPaths.Root();
         var config = BuildConfig(root, options);
         var basename = command == "chat" ? "chat" : "pipeline";
-        using var logging = LoggingSetup.Build(config, basename: basename, console: true, consoleToStderr: command == "chat");
+        using var logging = LoggingSetup.Build(config, basename: basename, console: true, consoleToStderr: command is "chat" or "export");
         var logger = logging.Logger;
 
         try
@@ -58,6 +58,7 @@ internal static class Program
                 CliCommands.Backup => BackupDb(config, root, options, logger, output, error),
                 CliCommands.Doctor => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
                 CliCommands.Extract => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
+                CliCommands.Export => Export(config, root, options, logger, output, error),
                 CliCommands.Lake => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
                 CliCommands.Vectorize => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
                 CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
@@ -323,6 +324,50 @@ internal static class Program
         return 0;
     }
 
+    private static int Export(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error)
+    {
+        var entity = options.Value("entity");
+        var metric = options.Value("metric");
+        if (string.IsNullOrWhiteSpace(entity) || string.IsNullOrWhiteSpace(metric))
+        {
+            error.WriteLine("Usage: export --entity <code> --metric <code> [--to <path>] [--include-derived]");
+            return 2;
+        }
+
+        var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
+        var lake = LakePaths.Resolve(root, config.LakeDir);
+        var gold = new GoldTier(lake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
+        var analytics = new AnalyticsService(factory, gold, config.ServingStore);
+
+        var points = analytics.GetSeries(entity, metric, options.Has("include-derived"));
+        if (points.Count == 0)
+        {
+            error.WriteLine($"No observations for entity '{entity}' and metric '{metric}'.");
+            return 1;
+        }
+
+        var csv = SeriesPointCsv.Format(points);
+        var to = options.Value("to");
+        if (to == "-")
+        {
+            output.Write(csv);
+            return 0;
+        }
+
+        var destination = string.IsNullOrWhiteSpace(to)
+            ? CliPaths.Resolve(root, Path.Combine(config.OutputDir, "exports", $"{metric}_{entity}.csv"))
+            : CliPaths.Resolve(root, to);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(destination));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(destination, csv);
+        output.WriteLine($"Exported {points.Count} points to {destination}.");
+        return 0;
+    }
+
     private static async Task<int> VectorizeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, CliOverrides? overrides)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
@@ -453,6 +498,7 @@ internal static class Program
         output.WriteLine("  lake status                      Show bronze/silver/gold tier state");
         output.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
         output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
+        output.WriteLine("  export --entity CODE --metric CODE [--to PATH] [--include-derived]   Write one series as CSV");
         output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
         output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
         output.WriteLine();
