@@ -14,6 +14,13 @@ None.
 
 ## Resolved
 
+- **Data page failed with "The SSL connection could not be established".** Server-side
+  pages call the app's own API over `NavigationManager.BaseUri`; over HTTPS with an
+  untrusted dev cert (or a proxy) that self-call failed TLS. The internal client now
+  bypasses the proxy and accepts the certificate for loopback only; remote hosts keep
+  normal validation. Covered by `LoopbackPolicyTests` and
+  `LoopbackHttpClientTests` (real self-signed Kestrel endpoint + HTTPS `/data` render).
+
 - **Gold never pruned.** `lake build-gold`/`lake rebuild` are staged full reconciles:
   removed metrics/rows disappear, per-metric counts are validated against silver, and a
   failed build never replaces live gold. Covered by `LakeTierTests`

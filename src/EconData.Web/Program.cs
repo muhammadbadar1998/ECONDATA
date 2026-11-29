@@ -9,6 +9,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using EconData.Core.Logging;
+using EconData.Core.Net;
 using EconData.Core.Rag;
 using EconData.Web.Components;
 using EconData.Web.Services;
@@ -106,9 +107,20 @@ builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(
     sp.GetRequiredService<MetricsCatalog>(),
     sp.GetRequiredService<EntitySeed>(),
     logger));
-builder.Services.AddScoped(sp => new HttpClient
+builder.Services.AddScoped(sp =>
 {
-    BaseAddress = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri),
+    var baseUri = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri);
+    var handler = new HttpClientHandler
+    {
+        UseProxy = !LoopbackPolicy.BypassProxy(baseUri),
+    };
+    if (baseUri.Scheme == Uri.UriSchemeHttps)
+    {
+        handler.ServerCertificateCustomValidationCallback = (request, _, _, errors) =>
+            LoopbackPolicy.AcceptCertificate(request.RequestUri ?? baseUri, errors);
+    }
+
+    return new HttpClient(handler) { BaseAddress = baseUri };
 });
 
 builder.Services.AddRazorComponents()

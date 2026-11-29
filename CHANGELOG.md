@@ -22,6 +22,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- The Data page (and every server-side page) no longer fails with "The SSL connection
+  could not be established" when the app is served over HTTPS with an untrusted dev
+  certificate or through a proxy: the internal loopback client bypasses the proxy and
+  accepts the local certificate, while remote hosts still validate normally.
 - Gold readiness now requires the schema *and* at least one observation. A schema-only,
   empty, zero-byte, or corrupt gold file is no longer selected by `auto`, accepted by
   strict `gold`, or used by the vectorizer.
