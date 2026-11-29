@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using EconData.Core.Entities;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Data;
 
@@ -90,7 +90,7 @@ public sealed class DatabaseLoader
             new[] { "provider", "provider_code" },
             new[] { "entity_id" });
 
-        _logger.Information("Seeded {Entities} entities and {Aliases} aliases.", entities.Count, aliasRows.Count);
+        _logger.Info("Seeded {Entities} entities and {Aliases} aliases.", entities.Count, aliasRows.Count);
     }
 
     public void SeedMemberships(IReadOnlyDictionary<string, IReadOnlyList<string>> memberships)
@@ -131,7 +131,7 @@ public sealed class DatabaseLoader
             rows,
             new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
             Array.Empty<string>());
-        _logger.Information("Seeded {Count} aggregate memberships.", rows.Count);
+        _logger.Info("Seeded {Count} aggregate memberships.", rows.Count);
     }
 
     // ---- Metrics + synonyms + sources ----
@@ -181,7 +181,7 @@ public sealed class DatabaseLoader
                 Array.Empty<string>());
         }
 
-        _logger.Information("Upserted {Metrics} metrics and {Synonyms} synonyms.", records.Count, synonymRows.Count);
+        _logger.Info("Upserted {Metrics} metrics and {Synonyms} synonyms.", records.Count, synonymRows.Count);
     }
 
     public void UpsertSources(IReadOnlyList<MetricRecord> records, IReadOnlyDictionary<string, int> metricIdByCode)
@@ -204,7 +204,7 @@ public sealed class DatabaseLoader
             rows,
             new[] { "provider", "dataset", "indicator_code" },
             new[] { "metric_id", "dimension_key", "entity_scope" });
-        _logger.Information("Upserted {Count} sources.", rows.Count);
+        _logger.Info("Upserted {Count} sources.", rows.Count);
     }
 
     public (IReadOnlyDictionary<string, int> MetricIds, IReadOnlyDictionary<string, int> SourceIds) GetMetricAndSourceIds()
@@ -268,7 +268,7 @@ public sealed class DatabaseLoader
                 new[] { "entity_name", "entity_type", "is_aggregate" });
             using var connection = _factory.Open();
             codeToId = LoadEntityCodeToId(connection);
-            _logger.Information("Auto-registered {Count} new entities for '{Metric}'.", missing.Count, metricCode);
+            _logger.Info("Auto-registered {Count} new entities for '{Metric}'.", missing.Count, metricCode);
         }
 
         var finalRows = new List<object?[]>();
@@ -296,7 +296,7 @@ public sealed class DatabaseLoader
             new[] { "metric_id", "entity_id", "start_date", "end_date" },
             new[] { "val", "raw_val", "unit", "period_str", "extracted_at" });
 
-        _logger.Information("Upserted {Count} observations for '{Metric}'.", finalRows.Count, metricCode);
+        _logger.Info("Upserted {Count} observations for '{Metric}'.", finalRows.Count, metricCode);
         return finalRows.Count;
     }
 
@@ -350,7 +350,7 @@ public sealed class DatabaseLoader
             command.Parameters.AddWithValue("@seconds", executionSeconds);
             command.Parameters.AddWithValue("@tiers", (object?)tiersWritten ?? DBNull.Value);
             command.ExecuteNonQuery();
-            _logger.Information("Pipeline run audit logged into dbe_pipeline_runs.");
+            _logger.Info("Pipeline run audit logged into dbe_pipeline_runs.");
         }
         catch (SqliteException ex)
         {

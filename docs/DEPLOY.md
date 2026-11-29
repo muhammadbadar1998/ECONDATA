@@ -192,7 +192,7 @@ Use `systemctl list-timers econdata-extract.timer` to confirm, and
 
 ### Log rotation and retention
 
-Logs go to `output/logs/` (Serilog) plus whatever the scheduler redirects to.
+Logs go to `output/logs/` (NLog) and to the shared `logs/econdata.txt` in the solution root, plus whatever the scheduler redirects to.
 Rotate daily and keep 30 days:
 
 `/etc/logrotate.d/econdata`:

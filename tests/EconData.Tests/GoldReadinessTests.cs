@@ -2,7 +2,7 @@ using EconData.Core.Analytics;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Lake;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -15,7 +15,7 @@ public class GoldReadinessTests : IDisposable
 {
     private readonly string _dir;
     private readonly string _schemaPath;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public GoldReadinessTests()
     {

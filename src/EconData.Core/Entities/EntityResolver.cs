@@ -1,7 +1,6 @@
 using EconData.Core.Data;
 using Microsoft.Data.Sqlite;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Entities;
 
@@ -27,7 +26,7 @@ public sealed class EntityResolver
     {
         ArgumentNullException.ThrowIfNull(seed);
         _factory = factory;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
 
         foreach (var entity in seed.Entities)
         {
@@ -81,7 +80,7 @@ public sealed class EntityResolver
         var code = providerCode.ToUpperInvariant();
         if (RefusedCodes.Contains(code))
         {
-            _logger.Warning("Refusing to register non-entity code '{Code}' from {Provider}.", code, provider);
+            _logger.Warn("Refusing to register non-entity code '{Code}' from {Provider}.", code, provider);
             return null;
         }
 
@@ -89,7 +88,7 @@ public sealed class EntityResolver
         _canonicalCodes.Add(code);
         _entityNames[code] = name;
         _aliasCache[(provider, providerCode)] = code;
-        _logger.Information(
+        _logger.Info(
             "Resolved unknown {Provider} code '{ProviderCode}' -> entity '{Code}' (name='{Name}').",
             provider,
             providerCode,
@@ -119,7 +118,7 @@ public sealed class EntityResolver
         }
         catch (SqliteException ex)
         {
-            _logger.Warning("Alias DB lookup failed for ({Provider}, {Code}): {Message}", provider, providerCode, ex.Message);
+            _logger.Warn("Alias DB lookup failed for ({Provider}, {Code}): {Message}", provider, providerCode, ex.Message);
             return null;
         }
     }

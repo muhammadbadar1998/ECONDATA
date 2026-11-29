@@ -1,7 +1,7 @@
 using EconData.Core.Configuration;
 using EconData.Core.Data;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Aggregation;
 
@@ -59,7 +59,7 @@ public sealed class DerivedAggregator : IDerivedAggregator
             var written = _loader.UpsertDerivedObservations(metricId, rows);
             totalRows += written;
             done.Add(code);
-            _logger.Information("Derived aggregation for '{Metric}': {Rows} rows.", code, written);
+            _logger.Info("Derived aggregation for '{Metric}': {Rows} rows.", code, written);
         }
 
         return new DerivedResult(totalRows, done);

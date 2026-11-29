@@ -1,6 +1,7 @@
 @page "/lake"
 @rendermode InteractiveServer
 @inject HttpClient Http
+@inject NLog.ILogger Logger
 
 <PageTitle>Lake</PageTitle>
 
@@ -122,6 +123,7 @@ else if (string.IsNullOrEmpty(_error))
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Lake page operation failed.");
             _error = $"Could not load lake status: {ex.Message}";
         }
 

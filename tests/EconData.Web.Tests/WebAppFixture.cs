@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -18,7 +18,7 @@ public class WebAppFixture : IAsyncLifetime
     private static readonly string[] DatabaseFileSuffixes = { "", "-wal", "-shm" };
 
     private readonly string _dbPath;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
     private WebApplicationFactory<Program>? _factory;
 
     public HttpClient Client { get; private set; } = null!;

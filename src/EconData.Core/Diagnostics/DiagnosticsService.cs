@@ -6,8 +6,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Diagnostics;
 
@@ -31,7 +30,7 @@ public sealed class DiagnosticsService
         ArgumentNullException.ThrowIfNull(factory);
         _config = config;
         _factory = factory;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
         _embedder = embedder;
         _llmProbe = llmProbe;
     }

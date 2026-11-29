@@ -6,6 +6,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -337,7 +338,7 @@ public class CliProgramTests : IDisposable
         var lakeDir = Path.Combine(_outputDir, "lake");
         var lake = new LakePaths(lakeDir);
         lake.EnsureDirectories();
-        await new SilverTier(lake, Serilog.Core.Logger.None).WriteAsync(
+        await new SilverTier(lake, LogManager.CreateNullLogger()).WriteAsync(
             "unknown_metric",
             new[]
             {

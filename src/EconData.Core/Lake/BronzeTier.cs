@@ -2,9 +2,9 @@ using System.Text.Json;
 using EconData.Core.Configuration;
 using EconData.Core.Extraction;
 using EconData.Core.Transform;
+using NLog;
 using Parquet;
 using Parquet.Schema;
-using Serilog;
 
 namespace EconData.Core.Lake;
 
@@ -60,7 +60,7 @@ public sealed class BronzeTier
         var fetchedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
         await WriteAsync(path, series, metricCode, provider, dataset, indicator, runId, fetchedAt, cancellationToken);
-        _logger.Information("Bronze: wrote {Count} series for '{Metric}' to {Path}.", series.Count, metricCode, path);
+        _logger.Info("Bronze: wrote {Count} series for '{Metric}' to {Path}.", series.Count, metricCode, path);
         return path;
     }
 

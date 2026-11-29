@@ -70,7 +70,7 @@ dotnet run --project src/EconData.Web    # http://127.0.0.1:5000
 
 | Project | Responsibility |
 | :--- | :--- |
-| `src/EconData.Core` | Config, extraction/transform/load, analytics, vector catalog, `PipelineRunner`, Serilog |
+| `src/EconData.Core` | Config, extraction/transform/load, analytics, vector catalog, `PipelineRunner`, NLog |
 | `src/EconData.Cli` | `init-db`, `check-db`, `extract`, `vectorize`, `chat` |
 | `src/EconData.Web` | Pages (`/`, `/runner`, `/data`, `/metrics`, `/entities`, `/runs`, `/builder`) + `/api/*` |
 | `tests/EconData.Tests` | Core unit + hermetic SQLite integration tests |
@@ -101,7 +101,7 @@ must not be reused by singletons.
   (init → extract all with DB load → vectorize), mapping
   `PipelineProgress`/`VectorizeProgress` into `JobProgressUpdate` and per-metric
   step lines. Cancellation is cooperative (`Cancel(jobId)` → linked CTS).
-- `InMemoryLogSink` keeps the last 500 Serilog entries with a monotonic sequence;
+- `InMemoryLogSink` is an NLog target that keeps the last 500 entries with a monotonic sequence;
   `/runner` polls `/api/jobs/current` and `/api/jobs/{id}/log?since=N`.
 - `PipelineProgress`/`VectorizeProgress` hooks are optional parameters placed
   before `CancellationToken`; keep existing positional callers working.
@@ -149,7 +149,7 @@ Layouts persist to `output/dashboards.json`:
 | UI unstyled / charts missing | Verify `wwwroot/vendor/**` exists and `App.razor` uses the `vendor/` paths |
 | Dashboard resets to defaults | Check write access to `output/`; invalid/corrupt JSON intentionally falls back |
 | Job start returns `409` | Another job is running; wait or cancel it on `/runner` |
-| No live logs | Confirm the Serilog sink is registered before the logger in `Program.cs` |
+| No live logs | Confirm the NLog target is registered via `LoggingSetup.Build`/`AddNLog` in `Program.cs` |
 | Web tests hang on a job | Use `FakeJobExecutor` and always release/cancel blocked runs |
 
 The integration tests are hermetic: they run against a temporary SQLite file,
@@ -182,7 +182,7 @@ win), with compiled defaults. None are secrets — the store is a local file.
 | `LLM_TEMPERATURE` | `0.2` | Lower = more factual |
 | `RAG_TOP_K` | `8` | Documents retrieved per question |
 | `RAG_RECENT_POINTS` | `5` | Trailing observations per `entity_metric` document |
-| `LOG_LEVEL` | `INFO` | Serilog minimum level |
+| `LOG_LEVEL` | `INFO` | NLog minimum level |
 
 `LLM_TIMEOUT` is deliberately separate from `OLLAMA_TIMEOUT`: chat completions
 generate tokens and are far slower than embedding calls.
@@ -218,9 +218,12 @@ exists and falls back to SQLite otherwise, so the `/api/*` JSON contract is unch
 
 ## Logging
 
-Serilog writes to `output/logs/pipeline_<date>.log` and a size-bounded rolling
-`output/pipeline.log` (5 MB × 5); chat mirrors this to `chat_<date>.log` /
-`chat.log` with the console on **stderr** (so piped answers stay on stdout).
+NLog writes to `output/logs/pipeline_<date>.log` and a size-bounded rolling
+`output/pipeline.log` (5 MB × 5), and **all components also append to
+`logs/econdata.txt` at the solution root** (daily + 20 MB roll, 14 archives). Chat
+mirrors this to `chat_<date>.log` / `chat.log` with the console on **stderr** (so
+piped answers stay on stdout). The HTTP pipeline logs every request with method,
+path, status, and latency; the CLI logs each command's success or exit code.
 
 ## Chat (tool-first, with RAG)
 

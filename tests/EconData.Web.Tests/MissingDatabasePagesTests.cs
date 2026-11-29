@@ -4,7 +4,7 @@ using EconData.Core.Lake;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Serilog;
+using NLog;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -41,7 +41,7 @@ public class MissingDatabasePagesTests
                     services.AddSingleton(new GoldTier(
                         Path.Combine(dir, "lake", "econdata.duckdb"),
                         Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
-                        new LoggerConfiguration().CreateLogger()));
+                        LogManager.CreateNullLogger()));
                 }));
 
             using var client = factory.CreateClient();

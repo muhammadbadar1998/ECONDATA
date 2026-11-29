@@ -6,7 +6,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -18,7 +18,7 @@ public class PipelineTierTests : IDisposable
     private readonly LakePaths _lake;
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public PipelineTierTests()
     {

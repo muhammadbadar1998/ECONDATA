@@ -7,7 +7,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Services;
 
@@ -21,7 +21,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
     private readonly IEmbedder _embedder;
     private readonly VectorStore _vectorStore;
     private readonly string _schemaPath;
-    private readonly Serilog.ILogger _logger;
+    private readonly NLog.ILogger _logger;
     private readonly LakePaths? _lake;
     private readonly GoldTier? _gold;
     private readonly string? _goldSchemaPath;
@@ -35,7 +35,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         IEmbedder embedder,
         VectorStore vectorStore,
         string schemaPath,
-        Serilog.ILogger logger,
+        NLog.ILogger logger,
         LakePaths? lake = null,
         GoldTier? gold = null,
         string? duckDbSchemaPath = null)
@@ -110,7 +110,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         }
         catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException)
         {
-            _logger.Warning(ex, "Vector table setup failed; continuing without vector store features.");
+            _logger.Warn(ex, "Vector table setup failed; continuing without vector store features.");
             progress.Report(new JobProgressUpdate("init", "Vector table setup skipped (vec extension unavailable)", 2, 2));
             return new JobResult("Database initialized (vector store unavailable)");
         }

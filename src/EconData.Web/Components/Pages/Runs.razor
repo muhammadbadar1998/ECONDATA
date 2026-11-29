@@ -1,6 +1,7 @@
 @page "/runs"
 @rendermode InteractiveServer
 @inject HttpClient Http
+@inject NLog.ILogger Logger
 
 <PageTitle>Pipeline Runs</PageTitle>
 
@@ -78,6 +79,7 @@ else
             }
             catch (Exception ex)
             {
+                Logger.Error(ex, "Runs page operation failed.");
                 _error = $"Could not load pipeline runs: {ex.Message}";
             }
 

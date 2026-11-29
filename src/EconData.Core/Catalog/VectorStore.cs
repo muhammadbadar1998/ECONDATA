@@ -2,8 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Data;
 using Microsoft.Data.Sqlite;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Catalog;
 
@@ -31,7 +30,7 @@ public sealed class VectorStore
         ArgumentException.ThrowIfNullOrWhiteSpace(vecExtensionPath);
         _factory = factory;
         _vecExtensionPath = vecExtensionPath;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
     }
 
     public void EnsureVectorTable()
@@ -120,7 +119,7 @@ public sealed class VectorStore
         }
 
         transaction.Commit();
-        _logger.Information("Upserted {Count} embedding vectors.", documents.Count);
+        _logger.Info("Upserted {Count} embedding vectors.", documents.Count);
     }
 
     public void DeleteOrphans(IReadOnlyList<(string DocKey, string DocType, long DocId)> orphans)
@@ -151,7 +150,7 @@ public sealed class VectorStore
         }
 
         transaction.Commit();
-        _logger.Information("Removed {Count} orphan embedding rows.", orphans.Count);
+        _logger.Info("Removed {Count} orphan embedding rows.", orphans.Count);
     }
 
     public IReadOnlyList<SearchHit> Search(IReadOnlyList<float> queryVector, int k)

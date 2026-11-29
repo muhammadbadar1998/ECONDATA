@@ -4,8 +4,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Catalog;
 
@@ -55,7 +54,7 @@ public sealed class Vectorizer : IDocumentSearcher
         _store = store;
         _embedder = embedder;
         _forceReembed = forceReembed;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
         _gold = gold;
     }
 
@@ -199,7 +198,7 @@ public sealed class Vectorizer : IDocumentSearcher
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             degraded = ex.Message;
-            _logger.Warning("Skipping entity_metric documents: {Message}", ex.Message);
+            _logger.Warn("Skipping entity_metric documents: {Message}", ex.Message);
         }
 
         var documents = new List<Document>(metricDocuments.Count + entityDocuments.Count + coverageDocuments.Count);
@@ -207,7 +206,7 @@ public sealed class Vectorizer : IDocumentSearcher
         documents.AddRange(entityDocuments);
         documents.AddRange(coverageDocuments);
 
-        _logger.Information(
+        _logger.Info(
             "Built {Total} documents ({Metric} metric, {Entity} entity, {Coverage} entity_metric).",
             documents.Count,
             metricDocuments.Count,
@@ -247,7 +246,7 @@ public sealed class Vectorizer : IDocumentSearcher
 
         progress?.Report(new VectorizeProgress(VectorizeProgressKind.BuildStarted, documents.Count, 0, 0, 0, 0, 0));
 
-        _logger.Information(
+        _logger.Info(
             "Vectorization plan: {Total} document(s), {ToEmbed} to embed, {Current} already current.",
             documents.Count,
             toEmbed.Count,
@@ -301,7 +300,7 @@ public sealed class Vectorizer : IDocumentSearcher
         var cleanupSkipped = !build.Complete;
         if (cleanupSkipped)
         {
-            _logger.Warning(
+            _logger.Warn(
                 "Orphan cleanup skipped because document building was incomplete: {Reason}",
                 build.DegradedReason ?? "unknown reason");
         }
@@ -401,10 +400,14 @@ public sealed class Vectorizer : IDocumentSearcher
             }
         }
 
-        return rows
-            .OrderBy(row => (string)row["entity_code"]!, StringComparer.Ordinal)
-            .ThenBy(row => (string)row["metric_code"]!, StringComparer.Ordinal)
-            .ToList();
+        rows.Sort((left, right) =>
+        {
+            var byEntity = string.CompareOrdinal((string)left["entity_code"]!, (string)right["entity_code"]!);
+            return byEntity != 0
+                ? byEntity
+                : string.CompareOrdinal((string)left["metric_code"]!, (string)right["metric_code"]!);
+        });
+        return rows;
     }
 
     private (Dictionary<int, NameLookup> Metrics, Dictionary<int, NameLookup> Entities, List<BaseObservation> Rows) ReadSqliteCoverage()

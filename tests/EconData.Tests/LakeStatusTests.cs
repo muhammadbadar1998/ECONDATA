@@ -6,7 +6,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -17,7 +17,7 @@ public class LakeStatusTests : IDisposable
     private readonly SqliteConnectionFactory _sqlite;
     private readonly GoldTier _gold;
     private readonly LakeStatusService _status;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public LakeStatusTests()
     {

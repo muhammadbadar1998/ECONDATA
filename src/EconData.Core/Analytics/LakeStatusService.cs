@@ -1,5 +1,5 @@
 using EconData.Core.Lake;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Analytics;
 
@@ -117,7 +117,7 @@ public sealed class LakeStatusService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.Warning(ex, "Could not read gold table counts.");
+            _logger.Warn(ex, "Could not read gold table counts.");
             return (new TierStatus("gold", true, 0, 1, Size(_paths.GoldPath), null, "unreadable"), tables);
         }
 

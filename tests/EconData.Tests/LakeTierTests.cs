@@ -6,8 +6,8 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using Microsoft.Data.Sqlite;
+using NLog;
 using Parquet;
-using Serilog;
 
 namespace EconData.Tests;
 
@@ -17,7 +17,7 @@ public class LakeTierTests : IDisposable
 
     private readonly string _dir;
     private readonly LakePaths _paths;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
     private readonly MetricsCatalog _catalog;
 
     public LakeTierTests()

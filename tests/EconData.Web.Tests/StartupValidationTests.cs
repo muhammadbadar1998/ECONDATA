@@ -3,7 +3,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Lake;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Serilog;
+using NLog;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -17,7 +17,7 @@ namespace EconData.Web.Tests;
 public class StartupValidationTests : IDisposable
 {
     private readonly string _dir;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public StartupValidationTests()
     {

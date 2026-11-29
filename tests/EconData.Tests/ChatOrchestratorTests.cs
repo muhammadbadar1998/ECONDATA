@@ -7,7 +7,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Rag;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -18,7 +18,7 @@ public class ChatOrchestratorTests : IDisposable
     private readonly AnalyticsService _analytics;
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public ChatOrchestratorTests()
     {

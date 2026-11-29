@@ -1,6 +1,7 @@
 @page "/data"
 @rendermode InteractiveServer
 @inject HttpClient Http
+@inject NLog.ILogger Logger
 
 <PageTitle>Data</PageTitle>
 
@@ -155,9 +156,11 @@
             _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
             _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
             _error = null;
+            Logger.Info("Catalog loaded: {Entities} entities, {Metrics} metrics.", _entities?.Count, _coverage?.Count);
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Data page operation failed.");
             _error = $"Could not load the catalog: {ex.Message}";
         }
     }
@@ -176,9 +179,11 @@
         {
             _series = await Http.GetFromJsonAsync<IReadOnlyList<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}");
             _snapshot = await Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}&limit=10");
+            Logger.Info("Loaded data for {Entity}/{Metric}: {Series} series points, {Snapshot} snapshot rows.", _selectedEntity, _selectedMetric, _series?.Count, _snapshot?.Count);
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Data page operation failed.");
             _error = $"Could not load data: {ex.Message}";
         }
     }

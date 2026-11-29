@@ -1,6 +1,5 @@
 using EconData.Core.Logging;
-using Serilog;
-using Serilog.Events;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -13,17 +12,20 @@ public class LoggingSetupTests
         Directory.CreateDirectory(outputDir);
         try
         {
-            var logger = LoggingSetup.Configure(outputDir, "pipeline", LogEventLevel.Information, console: false);
-            logger.ForContext("SourceContext", "src.extractor").Information("PROBE-log-12345");
-            (logger as IDisposable)?.Dispose();
+            using var logging = LoggingSetup.Build(outputDir, LogLevel.Info, "pipeline", console: false);
+            logging.Logger.Info("PROBE-log-12345");
+            logging.Factory.Flush();
 
             var dated = Path.Combine(outputDir, "logs", $"pipeline_{DateTime.UtcNow:yyyy-MM-dd}.log");
             var latest = Path.Combine(outputDir, "pipeline.log");
 
             Assert.True(File.Exists(dated), $"missing dated log: {dated}");
             Assert.True(File.Exists(latest), $"missing latest log: {latest}");
+            var solution = LoggingSetup.SolutionLogPath();
             Assert.Contains("PROBE-log-12345", File.ReadAllText(dated));
             Assert.Contains("PROBE-log-12345", File.ReadAllText(latest));
+            Assert.True(File.Exists(solution), $"missing solution log: {solution}");
+            Assert.Contains("PROBE-log-12345", File.ReadAllText(solution));
         }
         finally
         {
@@ -34,12 +36,12 @@ public class LoggingSetupTests
     [Fact]
     public void ParseLevelMapsPythonStyleNames()
     {
-        Assert.Equal(LogEventLevel.Debug, LoggingSetup.ParseLevel("DEBUG"));
-        Assert.Equal(LogEventLevel.Warning, LoggingSetup.ParseLevel("WARN"));
-        Assert.Equal(LogEventLevel.Warning, LoggingSetup.ParseLevel("warning"));
-        Assert.Equal(LogEventLevel.Information, LoggingSetup.ParseLevel("nonsense"));
-        Assert.Equal(LogEventLevel.Verbose, LoggingSetup.ParseLevel("TRACE"));
-        Assert.Equal(LogEventLevel.Error, LoggingSetup.ParseLevel("ERROR"));
-        Assert.Equal(LogEventLevel.Fatal, LoggingSetup.ParseLevel("CRITICAL"));
+        Assert.Equal(LogLevel.Debug, LoggingSetup.ParseLevel("DEBUG"));
+        Assert.Equal(LogLevel.Warn, LoggingSetup.ParseLevel("WARN"));
+        Assert.Equal(LogLevel.Warn, LoggingSetup.ParseLevel("warning"));
+        Assert.Equal(LogLevel.Info, LoggingSetup.ParseLevel("nonsense"));
+        Assert.Equal(LogLevel.Trace, LoggingSetup.ParseLevel("TRACE"));
+        Assert.Equal(LogLevel.Error, LoggingSetup.ParseLevel("ERROR"));
+        Assert.Equal(LogLevel.Fatal, LoggingSetup.ParseLevel("CRITICAL"));
     }
 }

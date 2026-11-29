@@ -8,7 +8,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Transform;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Lake;
 
@@ -172,7 +172,7 @@ public sealed partial class GoldTier
             new[] { "provider", "provider_code" },
             new[] { "entity_id" });
 
-        _logger.Information("Seeded {Entities} entities and {Aliases} aliases into gold.", entities.Count, aliasRows.Count);
+        _logger.Info("Seeded {Entities} entities and {Aliases} aliases into gold.", entities.Count, aliasRows.Count);
     }
 
     public void SeedMemberships(IReadOnlyDictionary<string, IReadOnlyList<string>> memberships)
@@ -207,7 +207,7 @@ public sealed partial class GoldTier
             rows,
             new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
             Array.Empty<string>());
-        _logger.Information("Seeded {Count} aggregate memberships into gold.", rows.Count);
+        _logger.Info("Seeded {Count} aggregate memberships into gold.", rows.Count);
     }
 
     public void UpsertMetrics(IReadOnlyList<MetricRecord> records)
@@ -316,7 +316,7 @@ public sealed partial class GoldTier
                 new[] { "entity_code" },
                 new[] { "entity_name", "entity_type", "is_aggregate" });
             codeToId = LoadEntityCodeToId();
-            _logger.Information("Auto-registered {Count} new entities in gold for '{Metric}'.", missing.Count, metricCode);
+            _logger.Info("Auto-registered {Count} new entities in gold for '{Metric}'.", missing.Count, metricCode);
         }
 
         var rows = new List<object?[]>();
@@ -344,7 +344,7 @@ public sealed partial class GoldTier
             new[] { "metric_id", "entity_id", "start_date", "end_date" },
             new[] { "val", "raw_val", "unit", "period_str", "extracted_at" });
 
-        _logger.Information("Upserted {Count} observations for '{Metric}' into gold.", written, metricCode);
+        _logger.Info("Upserted {Count} observations for '{Metric}' into gold.", written, metricCode);
         return written;
     }
 
@@ -650,7 +650,7 @@ public sealed partial class GoldTier
         }
 
         var written = UpsertDerivedObservations(metricId, rows);
-        _logger.Information("Derived aggregation for '{Metric}' ({Method}): {Rows} rows.", metricCode, storedMethod, written);
+        _logger.Info("Derived aggregation for '{Metric}' ({Method}): {Rows} rows.", metricCode, storedMethod, written);
         return written;
     }
 
@@ -714,7 +714,7 @@ public sealed partial class GoldTier
             0,
             "G");
 
-        _logger.Information("Gold rebuilt from {Partitions} silver partitions: {Total} observations.", counts.Count, total);
+        _logger.Info("Gold rebuilt from {Partitions} silver partitions: {Total} observations.", counts.Count, total);
         return counts;
     }
 

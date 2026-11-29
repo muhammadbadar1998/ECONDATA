@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Serilog;
+using NLog;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -28,7 +28,7 @@ public class OverviewLakeOnlyTests
         var lake = new LakePaths(Path.Combine(dir, "lake"));
         lake.EnsureDirectories();
 
-        using var logger = new LoggerConfiguration().CreateLogger();
+        var logger = LogManager.CreateNullLogger();
         var gold = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), logger);
         gold.EnsureSchema();
         using (var connection = gold.Open())

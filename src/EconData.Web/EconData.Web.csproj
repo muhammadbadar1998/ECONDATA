@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EconData.Core\EconData.Core.csproj" />
+    <PackageReference Include="NLog.Extensions.Logging" Version="6.3.0" />
   </ItemGroup>
 
 </Project>

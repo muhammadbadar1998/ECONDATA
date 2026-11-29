@@ -4,6 +4,7 @@
 @using EconData.Web.Services
 @inject HttpClient Http
 @inject IJSRuntime JS
+@inject NLog.ILogger Logger
 @implements IAsyncDisposable
 
 <PageTitle>Dashboard Builder</PageTitle>
@@ -251,6 +252,7 @@ else
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Builder page operation failed.");
             _softError = $"Could not load the layout: {ex.Message}";
             _layout = DashboardLayoutStore.DefaultLayout();
         }
@@ -353,6 +355,7 @@ else
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Builder page operation failed.");
             _softError = $"Could not load catalog data: {ex.Message}";
         }
 
@@ -406,6 +409,7 @@ else
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Builder page operation failed.");
             _errors[widget.Id] = ex.Message;
             _chartOptions.Remove(widget.Id);
         }
@@ -735,6 +739,7 @@ else
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Builder page operation failed.");
             _saveError = $"Save failed: {ex.Message}";
         }
         finally
@@ -763,6 +768,7 @@ else
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
             {
+                Logger.Warn(ex, "Builder page operation failed.");
                 // The circuit is gone or the script already unloaded.
             }
         }
@@ -776,6 +782,7 @@ else
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
+            Logger.Warn(ex, "Builder page operation failed.");
             _softError = $"Dashboard scripts unavailable: {ex.Message}";
             return null;
         }
@@ -795,6 +802,7 @@ else
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
+            Logger.Warn(ex, "Builder page operation failed.");
             _softError = $"Dashboard update failed: {ex.Message}";
             return false;
         }

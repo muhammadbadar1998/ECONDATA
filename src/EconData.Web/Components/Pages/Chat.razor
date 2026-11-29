@@ -3,6 +3,7 @@
 @using EconData.Core.Chat
 @using EconData.Web.Services
 @inject HttpClient Http
+@inject NLog.ILogger Logger
 
 <PageTitle>Chat</PageTitle>
 
@@ -122,6 +123,7 @@
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "Chat page operation failed.");
             _error = ex.Message;
         }
         finally

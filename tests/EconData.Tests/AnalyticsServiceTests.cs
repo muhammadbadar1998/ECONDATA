@@ -6,7 +6,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 using Xunit;
 
 namespace EconData.Tests;
@@ -18,7 +18,7 @@ public class AnalyticsServiceTests : IDisposable
     private readonly string _dbPath;
     private readonly SqliteConnectionFactory _factory;
     private readonly AnalyticsService _analytics;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public AnalyticsServiceTests()
     {

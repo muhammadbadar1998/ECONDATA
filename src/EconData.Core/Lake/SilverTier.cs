@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Data;
+using NLog;
 using Parquet;
 using Parquet.Schema;
-using Serilog;
 
 namespace EconData.Core.Lake;
 
@@ -80,7 +80,7 @@ public sealed class SilverTier
         };
         await File.WriteAllTextAsync(SidecarFile(metricCode), JsonSerializer.Serialize(sidecar), cancellationToken);
 
-        _logger.Information("Silver: wrote {Count} observations for '{Metric}' to {Path}.", observations.Count, metricCode, path);
+        _logger.Info("Silver: wrote {Count} observations for '{Metric}' to {Path}.", observations.Count, metricCode, path);
         return observations.Count;
     }
 

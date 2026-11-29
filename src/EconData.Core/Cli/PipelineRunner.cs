@@ -6,7 +6,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using EconData.Core.Transform;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Cli;
 
@@ -93,11 +93,11 @@ public sealed class PipelineRunner
         var lake = tiers is null || _gold is null ? null : _lake;
         var writeGold = plan.Gold && _gold is not null;
 
-        _logger.Information("=========================================================");
-        _logger.Information(" Starting DBnomics Global Economic Data Extraction Infra ");
-        _logger.Information("=========================================================");
-        _logger.Information("Total metrics to extract: {Count} -> {Metrics}", metricsToRun.Count, string.Join(", ", metricsToRun));
-        _logger.Information("Tiers: {Tiers}", plan.Label);
+        _logger.Info("=========================================================");
+        _logger.Info(" Starting DBnomics Global Economic Data Extraction Infra ");
+        _logger.Info("=========================================================");
+        _logger.Info("Total metrics to extract: {Count} -> {Metrics}", metricsToRun.Count, string.Join(", ", metricsToRun));
+        _logger.Info("Tiers: {Tiers}", plan.Label);
 
         progress?.Report(new PipelineProgress(
             PipelineProgressKind.RunStarted,
@@ -117,10 +117,10 @@ public sealed class PipelineRunner
         if (loadToDb)
         {
             loader = new DatabaseLoader(_factory, _schemaPath, _logger);
-            _logger.Information("Verifying/Initializing SQLite 'dbe_' database schema...");
+            _logger.Info("Verifying/Initializing SQLite 'dbe_' database schema...");
             if (!loader.VerifyOrInitSchema())
             {
-                _logger.Warning("Database schema verification returned warnings; proceeding with extraction.");
+                _logger.Warn("Database schema verification returned warnings; proceeding with extraction.");
             }
 
             loader.SeedEntities(_seed.Entities, _seed.Aliases);
@@ -129,7 +129,7 @@ public sealed class PipelineRunner
 
         if (writeGold)
         {
-            _logger.Information("Verifying/Initializing DuckDB gold schema...");
+            _logger.Info("Verifying/Initializing DuckDB gold schema...");
             _gold!.EnsureSchema();
             _gold.SeedEntities(_seed.Entities, _seed.Aliases);
             _gold.SeedMemberships(_seed.Memberships);
@@ -171,7 +171,7 @@ public sealed class PipelineRunner
             var metric = _catalog.Get(metricCode);
             if (metric is null)
             {
-                _logger.Warning("Metric code '{Metric}' not defined in the catalog. Skipping.", metricCode);
+                _logger.Warn("Metric code '{Metric}' not defined in the catalog. Skipping.", metricCode);
                 outcomes.Add(new MetricOutcome(metricCode, PipelineOutcome.Skipped, 0, "not in catalog"));
                 continue;
             }
@@ -189,7 +189,7 @@ public sealed class PipelineRunner
             try
             {
                 // ---- Extract ----
-                _logger.Information(
+                _logger.Info(
                     "--> [{Index}/{Count}] Extracting '{Metric}' ({Category}) from {Provider}/{Dataset}...",
                     index + 1,
                     metricsToRun.Count,
@@ -237,7 +237,7 @@ public sealed class PipelineRunner
                 var upserted = Math.Max(sqliteMetricUpserted, goldMetricUpserted);
                 outcomes.Add(new MetricOutcome(metricCode, PipelineOutcome.Succeeded, records.Count, null));
 
-                _logger.Information(
+                _logger.Info(
                     "--> [{Index}/{Count}] '{Metric}' done: {Records} observations{Upserted} in {Seconds:F2}s.",
                     index + 1,
                     metricsToRun.Count,
@@ -366,7 +366,7 @@ public sealed class PipelineRunner
                 {
                     var metric = _catalog.Get(code)!;
                     var rows = _gold.Aggregate(code, metric.Aggregation, metric.EffectiveBaseUnit, metricIds);
-                    _logger.Information("Derived aggregation wrote {Rows} rows for '{Metric}'.", rows, code);
+                    _logger.Info("Derived aggregation wrote {Rows} rows for '{Metric}'.", rows, code);
                 }
 
                 return;
@@ -377,7 +377,7 @@ public sealed class PipelineRunner
                 var loader = new DatabaseLoader(_factory, _schemaPath, _logger);
                 var agg = _aggregator ?? new Aggregation.DerivedAggregator(_factory, loader, _logger);
                 var res = agg.Aggregate(optIn, DataTransformer.CreateMetricsRecords(_catalog), metricIds);
-                _logger.Information("Derived aggregation wrote {Rows} rows for {Metrics}.", res.RowsWritten, string.Join(", ", res.Metrics));
+                _logger.Info("Derived aggregation wrote {Rows} rows for {Metrics}.", res.RowsWritten, string.Join(", ", res.Metrics));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

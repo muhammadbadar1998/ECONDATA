@@ -61,6 +61,9 @@ output/*.duckdb-shm
 # Dashboard layout (W4)
 output/dashboards.json
 
+# NLog text logs (solution root)
+/logs/
+
 # Local agent workspace
 .kilocode/
 

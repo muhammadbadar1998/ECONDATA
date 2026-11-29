@@ -4,7 +4,7 @@ using DuckDB.NET.Data;
 using EconData.Core.Analytics;
 using EconData.Core.Data;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Lake;
 
@@ -44,7 +44,7 @@ public sealed partial class GoldTier
 
             File.Move(stagePath, _dbPath, overwrite: true);
             DeleteFileIfExists(_dbPath + ".wal");
-            _logger.Information(
+            _logger.Info(
                 "Import from SQLite complete: {MetricCount} metrics, {ObservationCount} observations, {DerivedCount} derived rows.",
                 summary.MetricsGold,
                 summary.ObservationsGold,

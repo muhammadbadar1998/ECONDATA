@@ -7,7 +7,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Transform;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -18,7 +18,7 @@ public class VectorizerIntegrationTests : IDisposable
     private readonly string _dbPath;
     private readonly SqliteConnectionFactory _factory;
     private readonly DatabaseLoader _loader;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public VectorizerIntegrationTests()
     {

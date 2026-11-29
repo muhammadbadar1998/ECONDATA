@@ -1,5 +1,5 @@
 using EconData.Web.Services;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -141,7 +141,7 @@ public class JobServiceTests
     public async Task Logs_AreTaggedWithTheJobThatProducedThem()
     {
         var sink = new InMemoryLogSink();
-        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var logger = TestLog.For(sink);
         var executor = new FakeJobExecutor(logger);
         var service = new JobService(executor, sink);
 

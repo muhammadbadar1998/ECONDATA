@@ -4,8 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using EconData.Core.Configuration;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Ai;
 
@@ -41,7 +40,7 @@ public sealed class LLMClient : IChatModel
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
         _delay = delayAsync ?? Task.Delay;
 
         BaseUrl = config.LlmBaseUrl.TrimEnd('/');
@@ -108,13 +107,13 @@ public sealed class LLMClient : IChatModel
             var status = (int)response.StatusCode;
             if (status is 401 or 403 or 404)
             {
-                _logger.Warning("GET {Base}/models returned HTTP {Status}; the endpoint is not ready.", BaseUrl, status);
+                _logger.Warn("GET {Base}/models returned HTTP {Status}; the endpoint is not ready.", BaseUrl, status);
                 return false;
             }
 
             if (status >= 400)
             {
-                _logger.Warning("GET {Base}/models returned HTTP {Status}; the endpoint may not implement it.", BaseUrl, status);
+                _logger.Warn("GET {Base}/models returned HTTP {Status}; the endpoint may not implement it.", BaseUrl, status);
                 return true;
             }
 
@@ -141,7 +140,7 @@ public sealed class LLMClient : IChatModel
 
             if (listed.Count > 0 && !listed.Contains(Model))
             {
-                _logger.Warning(
+                _logger.Warn(
                     "LLM model '{Model}' is not listed by {Base} ({Listed}). For a local Ollama server run `ollama pull {Model}`.",
                     Model,
                     BaseUrl,
@@ -184,7 +183,7 @@ public sealed class LLMClient : IChatModel
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     lastError = $"cannot reach the LLM endpoint at {BaseUrl} ({ex.Message})";
-                    _logger.Warning("LLM attempt {Attempt}/{Max} failed: {Message}", attempt, MaxRetries, ex.Message);
+                    _logger.Warn("LLM attempt {Attempt}/{Max} failed: {Message}", attempt, MaxRetries, ex.Message);
                     if (attempt < MaxRetries)
                     {
                         await _delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), cancellationToken).ConfigureAwait(false);
@@ -216,12 +215,12 @@ public sealed class LLMClient : IChatModel
             if (RetryableStatuses.Contains(status))
             {
                 lastError = $"HTTP {status}: {SafeDetail(body)}";
-                _logger.Warning("LLM attempt {Attempt}/{Max} failed: {Detail}", attempt, MaxRetries, lastError);
+                _logger.Warn("LLM attempt {Attempt}/{Max} failed: {Detail}", attempt, MaxRetries, lastError);
             }
             else
             {
                 var message = ParseMessage(body);
-                _logger.Information("Chat completion succeeded in {Elapsed:F2}s (model={Model}).", started.Elapsed.TotalSeconds, Model);
+                _logger.Info("Chat completion succeeded in {Elapsed:F2}s (model={Model}).", started.Elapsed.TotalSeconds, Model);
                 return message;
             }
 

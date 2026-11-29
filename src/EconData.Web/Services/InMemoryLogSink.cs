@@ -1,10 +1,14 @@
 using System.Collections.Concurrent;
-using Serilog.Core;
-using Serilog.Events;
+using NLog;
+using NLog.Targets;
 
 namespace EconData.Web.Services;
 
-public sealed class InMemoryLogSink : ILogEventSink
+/// <summary>
+/// NLog target that keeps a bounded in-memory feed for the dashboard's job log.
+/// Registered as an extra target so the same events also go to the log files.
+/// </summary>
+public sealed class InMemoryLogSink : TargetWithLayout
 {
     private readonly ConcurrentQueue<LogEntry> _queue = new();
     private readonly int _capacity = 500;
@@ -14,13 +18,13 @@ public sealed class InMemoryLogSink : ILogEventSink
     /// <summary>Tags subsequent entries with the job that is starting.</summary>
     public void BeginJob(string jobId) => Volatile.Write(ref _jobId, jobId);
 
-    public void Emit(LogEvent logEvent)
+    protected override void Write(LogEventInfo logEvent)
     {
         var entry = new LogEntry(
             Interlocked.Increment(ref _sequence),
-            logEvent.Timestamp,
-            logEvent.Level.ToString(),
-            logEvent.RenderMessage(),
+            logEvent.TimeStamp,
+            logEvent.Level.Name,
+            logEvent.FormattedMessage,
             Volatile.Read(ref _jobId));
         _queue.Enqueue(entry);
         while (_queue.Count > _capacity && _queue.TryDequeue(out _))

@@ -1,6 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Data;
 
@@ -28,7 +28,7 @@ public sealed class SchemaInitializer
         }
 
         var script = File.ReadAllText(schemaScriptPath);
-        _logger.Information("Initializing dbe schema from {Path}...", schemaScriptPath);
+        _logger.Info("Initializing dbe schema from {Path}...", schemaScriptPath);
         try
         {
             using var connection = _factory.Open();
@@ -36,7 +36,7 @@ public sealed class SchemaInitializer
             command.CommandText = script;
             command.ExecuteNonQuery();
             Migrate(connection);
-            _logger.Information("Database schema successfully initialized with dbe_* tables.");
+            _logger.Info("Database schema successfully initialized with dbe_* tables.");
             return true;
         }
         catch (SqliteException ex)

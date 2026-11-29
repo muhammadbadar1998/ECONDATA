@@ -1,5 +1,5 @@
 using EconData.Web.Services;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -9,11 +9,11 @@ public class InMemoryLogSinkTests
     public void Emit_TrimsOldestEntriesAtCapacity()
     {
         var sink = new InMemoryLogSink();
-        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var logger = TestLog.For(sink);
 
         for (var index = 1; index <= 505; index++)
         {
-            logger.Information("line {Index}", index);
+            logger.Info("line {Index}", index);
         }
 
         var entries = sink.Snapshot(0);
@@ -27,11 +27,11 @@ public class InMemoryLogSinkTests
     public void SnapshotSince_ExcludesOlderEntries()
     {
         var sink = new InMemoryLogSink();
-        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var logger = TestLog.For(sink);
 
-        logger.Information("one");
-        logger.Information("two");
-        logger.Information("three");
+        logger.Info("one");
+        logger.Info("two");
+        logger.Info("three");
 
         var entries = sink.Snapshot(2);
 
@@ -44,12 +44,12 @@ public class InMemoryLogSinkTests
     public void SnapshotByJob_ReturnsOnlyEntriesEmittedDuringThatJob()
     {
         var sink = new InMemoryLogSink();
-        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var logger = TestLog.For(sink);
 
         sink.BeginJob("first");
-        logger.Information("during first");
+        logger.Info("during first");
         sink.BeginJob("second");
-        logger.Information("during second");
+        logger.Info("during second");
 
         Assert.Equal("during first", Assert.Single(sink.Snapshot("first", 0)).Message);
         Assert.Equal("during second", Assert.Single(sink.Snapshot("second", 0)).Message);

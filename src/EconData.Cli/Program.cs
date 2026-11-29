@@ -13,7 +13,7 @@ using EconData.Core.Logging;
 using EconData.Core.Rag;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
-using Serilog;
+using NLog;
 
 namespace EconData.Cli;
 
@@ -46,11 +46,12 @@ internal static class Program
         var root = rootDir ?? CliPaths.Root();
         var config = BuildConfig(root, options);
         var basename = command == "chat" ? "chat" : "pipeline";
-        var logger = LoggingSetup.Configure(config, basename: basename, console: true, consoleToStderr: command == "chat");
+        using var logging = LoggingSetup.Build(config, basename: basename, console: true, consoleToStderr: command == "chat");
+        var logger = logging.Logger;
 
         try
         {
-            return command switch
+            var exitCode = command switch
             {
                 CliCommands.InitDb => InitDb(config, root, options, logger, output),
                 CliCommands.CheckDb => CheckDb(config, root, logger, output),
@@ -62,6 +63,17 @@ internal static class Program
                 CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
                 _ => UnknownCommand(command, output, error),
             };
+
+            if (exitCode == 0)
+            {
+                logger.Info("Command '{Command}' succeeded.", command);
+            }
+            else
+            {
+                logger.Warn("Command '{Command}' exited with code {ExitCode}.", command, exitCode);
+            }
+
+            return exitCode;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -123,7 +135,7 @@ internal static class Program
         command.Parameters.AddWithValue("@dest", Path.GetFullPath(destination));
         command.ExecuteNonQuery();
 
-        logger.Information("Backup written to {Destination}.", destination);
+        logger.Info("Backup written to {Destination}.", destination);
         output.WriteLine($"Backup written to {destination}.");
         return 0;
     }
@@ -379,7 +391,7 @@ internal static class Program
         }
         catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException)
         {
-            logger.Warning("Could not create the sqlite-vec table ({Message}). Run `vectorize` once the extension is available.", ex.Message);
+            logger.Warn("Could not create the sqlite-vec table ({Message}). Run `vectorize` once the extension is available.", ex.Message);
         }
     }
 

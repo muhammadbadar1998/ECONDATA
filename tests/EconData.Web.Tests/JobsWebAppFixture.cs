@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -37,7 +37,7 @@ public class JobsWebAppFixture : IAsyncLifetime
                     services.AddSingleton<IJobExecutor>(sp =>
                     {
                         var sink = sp.GetRequiredService<InMemoryLogSink>();
-                        return new FakeJobExecutor(new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger());
+                        return new FakeJobExecutor(TestLog.For(sink));
                     });
                 });
             });

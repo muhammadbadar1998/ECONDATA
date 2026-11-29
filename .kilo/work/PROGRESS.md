@@ -15,15 +15,19 @@ Done:
 - Coverage: **100% line / 100% branch** for Core, CLI, and Web; CI now enforces
   `--enforce-coverage`. Line-level exclusions are limited to documented defensive
   branches.
-- Reconciled `ISSUES.md`, `.gitignore` (`output/coverage`, `output/lake`, DuckDB files),
-  and `CHANGELOG.md`.
+- Reconciled `ISSUES.md`, `.gitignore` (`output/coverage`, `output/lake`, DuckDB files,
+  `logs/`), and `CHANGELOG.md`.
+- Replaced Serilog with **NLog**: all components append to `logs/econdata.txt` in the
+  solution root, the CLI logs command success/exit codes, the Web pipeline logs every
+  HTTP request, and every page logs operation failures. Fixed the HTTPS loopback
+  self-call failure on the Data page.
 
 Commits: `b403616` (defects, tests, coverage, docs), `b865188` (sidecar fallback test).
 CI: run `46221152681` on `b865188` → success (coverage enforced).
 
 Evidence (observed):
 - `dotnet build EconData.slnx` → 0 warnings / 0 errors.
-- `dotnet test EconData.slnx` → **526 passed** (402 EconData.Tests + 124 Web).
+- `dotnet test EconData.slnx` → **533 passed** (407 EconData.Tests + 126 Web).
 - `python3 scripts/coverage.py --reports output/coverage --enforce` → `coverage: ok`,
   Core/Cli/Web lines 100.0%, branches 100.0%.
 - `dotnet format --verify-no-changes` → clean.

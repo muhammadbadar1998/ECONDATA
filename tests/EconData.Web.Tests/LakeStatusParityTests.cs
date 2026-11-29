@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -29,7 +29,7 @@ public class LakeStatusParityTests : IAsyncLifetime
     private LakePaths? _lake;
     private MetricsCatalog? _catalog;
     private EntitySeed? _seed;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public async Task InitializeAsync()
     {

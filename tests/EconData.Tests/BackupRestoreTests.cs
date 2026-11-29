@@ -3,7 +3,7 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Transform;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -14,7 +14,7 @@ public class BackupRestoreTests : IDisposable
 
     private readonly string _sourcePath;
     private readonly string _restorePath;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public BackupRestoreTests()
     {

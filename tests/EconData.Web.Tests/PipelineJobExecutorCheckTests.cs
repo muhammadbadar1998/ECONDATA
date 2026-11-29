@@ -6,7 +6,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Web.Services;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -15,7 +15,7 @@ public class PipelineJobExecutorCheckTests : IDisposable
     private static readonly string[] Suffixes = { "", "-wal", "-shm" };
     private readonly string _dbPath;
     private readonly SqliteConnectionFactory _factory;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
     private readonly string _schemaPath = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
 
     public PipelineJobExecutorCheckTests()

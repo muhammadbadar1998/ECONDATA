@@ -1,5 +1,5 @@
 using EconData.Web.Services;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -21,7 +21,7 @@ public sealed class FakeJobExecutor : IJobExecutor
 
     public FakeJobExecutor(ILogger? logger = null)
     {
-        _logger = logger ?? Serilog.Core.Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
     }
 
     public FakeBehavior Behavior { get; set; } = FakeBehavior.Succeed;
@@ -40,7 +40,7 @@ public sealed class FakeJobExecutor : IJobExecutor
         CancellationToken cancellationToken)
     {
         LastRequest = request;
-        _logger.Information("Fake job executor running {Kind}.", request.Kind);
+        _logger.Info("Fake job executor running {Kind}.", request.Kind);
         Started.TrySetResult();
 
         return Behavior switch

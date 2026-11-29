@@ -1,8 +1,7 @@
 using System.Text.Json;
 using EconData.Core.Ai;
 using EconData.Core.Catalog;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Rag;
 
@@ -55,7 +54,7 @@ public sealed class RagAnswerer : IRagAnswerer
         _llm = llm;
         K = k > 0 ? k : 8;
         SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultSystemPrompt : systemPrompt;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
     }
 
     public async Task<IReadOnlyList<SearchHit>> RetrieveAsync(string question, int? k = null, CancellationToken cancellationToken = default)
@@ -67,7 +66,7 @@ public sealed class RagAnswerer : IRagAnswerer
 
         var query = question.Trim();
         var docs = await _searcher.SearchDocumentsAsync(query, k ?? K, cancellationToken).ConfigureAwait(false);
-        _logger.Information("Retrieved {Count} document(s) for query.", docs.Count);
+        _logger.Info("Retrieved {Count} document(s) for query.", docs.Count);
         _logger.Debug("Query text: {Query}", query.Length > 80 ? query[..80] : query);
         return docs;
     }
@@ -107,13 +106,13 @@ public sealed class RagAnswerer : IRagAnswerer
         var docs = await RetrieveAsync(trimmed, null, cancellationToken).ConfigureAwait(false);
         if (docs.Count == 0)
         {
-            _logger.Information("No documents retrieved; answering without the LLM.");
+            _logger.Info("No documents retrieved; answering without the LLM.");
             _logger.Debug("Uncovered query: {Query}", trimmed);
             return (NoContextAnswer, Array.Empty<SearchHit>());
         }
 
         var messages = BuildMessages(trimmed, docs, history);
-        _logger.Information("Querying LLM with {Count} context document(s).", docs.Count);
+        _logger.Info("Querying LLM with {Count} context document(s).", docs.Count);
         var message = await _llm.ChatAsync(messages, cancellationToken).ConfigureAwait(false);
         var text = ExtractContent(message);
         if (text.Length == 0)

@@ -15,7 +15,9 @@ using EconData.Web.Components;
 using EconData.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
-using Serilog;
+using Microsoft.Extensions.Logging;
+using NLog;
+using NLog.Extensions.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,13 +31,17 @@ var configuration = new ConfigurationBuilder()
 
 var config = AppConfig.FromConfiguration(configuration);
 var logSink = new InMemoryLogSink();
-var logger = LoggingSetup.Configure(
+var logging = LoggingSetup.Build(
     CliPaths.Resolve(root, config.OutputDir),
+    LoggingSetup.ParseLevel(config.LogLevel),
     basename: "web",
     console: true,
-    extraSink: logSink);
+    extraTarget: logSink);
+var logger = logging.Logger;
 
-builder.Logging.AddSerilog(logger, dispose: true);
+builder.Logging.ClearProviders();
+builder.Logging.AddNLog(_ => logging.Factory);
+builder.Services.AddSingleton(logger);
 var configuredUrls = builder.Configuration["urls"] ?? builder.Configuration["ASPNETCORE_URLS"] ?? "http://127.0.0.1:5000";
 builder.WebHost.UseUrls(configuredUrls);
 
@@ -127,8 +133,22 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
+app.Lifetime.ApplicationStopped.Register(logging.Dispose);
 
 _ = app.Services.GetRequiredService<AnalyticsService>();
+
+app.Use(async (context, next) =>
+{
+    var started = System.Diagnostics.Stopwatch.GetTimestamp();
+    await next(context).ConfigureAwait(false);
+    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    logger.Info(
+        "HTTP {Method} {Path} -> {Status} in {Elapsed:0.0} ms",
+        context.Request.Method,
+        context.Request.Path,
+        context.Response.StatusCode,
+        elapsed);
+});
 
 if (!app.Environment.IsDevelopment())
 {

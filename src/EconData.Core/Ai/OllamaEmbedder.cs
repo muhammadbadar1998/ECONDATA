@@ -1,8 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using EconData.Core.Configuration;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Ai;
 
@@ -37,7 +36,7 @@ public sealed class OllamaEmbedder : IEmbedder
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
         _delay = delayAsync ?? Task.Delay;
 
         BaseUrl = config.OllamaHost.TrimEnd('/');
@@ -75,7 +74,7 @@ public sealed class OllamaEmbedder : IEmbedder
 
             if (!loaded.Contains(Model))
             {
-                _logger.Warning(
+                _logger.Warn(
                     "Ollama model {Model} not in /api/tags ({Loaded}); it may still be pulled on first use.",
                     Model,
                     loaded.Count > 0 ? string.Join(", ", loaded.OrderBy(value => value, StringComparer.Ordinal)) : "no models listed");
@@ -94,7 +93,7 @@ public sealed class OllamaEmbedder : IEmbedder
     {
         ArgumentNullException.ThrowIfNull(texts);
         var results = new List<float[]>(texts.Count);
-        _logger.Information("Embedding {Count} text(s) with model {Model} in batches of {Batch}.", texts.Count, Model, BatchSize);
+        _logger.Info("Embedding {Count} text(s) with model {Model} in batches of {Batch}.", texts.Count, Model, BatchSize);
 
         for (var offset = 0; offset < texts.Count; offset += BatchSize)
         {
@@ -138,7 +137,7 @@ public sealed class OllamaEmbedder : IEmbedder
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or EmbeddingException)
             {
                 lastError = ex;
-                _logger.Warning("Embedding attempt {Attempt}/{Max} failed for {Count} texts: {Message}", attempt, MaxAttempts, texts.Count, ex.Message);
+                _logger.Warn("Embedding attempt {Attempt}/{Max} failed for {Count} texts: {Message}", attempt, MaxAttempts, texts.Count, ex.Message);
                 if (attempt < MaxAttempts)
                 {
                     await _delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), cancellationToken).ConfigureAwait(false);

@@ -13,6 +13,10 @@ All notable changes to this project are documented here. Format loosely follows
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
 ### Added
+- **NLog** replaces Serilog. Every component appends to `logs/econdata.txt` in the
+  solution root (day/size rolling) in addition to `output/logs/`; the CLI logs each
+  command's success or exit code, the Web pipeline logs every HTTP request with status
+  and latency, and every page logs operation failures.
 - Coverage is enforced at **100% line / >=90% branch** in CI
   (`scripts/verify.sh --enforce-coverage`), with documented, line-level exclusions only
   for defensive branches that cannot be reached through the public API.

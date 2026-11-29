@@ -6,7 +6,7 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using EconData.Web.Services;
-using Serilog;
+using NLog;
 
 namespace EconData.Web.Tests;
 
@@ -19,7 +19,7 @@ public class PipelineJobExecutorTests : IDisposable
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
     private readonly VectorStore _store;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
     private readonly string _schemaPath = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
     private readonly string _goldSchema = Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql");
 

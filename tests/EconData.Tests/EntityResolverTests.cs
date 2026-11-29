@@ -1,7 +1,7 @@
 using EconData.Core.Data;
 using EconData.Core.Entities;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -38,7 +38,7 @@ public class EntityResolverTests
         var factory = new SqliteConnectionFactory(path);
         try
         {
-            new SchemaInitializer(factory, Serilog.Core.Logger.None).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"));
+            new SchemaInitializer(factory, LogManager.CreateNullLogger()).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"));
             using (var connection = factory.Open())
             using (var command = connection.CreateCommand())
             {
@@ -51,7 +51,7 @@ public class EntityResolverTests
                 command.ExecuteNonQuery();
             }
 
-            var resolver = new EntityResolver(Load(), factory, Serilog.Core.Logger.None);
+            var resolver = new EntityResolver(Load(), factory, LogManager.CreateNullLogger());
 
             Assert.Equal("USA", resolver.ResolveCode("XX", "QQQ"));
             Assert.Equal("USA", resolver.ResolveCode("XX", "QQQ"));

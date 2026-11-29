@@ -1,6 +1,6 @@
 using EconData.Core.Configuration;
 using EconData.Core.Entities;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Lake;
 
@@ -88,7 +88,7 @@ public sealed class GoldRebuilder
             var total = counts.Values.Sum();
             File.Move(stagePath, _lake.GoldPath, overwrite: true);
             DeleteSidecar(_lake.GoldPath + ".wal");
-            _logger.Information(
+            _logger.Info(
                 "Gold reconciled from {Partitions} silver partitions: {Total} observations.",
                 counts.Count,
                 total);

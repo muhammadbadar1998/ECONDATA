@@ -5,8 +5,7 @@ using EconData.Core.Catalog;
 using EconData.Core.Configuration;
 using EconData.Core.Entities;
 using EconData.Core.Rag;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Chat;
 
@@ -43,7 +42,7 @@ public sealed class ChatOrchestrator
         _analytics = analytics;
         _catalog = catalog;
         _seed = seed;
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
     }
 
     public string Model => _llm.Model;
@@ -57,7 +56,7 @@ public sealed class ChatOrchestrator
         }
 
         var intent = await ClassifyIntentAsync(trimmed, cancellationToken).ConfigureAwait(false);
-        _logger.Information("Classified intent {Intent} for question.", intent);
+        _logger.Info("Classified intent {Intent} for question.", intent);
 
         return intent switch
         {
@@ -107,7 +106,7 @@ public sealed class ChatOrchestrator
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "Intent classification failed; defaulting to subjective.");
+            _logger.Warn(ex, "Intent classification failed; defaulting to subjective.");
         }
 
         return ChatIntent.Subjective;
@@ -213,7 +212,7 @@ public sealed class ChatOrchestrator
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "Tool {Tool} failed.", call.Name);
+            _logger.Warn(ex, "Tool {Tool} failed.", call.Name);
             return $"Tool {call.Name} failed: {ex.Message}.";
         }
     }

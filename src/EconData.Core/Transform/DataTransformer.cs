@@ -3,7 +3,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Extraction;
-using Serilog;
+using NLog;
 
 namespace EconData.Core.Transform;
 
@@ -55,7 +55,7 @@ public static class DataTransformer
         ArgumentNullException.ThrowIfNull(rawSeriesList);
         ArgumentNullException.ThrowIfNull(catalog);
 
-        var log = logger ?? Serilog.Log.Logger;
+        var log = logger ?? LogManager.GetCurrentClassLogger();
         var metric = catalog.Get(metricCode);
         var provider = metric?.Provider ?? string.Empty;
         var baseUnit = metric?.EffectiveBaseUnit ?? string.Empty;
@@ -84,7 +84,7 @@ public static class DataTransformer
                     string.IsNullOrEmpty(series.SeriesName) ? null : series.SeriesName);
                 if (code is null)
                 {
-                    log.Warning(
+                    log.Warn(
                         "Skipping series for '{Metric}': {Provider} code '{Code}' is not an entity.",
                         metricCode,
                         provider,
@@ -143,7 +143,7 @@ public static class DataTransformer
                 }
                 catch (UnitNormalizationException ex)
                 {
-                    log.Warning("Skipping row for {Metric} {Entity} {Period}: {Message}", metricCode, entityCode, periodStr, ex.Message);
+                    log.Warn("Skipping row for {Metric} {Entity} {Period}: {Message}", metricCode, entityCode, periodStr, ex.Message);
                     skipped++;
                     continue;
                 }
@@ -161,12 +161,12 @@ public static class DataTransformer
         var final = deduped.Values.ToList();
         if (skipped > 0)
         {
-            log.Information("Skipped {Skipped} non-numeric/unparseable rows for '{Metric}'.", skipped, metricCode);
+            log.Info("Skipped {Skipped} non-numeric/unparseable rows for '{Metric}'.", skipped, metricCode);
         }
 
         if (final.Count != records.Count)
         {
-            log.Information("Deduped {Dupes} duplicate rows for '{Metric}'.", records.Count - final.Count, metricCode);
+            log.Info("Deduped {Dupes} duplicate rows for '{Metric}'.", records.Count - final.Count, metricCode);
         }
 
         log.Debug(

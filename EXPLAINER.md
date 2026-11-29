@@ -59,7 +59,7 @@ output/                        # econdata.db, lake/, logs (gitignored)
 | `vectorizer.py` | `Catalog/Vectorizer`, `Catalog/VectorStore` |
 | `rag.py` / `chat.py` | `Chat/ChatOrchestrator`, `Chat/ChatTools`, `Chat/ChatToolValidator`, `Rag/RagAnswerer`, `Cli/Chat/ChatRepl`, `Cli/Chat/ChatCommand` |
 | `main.py` | `Cli/Program`, `Cli/PipelineRunner` |
-| `logging_config.py` | `Logging/LoggingSetup` (Serilog) |
+| `logging_config.py` | `Logging/LoggingSetup` (NLog) |
 
 ---
 

@@ -5,7 +5,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Transform;
 using Microsoft.Data.Sqlite;
-using Serilog;
+using NLog;
 
 namespace EconData.Tests;
 
@@ -14,7 +14,7 @@ public class DerivedAggregationTests : IDisposable
     private static readonly string[] Suffixes = { "", "-wal", "-shm" };
     private readonly string _dbPath;
     private readonly SqliteConnectionFactory _factory;
-    private readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
     public DerivedAggregationTests()
     {

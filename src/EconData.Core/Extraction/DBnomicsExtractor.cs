@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Configuration;
-using Serilog;
-using Serilog.Core;
+using NLog;
 
 namespace EconData.Core.Extraction;
 
@@ -35,7 +34,7 @@ public sealed class DBnomicsExtractor : ISeriesSource
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("EconDataPipeline/1.0 (Economic Data Extraction Infra)");
         }
 
-        _logger = logger ?? Logger.None;
+        _logger = logger ?? LogManager.CreateNullLogger();
     }
 
     public async Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
@@ -51,7 +50,7 @@ public sealed class DBnomicsExtractor : ISeriesSource
         var url = $"{_baseUrl}/series/{metric.Provider}/{metric.Dataset}";
         var dimensionsFilter = BuildDimensionsFilter(metric.Provider, metric.Dataset, metric.IndicatorCode);
 
-        _logger.Information(
+        _logger.Info(
             "Fetching series for '{Metric}' (Indicator: {Indicator}) from {Provider}/{Dataset}...",
             metricCode,
             metric.IndicatorCode,
@@ -72,7 +71,7 @@ public sealed class DBnomicsExtractor : ISeriesSource
             var page = ParsePage(document.RootElement, out var numFound);
             all.AddRange(page);
 
-            _logger.Information("Retrieved {Retrieved}/{Found} series for {Metric}...", all.Count, numFound, metricCode);
+            _logger.Info("Retrieved {Retrieved}/{Found} series for {Metric}...", all.Count, numFound, metricCode);
             var lastPage = numFound > 0
                 ? all.Count >= numFound
                 : page.Count < limit;
@@ -98,7 +97,7 @@ public sealed class DBnomicsExtractor : ISeriesSource
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
             {
-                _logger.Warning("Request attempt {Attempt}/{Max} failed for {Url}: {Message}", attempt, MaxRetries, requestUri, ex.Message);
+                _logger.Warn("Request attempt {Attempt}/{Max} failed for {Url}: {Message}", attempt, MaxRetries, requestUri, ex.Message);
                 if (attempt == MaxRetries)
                 {
                     throw;
