@@ -388,10 +388,10 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 | Deliverable | Command | Expected | Observed |
 |---|---|---|---|
 | D0 CI recovery | `dotnet test ... --filter "FullyQualifiedName~WebReadModelTests"` (20x) + `bash scripts/verify.sh --enforce-coverage` | regression fails before fix, passes after; no collector warning | build 0 warnings; 415 Core + 167 Web pass; `ExpiresAfterTtl` 20/20; mutation (old ordering) fails `ExpiredEntry_ReloadsWhenLoadCompletesSynchronously`/`FailedLoad_IsNotCached`; coverage 100%/100%; `verify: ok`; collector warning gone |
-| D0 main CI | `gh run list --branch main --workflow ci --limit 1` | latest `main` run is success | TODO (pending Slice 0 PR merge) |
+| D0 main CI | `gh run list --branch main --workflow ci --limit 1` | latest `main` run is success | success (run 46298326198, 1m59s) |
 | D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | 6 passed (legacy rebuild idempotent, ids preserved, events unique/indexed); mutation (disable rebuild) fails; scratch `init-db`/`check-db` -> `integrity_check=ok; dbe_tables=16` |
 | D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | 21 passed; 47 metrics / 219 entities / 261 aliases; source keys unique; every alias and fixed entity resolves |
-| D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | TODO |
+| D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | 29 tests pass; scratch DB: PCPS USD 82 series/32,440 obs/82 entities, index 110 series/43,656 obs, Eurostat total 37 series/4,892 obs (DEU monthly); 0 commodity codes registered as countries |
 | D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | TODO |
 | D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | TODO |
 | D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | TODO |

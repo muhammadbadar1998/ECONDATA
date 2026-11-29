@@ -48,7 +48,7 @@ public sealed class DBnomicsExtractor : ISeriesSource
             ?? throw new ArgumentException($"Unknown metric code: '{metricCode}'.", nameof(metricCode));
 
         var url = $"{_baseUrl}/series/{metric.Provider}/{metric.Dataset}";
-        var dimensionsFilter = BuildDimensionsFilter(metric.Provider, metric.Dataset, metric.IndicatorCode);
+        var dimensionsFilter = BuildDimensionsFilter(metric);
 
         _logger.Info(
             "Fetching series for '{Metric}' (Indicator: {Indicator}) from {Provider}/{Dataset}...",
@@ -184,13 +184,19 @@ public sealed class DBnomicsExtractor : ISeriesSource
         return values;
     }
 
-    private static string BuildDimensionsFilter(string provider, string dataset, string indicatorCode)
+    private static string BuildDimensionsFilter(MetricDefinition metric)
     {
-        var key = provider == "IMF" && dataset == "WEO"
+        if (metric.DimensionFilters.Count > 0)
+        {
+            return JsonSerializer.Serialize(metric.DimensionFilters);
+        }
+
+        var provider = metric.Provider;
+        var key = provider == "IMF" && metric.Dataset == "WEO"
             ? "weo-subject-code"
             : provider == "OECD"
                 ? "INDICATOR"
                 : "indicator";
-        return JsonSerializer.Serialize(new Dictionary<string, string[]> { [key] = new[] { indicatorCode } });
+        return JsonSerializer.Serialize(new Dictionary<string, string[]> { [key] = new[] { metric.IndicatorCode } });
     }
 }

@@ -71,6 +71,73 @@ public class DataTransformerTests
         Assert.Equal("USA", record.EntityName);
     }
 
+    [Fact]
+    public void UsesCommodityDimensionAndSkipsUnknownCommodities()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var resolver = CreateResolver();
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["COMMODITY"] = "PALUM" },
+                new[] { "2024-01", "2024-02" },
+                new[] { "1", "2" },
+                "Aluminum"),
+            new(
+                new Dictionary<string, string> { ["COMMODITY"] = "NOTREAL" },
+                new[] { "2024-01" },
+                new[] { "9" },
+                "Fake commodity"),
+        };
+
+        var records = DataTransformer.TransformSeriesList("commodity_price_usd", raw, catalog, resolver);
+
+        Assert.Equal(2, records.Count);
+        Assert.All(records, record => Assert.Equal("COMM_PALUM", record.EntityCode));
+        Assert.All(records, record => Assert.Equal("Aluminum", record.EntityName));
+        Assert.False(resolver.IsKnownEntity("NOTREAL"));
+    }
+
+    [Fact]
+    public void UsesFixedEntityCodeWhenSeriesCarriesNoEntityDimension()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string>(),
+                new[] { "2024-01-02" },
+                new[] { "70.5" },
+                "Brent crude"),
+        };
+
+        var record = Assert.Single(DataTransformer.TransformSeriesList("brent_crude_price_daily", raw, catalog, CreateResolver()));
+
+        Assert.Equal("COMM_BRENT", record.EntityCode);
+        Assert.Equal(new DateOnly(2024, 1, 2), record.StartDate);
+        Assert.Equal(new DateOnly(2024, 1, 2), record.EndDate);
+    }
+
+    [Fact]
+    public void FixedEntityWithoutResolverUsesCodeAsName()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string>(),
+                new[] { "2024-01-02" },
+                new[] { "70.5" },
+                "Brent crude"),
+        };
+
+        var record = Assert.Single(
+            DataTransformer.TransformSeriesList("brent_crude_price_daily", raw, catalog, entityResolver: null));
+
+        Assert.Equal("COMM_BRENT", record.EntityCode);
+        Assert.Equal("COMM_BRENT", record.EntityName);
+    }
+
     private static MetricsCatalog LoadSingleMetric(int? startYear, int? endYear, string normalization)
     {
         var path = Path.Combine(Path.GetTempPath(), "econdata-metric-" + Guid.NewGuid().ToString("N") + ".json");

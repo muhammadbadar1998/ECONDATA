@@ -55,7 +55,7 @@ public class PeriodParserTests
         var result = PeriodParser.Parse("2023-07-15");
         Assert.Equal(new DateOnly(2023, 7, 15), result.Start);
         Assert.Equal(new DateOnly(2023, 7, 15), result.End);
-        Assert.Equal("Monthly", result.Frequency);
+        Assert.Equal("Daily", result.Frequency);
     }
 
     [Theory]

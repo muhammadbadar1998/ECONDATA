@@ -68,6 +68,19 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
   scratch `init-db`/`check-db` -> integrity ok, 16 dbe tables.
 - Next: Slice 2 (DBnomics commodities/inventories extraction).
 
+## Commodities/inventories/calendar — Slice 2 extraction (complete locally)
+
+- `DBnomicsExtractor` uses catalog `dimension_filters` when present, else the legacy
+  provider indicator key; tests assert both request shapes.
+- `DataTransformer` selects entities by `entity_dimension`, honours `fixed_entity_code`,
+  and skips unknown commodity codes without registering them as countries.
+- `PeriodParser` reports exact dates as `Daily`.
+- End-to-end scratch DB (`/tmp/kilo/slice2.db`): PCPS USD 82 series/32,440 obs/82 entities;
+  PCPS index 110 series/43,656 obs; Eurostat total 37 series/4,892 obs (DEU monthly values);
+  0 commodity codes registered as countries.
+- Evidence: `verify.sh --enforce-coverage` -> 100% line/branch, `verify: ok`.
+- Next: Slice 3 (FRED/EIA extractors, composite dispatch, missing-key skip).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

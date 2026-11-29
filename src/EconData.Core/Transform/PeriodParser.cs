@@ -14,7 +14,7 @@ public readonly record struct PeriodResult(DateOnly? Start, DateOnly? End, strin
 /// <summary>
 /// Parses DBnomics period literals into typed date ranges. Supported:
 /// YYYY (Annual); YYYY-Qn / YYYYQn / Qn-YYYY (Quarterly); YYYY-MM / YYYY/MM
-/// (Monthly); YYYY-MM-DD (exact range, Monthly frequency).
+/// (Monthly); YYYY-MM-DD (exact range, Daily frequency).
 /// </summary>
 public static partial class PeriodParser
 {
@@ -45,7 +45,7 @@ public static partial class PeriodParser
         var match = DailyRegex().Match(text);
         if (match.Success && TryDate(Int(match, 1), Int(match, 2), Int(match, 3), out var daily))
         {
-            return new PeriodResult(daily, daily, "Monthly");
+            return new PeriodResult(daily, daily, "Daily");
         }
 
         match = MonthRegex().Match(text);

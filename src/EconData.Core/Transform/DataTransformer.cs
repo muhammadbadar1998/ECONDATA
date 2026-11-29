@@ -62,6 +62,9 @@ public static class DataTransformer
         var unitNormalization = metric?.UnitNormalization ?? string.Empty;
         var startYear = metric?.StartYear;
         var endYear = metric?.EndYear;
+        var entityType = metric?.EntityType ?? "country";
+        var fixedEntityCode = metric?.FixedEntityCode;
+        var entityDimension = metric?.EntityDimension;
         var extractedAt = DateTimeOffset.UtcNow;
 
         var records = new List<ObservationRecord>();
@@ -70,35 +73,61 @@ public static class DataTransformer
 
         foreach (var series in rawSeriesList)
         {
-            var providerCode = (PickDimension(series.Dimensions, "country", "ref_area", "weo-country-code", "LOCATION", "location") ?? "UNKNOWN")
-                .ToUpperInvariant();
-
             string entityCode;
             string entityName;
-            if (entityResolver is not null)
+            if (!string.IsNullOrEmpty(fixedEntityCode))
             {
-                var resolved = entityResolver.ResolveCode(provider, providerCode);
-                var code = resolved ?? entityResolver.RegisterUnknown(
-                    provider,
-                    providerCode,
-                    string.IsNullOrEmpty(series.SeriesName) ? null : series.SeriesName);
-                if (code is null)
-                {
-                    log.Warn(
-                        "Skipping series for '{Metric}': {Provider} code '{Code}' is not an entity.",
-                        metricCode,
-                        provider,
-                        providerCode);
-                    continue;
-                }
-
-                entityCode = code;
-                entityName = entityResolver.EntityName(entityCode);
+                entityCode = fixedEntityCode;
+                entityName = entityResolver?.EntityName(entityCode) ?? entityCode;
             }
             else
             {
-                entityCode = providerCode;
-                entityName = providerCode;
+                var entityKey = !string.IsNullOrEmpty(entityDimension)
+                    && series.Dimensions.TryGetValue(entityDimension, out var dimensionalValue)
+                    && !string.IsNullOrEmpty(dimensionalValue)
+                        ? dimensionalValue
+                        : PickDimension(series.Dimensions, "country", "ref_area", "weo-country-code", "LOCATION", "location");
+                var providerCode = (entityKey ?? "UNKNOWN").ToUpperInvariant();
+
+                if (entityResolver is not null)
+                {
+                    var resolved = entityResolver.ResolveCode(provider, providerCode);
+                    if (resolved is null)
+                    {
+                        if (string.Equals(entityType, "commodity", StringComparison.OrdinalIgnoreCase))
+                        {
+                            log.Warn(
+                                "Skipping series for '{Metric}': unknown {Provider} commodity code '{Code}'.",
+                                metricCode,
+                                provider,
+                                providerCode);
+                            continue;
+                        }
+
+                        resolved = entityResolver.RegisterUnknown(
+                            provider,
+                            providerCode,
+                            string.IsNullOrEmpty(series.SeriesName) ? null : series.SeriesName);
+                    }
+
+                    if (resolved is null)
+                    {
+                        log.Warn(
+                            "Skipping series for '{Metric}': {Provider} code '{Code}' is not an entity.",
+                            metricCode,
+                            provider,
+                            providerCode);
+                        continue;
+                    }
+
+                    entityCode = resolved;
+                    entityName = entityResolver.EntityName(entityCode);
+                }
+                else
+                {
+                    entityCode = providerCode;
+                    entityName = providerCode;
+                }
             }
 
             var count = Math.Min(series.Periods.Count, series.Values.Count);
