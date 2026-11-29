@@ -1,6 +1,6 @@
 # Close all open issues, enforce coverage, and ship
 
-Status: implemented (verification ledger filled; push/CI pending).
+Status: **complete**. CI green on `b865188`; 526 tests; coverage 100% line / 100% branch.
 Tier: **T2** execution; **T3** only for the host-level startup seam and any coverage gap that cannot be closed without an unjustified exclusion.
 Escalation trigger: the second failed verification of the same item, or a defect in the audit that needs a design decision.
 
@@ -183,8 +183,8 @@ Rows start `TODO`; fill only with observed output. `scripts/check-ledger.sh` ski
 | 12 | Reconcile regression | `--filter "FullyQualifiedName~RebuildFromSilver\|FullyQualifiedName~GoldRebuilder"` | removed rows/metrics disappear | passed (stale rows pruned; unknown partition skipped) |
 | 13 | Coverage contract | `bash scripts/verify.sh --enforce-coverage` | 100% line, ≥90% branch | `coverage: ok`; Core/Cli/Web 100.0% lines, 100.0% branches; `verify: ok` |
 | 14 | UAT | scratch CLI + `verify.sh --uat` | `verify: ok` or named `not run` | init-db ok; build-gold exit 1 and no gold; doctor 7 pass/3 warn; `--uat` not run: `output/econdata.db` has 0 observations |
-| 15 | CI | GitHub Actions on pushed SHA | green, coverage enforced | baseline `8f1b128` green; new SHA pending push |
-| 16 | Docs/state | `git status --short`; doc tests | clean; ISSUES/PLAN current | docs/tests updated; working tree changes to commit |
+| 15 | CI | GitHub Actions on pushed SHA | green, coverage enforced | run `46221152681` on `b865188`: success; `--enforce-coverage` gate green |
+| 16 | Docs/state | `git status --short`; doc tests | clean; ISSUES/PLAN current | committed in `b403616`/`b865188`; tree clean after docs commit |
 
 ## Out of scope
 

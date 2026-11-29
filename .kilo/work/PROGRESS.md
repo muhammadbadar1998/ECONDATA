@@ -18,6 +18,9 @@ Done:
 - Reconciled `ISSUES.md`, `.gitignore` (`output/coverage`, `output/lake`, DuckDB files),
   and `CHANGELOG.md`.
 
+Commits: `b403616` (defects, tests, coverage, docs), `b865188` (sidecar fallback test).
+CI: run `46221152681` on `b865188` → success (coverage enforced).
+
 Evidence (observed):
 - `dotnet build EconData.slnx` → 0 warnings / 0 errors.
 - `dotnet test EconData.slnx` → **526 passed** (402 EconData.Tests + 124 Web).
