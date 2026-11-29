@@ -26,8 +26,11 @@ Evidence (observed):
   NOPE header-only.
 - Mutation: suppressing CSV rows fails 4 export tests; restored → all pass.
 
-Next: commit on `feat/data-export-csv`, push, open Draft PR (stacked on the current
-chat-fix branch).
+Next: none for this slice.
+
+Committed: `13556e5` on `feat/data-export-csv`. Draft PR:
+https://github.com/muhammadbadar1998/ECONDATA/pull/3 (stacked on
+`fix/chat-failure-and-pr-process`; retarget to `main` after that merges).
 
 ## Close all open issues + enforce coverage (complete)
 
