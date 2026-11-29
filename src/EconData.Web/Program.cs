@@ -277,7 +277,7 @@ app.MapPost("/api/chat", async (ChatRequest request, ChatOrchestrator orchestrat
         var result = await orchestrator.AnswerAsync(request.Question, history, cancellationToken).ConfigureAwait(false);
         return Results.Ok(new ChatResponse(result.Text, result.Intent.ToString(), result.Sources, result.ToolsUsed));
     }
-    catch (LLMException ex)
+    catch (Exception ex) when (ex is LLMException or EmbeddingException)
     {
         // The assistant backend (Ollama/OpenAI-compatible endpoint) is unreachable or
         // misconfigured; report it instead of surfacing a 500 to the chat page.

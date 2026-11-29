@@ -14,6 +14,13 @@ None.
 
 ## Resolved
 
+- **Chat failed on "Canadian GDP" when Ollama was not running.** The log showed
+  `EmbeddingException: Connection refused (127.0.0.1:11434)`, the endpoint returned an
+  unhandled 500 `text/plain`, and the page then threw `JsonException: 'E' is an invalid
+  start of a value`. `/api/chat` now returns 503 JSON for both LLM and embedding
+  failures, and the page parses failures defensively. Covered by
+  `ChatBackendFailureTests` (mutation-checked).
+
 - **Data page failed with "The SSL connection could not be established".** Server-side
   pages call the app's own API over `NavigationManager.BaseUri`; over HTTPS with an
   untrusted dev cert (or a proxy) that self-call failed TLS. The internal client now

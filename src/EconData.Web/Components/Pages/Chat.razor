@@ -107,14 +107,16 @@
                 .Select(t => new { t.Role, t.Content })
                 .ToList();
             using var response = await Http.PostAsJsonAsync("/api/chat", new { question, history });
+            var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
-                var failure = await response.Content.ReadFromJsonAsync<ChatResponse>();
-                _error = failure?.Answer ?? $"Request failed ({(int)response.StatusCode}).";
+                _error = ReadFailure(body, response.StatusCode);
             }
             else
             {
-                var result = await response.Content.ReadFromJsonAsync<ChatResponse>();
+                var result = System.Text.Json.JsonSerializer.Deserialize<ChatResponse>(
+                    body,
+                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
                 if (result is not null)
                 {
                     _transcript.Add(new TranscriptTurn("assistant", result.Answer, result.Intent, result.Sources ?? Array.Empty<string>(), result.ToolsUsed ?? Array.Empty<string>()));
@@ -130,6 +132,21 @@
         {
             _isAsking = false;
             _status = ChatStatus.Idle;
+        }
+    }
+
+    private static string ReadFailure(string body, System.Net.HttpStatusCode status)
+    {
+        try
+        {
+            var failure = System.Text.Json.JsonSerializer.Deserialize<ChatResponse>(
+                body,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            return failure?.Answer ?? $"Request failed ({(int)status}).";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return string.IsNullOrWhiteSpace(body) ? $"Request failed ({(int)status})." : body.Trim();
         }
     }
 

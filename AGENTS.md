@@ -7,7 +7,10 @@ tool-first chat layer (fixed, parameterized queries) with a vector-backed RAG pa
 analytics APIs, a CLI, and a localhost Blazor dashboard.
 
 - ALWAYS USE PARALLEL TOOLS WHEN APPLICABLE.
-- The default branch in this repo is `main`.
+- The default branch in this repo is `main` and it is **merge-only**.
+- **Never push or commit directly to `main`.** Create a `type/slug` branch, push it, and
+  open a **Draft PR** (`gh pr create --draft`); the user reviews and merges. The only
+  exception is an explicit user instruction to push to `main` for that specific change.
 - Prefer automation: execute requested actions without confirmation unless blocked by missing info or safety/irreversibility.
 - You may be running in a git worktree. All changes must be made in your current working directory — never modify files in the main repo checkout.
 - **Low-noise output**: keep chat narration minimal. Do not narrate individual file reads, grep searches, or routine tool calls; output only a concise plan before editing, blockers if any, and the final verification commands/output.

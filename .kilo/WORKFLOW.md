@@ -147,6 +147,11 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
 - Conventional commit and PR title: `type(scope): summary` (types: `feat`, `fix`, `docs`, `chore`,
   `refactor`, `test`; scopes `core`, `cli`, `web`, `tests`, `config`, `sql`, `docs`).
 - Update `CHANGELOG.md` for user-facing changes.
-- Commit, push, and open PRs only when requested (or when running in an automated branch/worktree task). Work on a `type/slug` branch, push to origin, and open a **Draft PR** via `gh pr create --draft` so diffs and verification output can be reviewed in Rider before merging.
+- `main` is merge-only. Work on a `type/slug` branch, push origin, and open a **Draft PR**
+  via `gh pr create --draft` so diffs and verification output can be reviewed in Rider
+  before merging. Never commit or push directly to `main`; the only exception is an
+  explicit user instruction to push that specific change to `main`.
+- The PR body must include the verification ledger rows (commands + observed output),
+  the coverage result, and any un-runnable checks.
 - Summarize in `PROGRESS.md`/`ISSUES.md` (for T2/T3): what changed, UAT results, tier used, commit SHA, and Draft PR URL.
 - Report back
