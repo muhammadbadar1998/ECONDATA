@@ -28,6 +28,23 @@ Verification (observed):
 Deferred (per plan envelope): P2-14 chat token streaming (SSE + Ollama), P2-15
 tree-shaken ECharts (JS toolchain).
 
+## Commodities/inventories/calendar — Slice 0 (complete locally)
+
+Plan of record: `.kilo/plans/1795976866433-commodities-inventories-calendar-plan.md`.
+
+- Fixed the stale in-flight cache task in `WebReadModel`: extracted internal
+  `ReadThroughCache`, registers the in-flight placeholder before the load can start, and
+  never leaves a completed task behind. Deterministic TTL/single-flight/failure/invalidate
+  tests added (`ReadThroughCacheTests`, inline executor seam).
+- Added `coverlet.collector` 6.0.4 to `EconData.Web.Playwright` to remove the
+  solution-wide `--collect` warning.
+- Evidence (observed): build 0 warnings/0 errors; 415 Core + 167 Web tests pass;
+  `ExpiresAfterTtl` 20/20; `bash scripts/verify.sh --enforce-coverage` -> Core/Cli/Web
+  100.0% lines and 100.0% branches, `verify: ok`; mutation (old registration ordering)
+  fails `ExpiredEntry_ReloadsWhenLoadCompletesSynchronously` and `FailedLoad_IsNotCached`,
+  restored clean.
+- Next: land the Slice 0 PR; only then start Slice 1 (schema/catalog foundation).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).
