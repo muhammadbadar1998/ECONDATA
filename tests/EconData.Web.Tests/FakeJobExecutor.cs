@@ -11,7 +11,8 @@ public enum FakeBehavior
     EmitProgress,
     EmitSteps,
     ReturnFailure,
-    CaptureProgress
+    CaptureProgress,
+    IgnoreCancellationUntilReleased
 }
 
 public sealed class FakeJobExecutor : IJobExecutor
@@ -51,8 +52,15 @@ public sealed class FakeJobExecutor : IJobExecutor
             FakeBehavior.EmitSteps => EmitStepsAsync(progress),
             FakeBehavior.ReturnFailure => Task.FromResult(new JobResult("fake unsuccessful", Success: false)),
             FakeBehavior.CaptureProgress => Capture(progress),
+            FakeBehavior.IgnoreCancellationUntilReleased => IgnoreCancellationAsync(),
             _ => Task.FromResult(new JobResult("fake success"))
         };
+    }
+
+    private async Task<JobResult> IgnoreCancellationAsync()
+    {
+        await Release.Task.ConfigureAwait(false);
+        return new JobResult("released after cancellation");
     }
 
     private Task<JobResult> Capture(IProgress<JobProgressUpdate> progress)

@@ -13,6 +13,7 @@ import argparse
 import fnmatch
 import glob
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -20,17 +21,33 @@ from collections import defaultdict
 ASSEMBLIES = ("EconData.Core", "EconData.Cli", "EconData.Web")
 
 
-def load_exclusions(path: str) -> list[str]:
+LINE_EXCLUSION = re.compile(r"^(?P<path>.+\.cs):(?P<start>\d+)(?:-(?P<end>\d+))?$")
+
+
+def load_exclusions(path: str) -> tuple[list[str], dict[str, set[int]]]:
+    """Return whole-file glob patterns plus per-line exclusions (path:line[-line])."""
     patterns: list[str] = []
+    line_exclusions: dict[str, set[int]] = {}
     if not os.path.exists(path):
-        return patterns
+        return patterns, line_exclusions
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            patterns.append(line.split("#", 1)[0].strip())
-    return [p for p in patterns if p]
+            entry = line.split("#", 1)[0].strip()
+            if not entry:
+                continue
+            match = LINE_EXCLUSION.match(entry)
+            if match:
+                start = int(match.group("start"))
+                end = int(match.group("end") or start)
+                line_exclusions.setdefault(match.group("path"), set()).update(
+                    range(start, end + 1)
+                )
+            else:
+                patterns.append(entry)
+    return patterns, line_exclusions
 
 
 def normalize(filename: str, repo_root: str) -> str:
@@ -99,8 +116,14 @@ def main() -> int:
         print(f"coverage: no Cobertura reports under {args.reports}", file=sys.stderr)
         return 2
 
-    patterns = load_exclusions(args.exclusions)
+    patterns, line_exclusions = load_exclusions(args.exclusions)
     lines, branches = merge(reports, args.repo_root, patterns)
+    for path, numbers in line_exclusions.items():
+        for number in numbers:
+            lines.get(path, {}).pop(number, None)
+            branches.get(path, {}).pop(number, None)
+        if path in lines and not lines[path]:
+            del lines[path]
 
     assembly_stats: dict[str, list[int]] = {assembly: [0, 0, 0, 0] for assembly in ASSEMBLIES}
     failures: list[str] = []

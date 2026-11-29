@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using EconData.Core.Ai;
@@ -99,6 +100,115 @@ public class OllamaEmbedderTests
 
         Assert.Single(result);
         Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityFalseWhenStatusFails()
+    {
+        var handler = new StubHttpHandler().EnqueueRaw("oops", "text/plain", HttpStatusCode.InternalServerError);
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        Assert.False(await embedder.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityToleratesOtherModelsAndNonJson()
+    {
+        var other = new StubHttpHandler().EnqueueJson("""{"models":[{"model":"other:latest"}]}""");
+        using (var http = new HttpClient(other))
+        {
+            Assert.True(await new OllamaEmbedder(Config(), http, delayAsync: NoDelay).VerifyConnectivityAsync());
+        }
+
+        var nonJson = new StubHttpHandler().EnqueueRaw("not json", "text/plain");
+        using (var http = new HttpClient(nonJson))
+        {
+            Assert.False(await new OllamaEmbedder(Config(), http, delayAsync: NoDelay).VerifyConnectivityAsync());
+        }
+    }
+
+    [Fact]
+    public async Task EmbedAcceptsLegacySingleEmbeddingResponse()
+    {
+        var json = "{\"embedding\":[" + string.Join(",", Enumerable.Repeat("0.1", 768)) + "]}";
+        var handler = new StubHttpHandler().EnqueueJson(json);
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        var result = await embedder.EmbedAsync(new[] { "one" });
+
+        Assert.Single(result);
+        Assert.Equal(768, result[0].Length);
+    }
+
+    [Fact]
+    public async Task EmbedRejectsMissingEmbeddingsAndCountMismatch()
+    {
+        var missing = new StubHttpHandler().EnqueueJson("{}").EnqueueJson("{}").EnqueueJson("{}");
+        using (var http = new HttpClient(missing))
+        {
+            var error = await Assert.ThrowsAsync<EmbeddingException>(
+                () => new OllamaEmbedder(Config(), http, delayAsync: NoDelay).EmbedAsync(new[] { "one" }));
+            Assert.Contains("no embeddings", error.Message, StringComparison.Ordinal);
+        }
+
+        var mismatch = new StubHttpHandler()
+            .EnqueueJson(EmbeddingsJson(1, 768))
+            .EnqueueJson(EmbeddingsJson(1, 768))
+            .EnqueueJson(EmbeddingsJson(1, 768));
+        using (var http = new HttpClient(mismatch))
+        {
+            var error = await Assert.ThrowsAsync<EmbeddingException>(
+                () => new OllamaEmbedder(Config(), http, delayAsync: NoDelay).EmbedAsync(new[] { "a", "b" }));
+            Assert.Contains("count mismatch", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task EmbedReportsObjectKeysWhenEmbeddingsMissing()
+    {
+        var handler = new StubHttpHandler()
+            .EnqueueJson("""{"model":"x","done":true}""")
+            .EnqueueJson("""{"model":"x","done":true}""")
+            .EnqueueJson("""{"model":"x","done":true}""");
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<EmbeddingException>(() => embedder.EmbedAsync(new[] { "one" }));
+
+        Assert.Contains("model", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmbedReportsNonObjectResponse()
+    {
+        var handler = new StubHttpHandler()
+            .EnqueueJson("[]")
+            .EnqueueJson("[]")
+            .EnqueueJson("[]");
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<EmbeddingException>(() => embedder.EmbedAsync(new[] { "one" }));
+
+        Assert.Contains("no embeddings", error.Message, StringComparison.Ordinal);
+        Assert.Contains("non-object", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmbedRejectsNonArrayVector()
+    {
+        var handler = new StubHttpHandler()
+            .EnqueueJson("""{"embeddings":[42]}""")
+            .EnqueueJson("""{"embeddings":[42]}""")
+            .EnqueueJson("""{"embeddings":[42]}""");
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<EmbeddingException>(() => embedder.EmbedAsync(new[] { "one" }));
+
+        Assert.Contains("non-array", error.Message, StringComparison.Ordinal);
     }
 
     private static AppConfig Config(int batchSize = 32)

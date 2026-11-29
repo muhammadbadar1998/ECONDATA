@@ -363,43 +363,42 @@ public sealed class Vectorizer : IDocumentSearcher
         var rows = new List<Dictionary<string, object?>>();
         foreach (var group in baseRows.GroupBy(row => (row.MetricId, row.EntityId)))
         {
-            if (!metrics.TryGetValue(group.Key.MetricId, out var metric) || !entities.TryGetValue(group.Key.EntityId, out var entity))
+            if (metrics.TryGetValue(group.Key.MetricId, out var metric) && entities.TryGetValue(group.Key.EntityId, out var entity))
             {
-                continue;
+
+                var items = group.ToList();
+                var ordered = items
+                    .OrderByDescending(item => item.StartDate, StringComparer.Ordinal)
+                    .ThenByDescending(item => item.Val)
+                    .ToList();
+                var latest = ordered[0];
+                var minimum = items.OrderBy(item => item.Val).ThenByDescending(item => item.Year).First();
+                var maximum = items.OrderByDescending(item => item.Val).ThenByDescending(item => item.Year).First();
+                var recent = ordered
+                    .Take(take)
+                    .Select(item => new Dictionary<string, object?> { ["year"] = item.Year, ["value"] = item.Val })
+                    .ToList();
+
+                rows.Add(new Dictionary<string, object?>
+                {
+                    ["entity_code"] = entity.Code,
+                    ["entity_name"] = entity.Name,
+                    ["metric_code"] = metric.Code,
+                    ["metric_name"] = metric.Name,
+                    ["frequency"] = metric.Frequency,
+                    ["base_unit"] = metric.BaseUnit,
+                    ["obs_count"] = items.Count,
+                    ["min_year"] = items.Min(item => item.Year),
+                    ["max_year"] = items.Max(item => item.Year),
+                    ["latest_val"] = latest.Val,
+                    ["latest_year"] = latest.Year,
+                    ["min_val"] = minimum.Val,
+                    ["min_val_year"] = minimum.Year,
+                    ["max_val"] = maximum.Val,
+                    ["max_val_year"] = maximum.Year,
+                    ["recent_points"] = recent,
+                });
             }
-
-            var items = group.ToList();
-            var ordered = items
-                .OrderByDescending(item => item.StartDate, StringComparer.Ordinal)
-                .ThenByDescending(item => item.Val)
-                .ToList();
-            var latest = ordered[0];
-            var minimum = items.OrderBy(item => item.Val).ThenByDescending(item => item.Year).First();
-            var maximum = items.OrderByDescending(item => item.Val).ThenByDescending(item => item.Year).First();
-            var recent = ordered
-                .Take(take)
-                .Select(item => new Dictionary<string, object?> { ["year"] = item.Year, ["value"] = item.Val })
-                .ToList();
-
-            rows.Add(new Dictionary<string, object?>
-            {
-                ["entity_code"] = entity.Code,
-                ["entity_name"] = entity.Name,
-                ["metric_code"] = metric.Code,
-                ["metric_name"] = metric.Name,
-                ["frequency"] = metric.Frequency,
-                ["base_unit"] = metric.BaseUnit,
-                ["obs_count"] = items.Count,
-                ["min_year"] = items.Min(item => item.Year),
-                ["max_year"] = items.Max(item => item.Year),
-                ["latest_val"] = latest.Val,
-                ["latest_year"] = latest.Year,
-                ["min_val"] = minimum.Val,
-                ["min_val_year"] = minimum.Year,
-                ["max_val"] = maximum.Val,
-                ["max_val_year"] = maximum.Year,
-                ["recent_points"] = recent,
-            });
         }
 
         return rows

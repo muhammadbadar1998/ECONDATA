@@ -103,6 +103,49 @@ public class DatabaseLoaderIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void EdgeInputsAreSafeNoOpsAndAutoRegistrationWorks()
+    {
+        Assert.True(_loader.VerifyOrInitSchema(), "schema init failed");
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        _loader.SeedEntities(seed.Entities, seed.Aliases);
+
+        _loader.SeedEntities(Array.Empty<EntitySeedRow>(), Array.Empty<EntitySeedAlias>());
+        _loader.SeedMemberships(new Dictionary<string, IReadOnlyList<string>>());
+        _loader.SeedMemberships(new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["UNKNOWN_AGGREGATE"] = new[] { "USA" },
+            ["USA"] = new[] { "UNKNOWN_MEMBER" },
+        });
+
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var metrics = DataTransformer.CreateMetricsRecords(catalog);
+        _loader.UpsertMetrics(metrics);
+        var (metricIdsBeforeSources, _) = _loader.GetMetricAndSourceIds();
+        _loader.UpsertSources(metrics, metricIdsBeforeSources);
+        var (metricIds, sourceIds) = _loader.GetMetricAndSourceIds();
+
+        Assert.Equal(0, _loader.UpsertObservations("gdp_usd", Array.Empty<ObservationRecord>(), metricIds["gdp_usd"], sourceIds["gdp_usd"]));
+        Assert.Equal(0, _loader.UpsertDerivedObservations(metricIds["gdp_usd"], Array.Empty<object?[]>()));
+
+        Assert.Equal(
+            1,
+            _loader.UpsertObservations(
+                "gdp_usd",
+                new[] { Observation("XYZ", string.Empty, 2020, 1.0) },
+                metricIds["gdp_usd"],
+                sourceIds["gdp_usd"]));
+
+        using var connection = _factory.Open();
+        Assert.Equal(1, ScalarLong(connection, "SELECT count(*) FROM dbe_entities WHERE entity_code = 'XYZ' AND entity_name = 'XYZ'"));
+
+        var uninitialized = new DatabaseLoader(
+            new SqliteConnectionFactory(Path.Combine(Path.GetTempPath(), "econdata-empty-" + Guid.NewGuid().ToString("N") + ".db")),
+            Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"),
+            _logger);
+        uninitialized.LogPipelineRun("dag", "task", 0, 0, 0, Array.Empty<string>(), Array.Empty<int>(), "FAILED", 0);
+    }
+
+    [Fact]
     public void ChangedValueUpdatesRowInPlaceWithoutDuplicating()
     {
         Assert.True(_loader.VerifyOrInitSchema(), "schema init failed");

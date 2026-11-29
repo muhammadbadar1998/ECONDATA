@@ -162,14 +162,12 @@ public sealed class DatabaseLoader
         var synonymRows = new List<object?[]>();
         foreach (var record in records)
         {
-            if (!codeToId.TryGetValue(record.MetricCode, out var metricId))
+            if (codeToId.TryGetValue(record.MetricCode, out var metricId))
             {
-                continue;
-            }
-
-            foreach (var synonym in record.Synonyms)
-            {
-                synonymRows.Add(new object?[] { metricId, synonym });
+                foreach (var synonym in record.Synonyms)
+                {
+                    synonymRows.Add(new object?[] { metricId, synonym });
+                }
             }
         }
 
@@ -276,15 +274,10 @@ public sealed class DatabaseLoader
         var finalRows = new List<object?[]>();
         foreach (var observation in observations)
         {
-            if (!codeToId.TryGetValue(observation.EntityCode, out var entityId))
-            {
-                continue;
-            }
-
             finalRows.Add(new object?[]
             {
                 metricId,
-                entityId,
+                codeToId[observation.EntityCode],
                 sourceId,
                 FormatDate(observation.StartDate),
                 FormatDate(observation.EndDate),

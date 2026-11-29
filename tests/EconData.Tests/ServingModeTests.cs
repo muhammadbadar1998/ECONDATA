@@ -104,6 +104,23 @@ public class ServingModeTests : IDisposable
     }
 
     [Fact]
+    public void ServingStorePropertyExposesConfiguredMode()
+    {
+        Assert.Equal(ServingStore.Gold, new AnalyticsService(_sqlite, _gold, ServingStore.Gold).ServingStore);
+        Assert.Equal(ServingStore.Auto, new AnalyticsService(_sqlite, null, ServingStore.Auto).ServingStore);
+    }
+
+    [Fact]
+    public void GoldMode_ThrowsWhenGoldDisappearsAfterConstruction()
+    {
+        var analytics = new AnalyticsService(_sqlite, _gold, ServingStore.Gold);
+        File.Delete(_gold.DatabasePath);
+
+        Assert.Throws<InvalidOperationException>(
+            () => analytics.GetSeries("gdp_usd", "USA"));
+    }
+
+    [Fact]
     public void SqliteMode_UsesSqliteWhenGoldExists()
     {
         var analytics = new AnalyticsService(_sqlite, _gold, ServingStore.Sqlite);

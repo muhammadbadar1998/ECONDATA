@@ -2,6 +2,7 @@ using EconData.Core.Analytics;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Lake;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Serilog;
 using Xunit;
 
@@ -62,5 +63,34 @@ public class StartupValidationTests : IDisposable
         var analytics = new AnalyticsService(sqlite, gold, ServingStore.Auto);
 
         Assert.False(analytics.UsesGold);
+    }
+
+    [Fact]
+    public void StrictGold_WithoutGoldFile_FailsHostStartup()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "econdata-startup-host-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
+                {
+                    builder.UseSetting("ECONDATA_SERVING_STORE", "gold");
+                    builder.UseSetting("ECONDATA_LAKE_DIR", Path.Combine(dir, "lake"));
+                    builder.UseSetting("ECONDATA_SQLITE_PATH", Path.Combine(dir, "vectors.db"));
+                    builder.UseSetting("OUTPUT_DIR", Path.Combine(dir, "output"));
+                });
+
+            var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+
+            Assert.Contains("ECONDATA_SERVING_STORE=gold", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 }

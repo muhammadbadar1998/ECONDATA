@@ -43,6 +43,34 @@ public class LakeStatusTests : IDisposable
     }
 
     [Fact]
+    public async Task CorruptGoldFileIsReportedAsUnreadable()
+    {
+        await File.WriteAllTextAsync(_lake.GoldPath, "not a duckdb file");
+
+        var report = await _status.GetAsync();
+
+        Assert.True(report.Gold.Present);
+        Assert.Equal("unreadable", report.Gold.Detail);
+    }
+
+    [Fact]
+    public void BronzeQueriesOnMissingDirectoriesAreEmpty()
+    {
+        var missing = new BronzeTier(new LakePaths(Path.Combine(_dir, "absent")), _logger);
+
+        Assert.Empty(missing.BronzeFiles("gdp_usd"));
+        Assert.Empty(missing.BronzeMetrics());
+    }
+
+    [Fact]
+    public async Task DirectoryValueMatchesLakeRoot()
+    {
+        var report = await _status.GetAsync();
+
+        Assert.Equal(_lake.LakeDir, report.DirectoryValue);
+    }
+
+    [Fact]
     public async Task EmptyLake_ReportsEveryTierAsNotBuilt()
     {
         var status = await _status.GetAsync();

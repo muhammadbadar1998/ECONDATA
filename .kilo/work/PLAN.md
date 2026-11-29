@@ -1,38 +1,39 @@
-# Plan — Sprint 3 close-out (ACTIVE)
+# Plan — Close all open issues + enforce coverage
 
-Source of record: `.kilo/plans/1792630353409-sprint3-open-items-serving-store-and-runbook.md`
-(earlier phase plan: `1792630353408-sprint3-hardening-serving-breadth-analytics.md`).
+Source of record: `.kilo/plans/1795919826299-close-open-issues-and-coverage-plan.md`.
+Tier: **T2** (T3 for the host startup seam and coverage analysis).
 
-Tier: **T2**; T3 only if the strict-mode semantics change.
+## Shipped in this plan
 
-## Shipped
+- Merged the .NET 11 baseline (PR #1, `8f1b128`) and continued on `main`.
+- Closed the remaining defect ledger: D29 migration test, D30 shared DuckDB DDL
+  resolution, D32 top-level CLI doc guard, D33 doctor readiness/probe truthfulness,
+  D34 paging without `num_found`, D39 token-aware positional rewrite, D40 rebuild/WAL
+  runtime tests.
+- Host-level strict-`gold` startup test via `WebApplicationFactory` settings.
+- Silver `.count` sidecars now actually used (writer/reader key mismatch fixed).
+- Coverage: 100% line / 100% branch for Core, CLI, Web; CI enforces it.
+- Docs/state reconciled: `ISSUES.md`, `PROGRESS.md`, `CHANGELOG.md`, `.gitignore`.
 
-- `ECONDATA_SERVING_STORE` (`auto | gold | sqlite`) for structured analytics only
-  (`AnalyticsService`); strict `gold` fails fast; Web wiring. Commit `4e6d7cc`.
-- Web chat and CLI `vectorize`/`chat` receive a `GoldTier` for document building;
-  vectors stay in SQLite.
-- Lake: `lake init`, `lake build-gold`, `lake rebuild`, `lake import-from-sqlite`.
-- Analytics API: growth/ranking/correlation/freshness, with Web tests.
-- Data breadth: 26 metrics; aggregate groups ASEAN, Mercosur and CPTPP added
-  (EU, Euro Area, G7, G20 and OECD already existed in the entity seed).
+## Decisions applied
 
-## Open
+- 1a no browser click-through; WAF page/route coverage only.
+- 2a 100% line / >=90% branch, enforced; line exclusions only for defensive branches.
+- 3a `auto` remains the shipping default; `gold` documented as production-recommended.
+- 4a gold builds reconcile (staged rebuild + atomic swap, stale rows pruned).
+- 5a only testability seams; broad decomposition deferred.
+- 6a baseline merged first.
+- 7a Sprint 4 document ingestion out of scope.
 
-- Startup validation: resolve `AnalyticsService` before `app.Run()` so strict `gold`
-  refuses to start instead of failing the first request.
-- Analytics UI: Builder widgets (`growth`, `ranking`, `correlation`, `freshness`), an
-  Overview freshness card, and Metrics derived-share/latest-period.
-- `lake import-from-sqlite --dry-run` + source-vs-gold parity counts.
-- `--write-silver` backfill so `lake build-gold` works after an import.
-- Backfill runbook in `docs/DEPLOY.md`.
-- Reproduce and fix the intermittent Core test failure (`ISSUES.md`).
-- **Serving-default decision mismatch.** The approved Sprint 3 decision was
-  `ECONDATA_SERVING_STORE=gold` (SQLite only for vectors). The shipped default is
-  `auto`, to keep fresh installs and the Web test fixture working without a gold
-  file. Flipping the default requires (a) a gold-aware Web fixture and (b) a
-  documented first-run path (`lake init` + `extract --gold`). Tracked in `ISSUES.md`.
+## Out of scope
 
-## Corrections to the earlier plan text
+- Playwright/bUnit click-through; broad decomposition of `GoldTier`, `Builder.razor`,
+  `AnalyticsService`, and the CLI switch; Sprint 4 ingestion; flipping the default to
+  `gold`; bronze synthesis during backfill; moving embeddings off `sqlite-vec`.
 
-- The CLI command is `lake rebuild`, not `lake build-gold --rebuild`.
-- The shipped default serving mode is `auto`, not `gold` (see the open item above).
+## Done (archive)
+
+- Sprint 3 close-out: serving store, analytics APIs/widgets, import/parity/runbook,
+  startup validation — commits `4e6d7cc`, `b5f7128`, `4b7a85f`, `cee6c23`.
+- Verification hardening: `verify.sh`, CI, ledger check, doc guards — `9ad44eb`.
+- .NET 11 / C# 15 migration + UI verification — `1c0d7b0`, merged as `8f1b128`.

@@ -228,19 +228,12 @@ public sealed class PipelineJobExecutor : IJobExecutor
             progress.Report(new JobProgressUpdate("rebuild", "Rebuild validation failed; not swapped", 1, 1));
             return new JobResult(ex.Message, Success: false);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             progress.Report(new JobProgressUpdate("rebuild", ex.Message, 1, 1));
             return new JobResult(ex.Message, Success: false);
         }
     }
 
-    private static string DuckDbSchemaPath(string sqliteSchemaPath)
-    {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(sqliteSchemaPath)) ?? "sql";
-        var root = string.Equals(Path.GetFileName(dir), "sqlite", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetDirectoryName(dir) ?? dir
-            : dir;
-        return Path.Combine(root, "duckdb", "schema.sql");
-    }
+    private static string DuckDbSchemaPath(string sqliteSchemaPath) => DuckDbSchema.Resolve(sqliteSchemaPath);
 }

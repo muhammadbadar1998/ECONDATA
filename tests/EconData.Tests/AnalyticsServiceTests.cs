@@ -176,6 +176,94 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Equal(3, runs[0].ObservationsUpserted);
     }
 
+    [Fact]
+    public void GetLatestSnapshot_AppliesEntityMetricAndCategoryFilters()
+    {
+        Assert.Equal(2, _analytics.GetLatestSnapshot(null, "gdp_usd", null, 10).Count);
+        Assert.Single(_analytics.GetLatestSnapshot("USA", null, null, 10));
+        Assert.Single(_analytics.GetLatestSnapshot("USA", "gdp_usd", "historical", 10));
+        Assert.Empty(_analytics.GetLatestSnapshot("USA", "gdp_usd", "missing-category", 10));
+    }
+
+    [Fact]
+    public void GetGrowth_YoY_SkipsInfiniteGrowth()
+    {
+        InsertObservation("USA", "gdp_usd", 2021, 1e-308);
+
+        var growth = _analytics.GetGrowth("gdp_usd", "USA", "yoy", 10);
+
+        Assert.DoesNotContain(growth, point => point.Period == "2022-01-01");
+        Assert.All(growth, point => Assert.True(double.IsFinite(point.GrowthPct)));
+    }
+
+    [Fact]
+    public void GetGrowth_YoY_SkipsZeroBaseAndUsesSamePeriod()
+    {
+        InsertObservation("USA", "gdp_usd", 2021, 0);
+
+        var growth = _analytics.GetGrowth("gdp_usd", "USA", "yoy", 10);
+
+        Assert.Equal(2, growth.Count);
+        Assert.All(growth, point => Assert.True(double.IsFinite(point.GrowthPct)));
+        Assert.DoesNotContain(growth, point => point.Period == "2022-01-01");
+    }
+
+    [Fact]
+    public void GetGrowth_Cagr_UsesPositiveEndpointsAndOmitsUndefined()
+    {
+        var cagr = _analytics.GetGrowth("gdp_usd", "USA", "cagr", 10);
+
+        Assert.Single(cagr);
+        Assert.True(double.IsFinite(cagr[0].GrowthPct));
+        Assert.Equal("2024-01-01", cagr[0].Period);
+
+        InsertObservation("USA", "gdp_usd", 2021, 0);
+        Assert.Empty(_analytics.GetGrowth("gdp_usd", "USA", "cagr", 10));
+    }
+
+    [Fact]
+    public void GetGrowth_InvalidKindThrows()
+    {
+        Assert.Throws<ArgumentException>(() => _analytics.GetGrowth("gdp_usd", "USA", "adjacent", 10));
+    }
+
+    [Fact]
+    public void GetCorrelation_ReturnsEmptySingleAndMultiPointResults()
+    {
+        Assert.Empty(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Single(_analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01"));
+
+        InsertObservation("DEU", "gdp_usd", 2024, 10);
+        InsertObservation("DEU", "population", 2024, 100);
+        InsertObservation("USA", "population", 2024, 3000);
+        InsertObservation("FRA", "gdp_usd", 2024, 20);
+        InsertObservation("FRA", "population", 2024, 200);
+
+        var correlation = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+        Assert.Equal(3, correlation.N);
+        Assert.Equal(1.0, correlation.Correlation, 6);
+    }
+
+    private void InsertObservation(string entityCode, string metricCode, int year, double value)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val)
+            SELECT m.metric_id, e.entity_id, s.source_id, @start, @end, @value
+            FROM dbe_metrics m, dbe_entities e, dbe_sources s
+            WHERE m.metric_code = @metric AND e.entity_code = @entity AND s.metric_id = m.metric_id
+            ON CONFLICT (metric_id, entity_id, start_date, end_date) DO UPDATE SET val = excluded.val;
+            """;
+        command.Parameters.AddWithValue("@start", $"{year}-01-01");
+        command.Parameters.AddWithValue("@end", $"{year}-12-31");
+        command.Parameters.AddWithValue("@value", value);
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.Parameters.AddWithValue("@entity", entityCode);
+        command.ExecuteNonQuery();
+    }
+
     private sealed class FakeSource : ISeriesSource
     {
         public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(

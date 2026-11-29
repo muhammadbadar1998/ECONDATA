@@ -38,5 +38,8 @@ public class LoggingSetupTests
         Assert.Equal(LogEventLevel.Warning, LoggingSetup.ParseLevel("WARN"));
         Assert.Equal(LogEventLevel.Warning, LoggingSetup.ParseLevel("warning"));
         Assert.Equal(LogEventLevel.Information, LoggingSetup.ParseLevel("nonsense"));
+        Assert.Equal(LogEventLevel.Verbose, LoggingSetup.ParseLevel("TRACE"));
+        Assert.Equal(LogEventLevel.Error, LoggingSetup.ParseLevel("ERROR"));
+        Assert.Equal(LogEventLevel.Fatal, LoggingSetup.ParseLevel("CRITICAL"));
     }
 }

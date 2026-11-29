@@ -174,6 +174,30 @@ public class ChatReplTests
     }
 
     [Fact]
+    public async Task ChatCommandUsesCustomSystemPromptFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-prompt-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(path, "Be terse.");
+        try
+        {
+            var code = await ChatCommand.RunAsync(
+                new ChatOptions(8, true, path, "question"),
+                _ => new FakeAnswerer(),
+                (_, _) => Task.FromResult<string?>(null),
+                new StringReader(string.Empty),
+                new StringWriter(),
+                new StringWriter(),
+                CancellationToken.None);
+
+            Assert.Equal(0, code);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ChatCommandQuestionModeAnswersOnce()
     {
         var output = new StringWriter();
@@ -209,7 +233,7 @@ public class ChatReplTests
         Assert.Contains("not reachable", error.ToString());
     }
 
-    private static async Task<(int Code, string Output)> RunRepl(FakeAnswerer answerer, string input, bool showSources = false)
+    private static async Task<(int Code, string Output)> RunRepl(IRagAnswerer answerer, string input, bool showSources = false)
     {
         var output = new StringWriter();
         var code = await ChatRepl.RunAsync(answerer, showSources, new StringReader(input), output, CancellationToken.None);
@@ -220,6 +244,56 @@ public class ChatReplTests
     {
         using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task ReplStopsWhenPromptWriteFails()
+    {
+        var code = await ChatRepl.RunAsync(
+            new FakeAnswerer(),
+            false,
+            new StringReader("hello\n"),
+            new ThrowingPromptWriter(),
+            CancellationToken.None);
+
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public async Task ReplRollsBackHistoryWhenTurnFails()
+    {
+        var answerer = new MutatingFailAnswerer();
+        var (code, output) = await RunRepl(answerer, "gdp\nexit\n");
+
+        Assert.Equal(0, code);
+        Assert.Contains("[error] bad payload", output, StringComparison.Ordinal);
+        Assert.Empty(answerer.LastHistory!);
+    }
+
+    private sealed class MutatingFailAnswerer : IRagAnswerer
+    {
+        public string Model => "mutating";
+
+        public int K => 8;
+
+        public List<ChatTurn>? LastHistory { get; private set; }
+
+        public Task<(string Text, IReadOnlyList<SearchHit> Docs)> AnswerAsync(
+            string question,
+            List<ChatTurn>? history = null,
+            CancellationToken cancellationToken = default)
+        {
+            LastHistory = history;
+            history?.Add(new ChatTurn("user", question));
+            history?.Add(new ChatTurn("assistant", "partial"));
+            throw new LLMException("bad payload");
+        }
+    }
+
+    private sealed class ThrowingPromptWriter : StringWriter
+    {
+        public override Task WriteAsync(string? value)
+            => value == "you> " ? throw new IOException("closed") : base.WriteAsync(value);
     }
 
     private sealed class FakeAnswerer : IRagAnswerer

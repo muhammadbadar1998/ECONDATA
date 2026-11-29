@@ -157,6 +157,7 @@ public sealed class SilverTier
 
     private sealed class Sidecar
     {
+        [System.Text.Json.Serialization.JsonPropertyName("rows")]
         public long Rows { get; set; }
         public long Bytes { get; set; }
         public DateTimeOffset WrittenAt { get; set; }

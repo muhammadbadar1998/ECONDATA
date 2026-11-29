@@ -1,27 +1,29 @@
 # Progress
 
-## .NET 11 / C# 15 migration + UI verification (complete; pending push)
+## Close all open issues + enforce coverage (complete)
 
-Plan of record: `.kilo/plans/1794957729968-fix-defects-and-100-coverage-plan.md` (in progress).
+Plan of record: `.kilo/plans/1795919826299-close-open-issues-and-coverage-plan.md`.
 
 Done:
-- Migrated to SDK `11.0.100`, `net11.0`, C# 15; centralised build settings and upgraded
-  Microsoft runtime packages to 11.0.0.
-- Fixed the .NET 11 `BL0016` Blazor analyzer by guarding dashboard JS interop; script
-  failures now render an inline warning.
-- Data/Entities/Metrics/Runs/Lake pages: guarded loaders + deferred initial loads; Data
-  page rejects placeholder selections; Builder edit preserves growth config; grid JS
-  disposes the GridStack instance when the last widget is removed.
-- Added tests for chat intent badges, log-sink capacity/filtering, layout-store validation,
-  stale job progress, and the widget edit path.
-- Coverage gate now measures branches over included files, not generated Razor code.
+- Merged the .NET 11 baseline (PR #1, `8f1b128` on `origin/main`) and moved work to `main`.
+- Closed D29–D34, D39–D40: migration test, shared `DuckDbSchema.Resolve`, token-aware
+  positional SQL, doctor readiness/probe truthfulness, `num_found`-less paging, runtime
+  rebuild/WAL/NULL tests, host-level strict-`gold` startup test.
+- Audited D01–D28, D31, D35–D38: shipped behavior verified by existing tests; no
+  re-implementation needed.
+- Fixed the silver sidecar key mismatch (row counts now use `.count` files).
+- Coverage: **100% line / 100% branch** for Core, CLI, and Web; CI now enforces
+  `--enforce-coverage`. Line-level exclusions are limited to documented defensive
+  branches.
+- Reconciled `ISSUES.md`, `.gitignore` (`output/coverage`, `output/lake`, DuckDB files),
+  and `CHANGELOG.md`.
 
 Evidence (observed):
 - `dotnet build EconData.slnx` → 0 warnings / 0 errors.
-- `dotnet test EconData.slnx` → **391 passed** (275 Core + 116 Web).
-- `dotnet format EconData.slnx --verify-no-changes` → clean.
-- `bash scripts/verify.sh --coverage` → `verify: ok`; baseline lines Core 92.5%, CLI
-  71.6%, Web 91.0%. 100% line coverage is **not** met yet.
+- `dotnet test EconData.slnx` → **526 passed** (402 EconData.Tests + 124 Web).
+- `python3 scripts/coverage.py --reports output/coverage --enforce` → `coverage: ok`,
+  Core/Cli/Web lines 100.0%, branches 100.0%.
+- `dotnet format --verify-no-changes` → clean.
 
 ## Sprint 3 close-out (complete)
 
@@ -72,12 +74,12 @@ All CI-verified: `bash scripts/verify.sh` → `verify: ok`; `git push origin mai
 
 ## Current state
 
-- Gate: build 0 warnings/0 errors; **391 tests** (275 Core + 116 Web);
-  `dotnet format --verify-no-changes` clean. `bash scripts/verify.sh` → `verify: ok`.
-- SQLite stays required for `sqlite-vec` and chat; gold serves structured analytics.
-- Coverage baseline: Core 92.5%, CLI 71.6%, Web 91.0% lines; the 100% gate is not met.
-- Deferred: decomposition of `GoldTier`, `Builder.razor`, `AnalyticsService` and the
-  CLI switch; browser-level click-through of every button (page/route smoke only).
+- Gate: build 0 warnings/0 errors; **526 tests** (402 Core + 124 Web);
+  `dotnet format --verify-no-changes` clean. Coverage 100% lines / 100% branches.
+- SQLite stays required for `sqlite-vec` and chat; gold serves structured analytics;
+  `auto` remains the shipping default, `gold` is production-recommended.
+- Deferred (decisions 1a/5a/7a): Playwright/bUnit click-through, broad decomposition of
+  `GoldTier`/`Builder.razor`/`AnalyticsService`/CLI switch, Sprint 4 document ingestion.
 
 ## History (archived)
 
@@ -88,4 +90,4 @@ All CI-verified: `bash scripts/verify.sh` → `verify: ok`; `git push origin mai
 - Docs: `ae3e8f5`, `2b2d40f`.
 - Sprint 3 close-out: `1792946522875-sprint3-closeout-plan.md`, `1792630353409-sprint3-open-items-serving-store-and-runbook.md`.
 - Verification hardening: `9ad44eb` (CI green).
-- .NET 11 migration + UI verification: pending push.
+- .NET 11 migration + UI verification: merged as `8f1b128` (PR #1).

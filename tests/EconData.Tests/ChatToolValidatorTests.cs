@@ -34,6 +34,13 @@ public class ChatToolValidatorTests
 
         var missing = ChatToolValidator.Validate("compare_entities", Parse("{\"metric\":\"gdp_usd\"}"));
         Assert.False(missing.IsValid);
+
+        var missingMetric = ChatToolValidator.Validate("compare_entities", Parse("{\"entities\":[\"USA\"]}"));
+        Assert.False(missingMetric.IsValid);
+        Assert.Contains("metric", missingMetric.Error);
+
+        var blankMetric = ChatToolValidator.Validate("compare_entities", Parse("{\"metric\":\"  \",\"entities\":[\"USA\"]}"));
+        Assert.False(blankMetric.IsValid);
     }
 
     [Fact]
@@ -48,6 +55,11 @@ public class ChatToolValidatorTests
         var bad = ChatToolValidator.Validate("rank_entities", Parse("{\"metric\":\"population\",\"direction\":\"sideways\"}"));
         Assert.False(bad.IsValid);
         Assert.Contains("direction", bad.Error);
+
+        var missingMetric = ChatToolValidator.Validate("rank_entities", Parse("{\"direction\":\"asc\"}"));
+        Assert.False(missingMetric.IsValid);
+        Assert.Contains("metric", missingMetric.Error);
+
     }
 
     [Fact]

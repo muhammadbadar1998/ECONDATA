@@ -15,18 +15,21 @@ public sealed class DBnomicsExtractor : ISeriesSource
     private readonly HttpClient _httpClient;
     private readonly string _baseUrl;
     private readonly ILogger _logger;
+    private readonly Func<int, TimeSpan> _retryDelay;
 
     public DBnomicsExtractor(
         HttpClient httpClient,
         string baseUrl = DefaultBaseUrl,
         int timeoutSeconds = 30,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Func<int, TimeSpan>? retryDelay = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentException.ThrowIfNullOrWhiteSpace(baseUrl);
         _httpClient = httpClient;
         _baseUrl = baseUrl.TrimEnd('/');
         _httpClient.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+        _retryDelay = retryDelay ?? (attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt)));
         if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
         {
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("EconDataPipeline/1.0 (Economic Data Extraction Infra)");
@@ -70,12 +73,15 @@ public sealed class DBnomicsExtractor : ISeriesSource
             all.AddRange(page);
 
             _logger.Information("Retrieved {Retrieved}/{Found} series for {Metric}...", all.Count, numFound, metricCode);
-            if (all.Count >= numFound || page.Count == 0)
+            var lastPage = numFound > 0
+                ? all.Count >= numFound
+                : page.Count < limit;
+            if (page.Count == 0 || lastPage)
             {
                 break;
             }
 
-            offset += limit;
+            offset += page.Count;
         }
 
         _logger.Debug("Finished fetch for '{Metric}': {Count} series.", metricCode, all.Count);
@@ -84,14 +90,11 @@ public sealed class DBnomicsExtractor : ISeriesSource
 
     private async Task<JsonDocument> GetJsonWithRetryAsync(string requestUri, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; attempt <= MaxRetries; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
-                using var response = await _httpClient.GetAsync(new Uri(requestUri), cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                return await FetchOnceAsync(requestUri, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
             {
@@ -101,11 +104,17 @@ public sealed class DBnomicsExtractor : ISeriesSource
                     throw;
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_retryDelay(attempt), cancellationToken).ConfigureAwait(false);
             }
         }
+    }
 
-        throw new InvalidOperationException("Retry loop exited unexpectedly.");
+    private async Task<JsonDocument> FetchOnceAsync(string requestUri, CancellationToken cancellationToken)
+    {
+        using var response = await _httpClient.GetAsync(new Uri(requestUri), cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private static List<RawSeries> ParsePage(JsonElement root, out int numFound)

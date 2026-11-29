@@ -106,6 +106,12 @@ public sealed class LLMClient : IChatModel
             ApplyAuthorization(request);
             using var response = await _httpClient.SendAsync(request, timeout.Token).ConfigureAwait(false);
             var status = (int)response.StatusCode;
+            if (status is 401 or 403 or 404)
+            {
+                _logger.Warning("GET {Base}/models returned HTTP {Status}; the endpoint is not ready.", BaseUrl, status);
+                return false;
+            }
+
             if (status >= 400)
             {
                 _logger.Warning("GET {Base}/models returned HTTP {Status}; the endpoint may not implement it.", BaseUrl, status);

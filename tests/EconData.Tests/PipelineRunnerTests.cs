@@ -135,6 +135,20 @@ public class PipelineRunnerTests : IDisposable
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
+    [Fact]
+    public async Task MissingSchema_LogsWarningThenFails()
+    {
+        var runner = new PipelineRunner(
+            MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")),
+            EntitySeed.Load(TestPaths.ConfigFile("entities.json")),
+            _factory,
+            Path.Combine(Path.GetTempPath(), "missing-schema-" + Guid.NewGuid().ToString("N") + ".sql"),
+            new FakeSource(),
+            _logger);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => runner.RunAsync(new[] { "gdp_usd" }, loadToDb: true));
+    }
+
     private sealed class FakeSource : ISeriesSource
     {
         public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(

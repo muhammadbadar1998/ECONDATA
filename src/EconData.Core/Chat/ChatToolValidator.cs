@@ -19,15 +19,23 @@ public static class ChatToolValidator
             return new ChatToolValidation(false, null, $"Tool '{name}' arguments must be a JSON object.");
         }
 
-        return name switch
+        if (name == "get_series")
         {
-            "get_series" => RequireString(args, "entity", "metric", name),
-            "compare_entities" => RequireStringAndArray(args, "metric", "entities", name),
-            "rank_entities" => RequireDirectionAndLimit(args, name),
-            "get_latest" or "list_metrics" or "list_entities" =>
-                new ChatToolValidation(true, new ChatToolCall(name, args), null),
-            _ => new ChatToolValidation(false, null, $"No validator for tool '{name}'."),
-        };
+            return RequireString(args, "entity", "metric", name);
+        }
+
+        if (name == "compare_entities")
+        {
+            return RequireStringAndArray(args, "metric", "entities", name);
+        }
+
+        if (name == "rank_entities")
+        {
+            return RequireDirectionAndLimit(args, name);
+        }
+
+        // ChatTools.Find above guarantees only the no-argument list tools remain.
+        return new ChatToolValidation(true, new ChatToolCall(name, args), null);
     }
 
     private static ChatToolValidation RequireString(JsonElement args, params string[] required)

@@ -28,7 +28,24 @@ public class UnitNormalizerTests
         Assert.Throws<UnitNormalizationException>(() => UnitNormalizer.Normalize(1.0, "__import__('os')"));
     }
 
+    [Fact]
+    public void SubtractionAndDivisionEvaluate()
+    {
+        Assert.Equal(3.0, UnitNormalizer.Normalize(5.0, "x-2"));
+        Assert.Equal(3.0, UnitNormalizer.Normalize(6.0, "x/2"));
+    }
+
+    [Fact]
+    public void UnarySignsAndNestedParenthesesEvaluate()
+    {
+        Assert.Equal(-3.0, UnitNormalizer.Normalize(3.0, "-x"));
+        Assert.Equal(3.0, UnitNormalizer.Normalize(3.0, "+x"));
+        Assert.Equal(6.0, UnitNormalizer.Normalize(2.0, "-(x+1)*-2"));
+    }
+
     [Theory]
+    [InlineData("x 1")]
+    [InlineData("(x+1")]
     [InlineData("x**2")]
     [InlineData("x +")]
     [InlineData("x/0")]

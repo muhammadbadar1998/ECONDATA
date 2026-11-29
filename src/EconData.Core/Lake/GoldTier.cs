@@ -229,12 +229,10 @@ public sealed partial class GoldTier
         var synonymRows = new List<object?[]>();
         foreach (var record in records)
         {
-            if (!ids.TryGetValue(record.MetricCode, out var metricId))
+            if (ids.TryGetValue(record.MetricCode, out var metricId))
             {
-                continue;
+                synonymRows.AddRange(record.Synonyms.Select(s => new object?[] { metricId, s }));
             }
-
-            synonymRows.AddRange(record.Synonyms.Select(s => new object?[] { metricId, s }));
         }
 
         if (synonymRows.Count > 0)
@@ -324,15 +322,10 @@ public sealed partial class GoldTier
         var rows = new List<object?[]>();
         foreach (var observation in observations)
         {
-            if (!codeToId.TryGetValue(observation.EntityCode, out var entityId))
-            {
-                continue;
-            }
-
             rows.Add(new object?[]
             {
                 metricId,
-                entityId,
+                codeToId[observation.EntityCode],
                 sourceId,
                 Date(observation.StartDate),
                 Date(observation.EndDate),
@@ -539,34 +532,6 @@ public sealed partial class GoldTier
             new[] { "val", "raw_val", "unit", "period_str", "extracted_at" });
     }
 
-    private long CountObservations(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbe_observations";
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
-    private long CountMetrics(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbe_metrics";
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
-    private long CountEntities(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbe_entities";
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
-    private long CountSources(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbe_sources";
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
     // ---- Internal ----
 
     public void RecordRun(
@@ -721,16 +686,14 @@ public sealed partial class GoldTier
             if (metric is null) continue;
             providers.Add(metric.Provider);
 
-            if (!metricIds.TryGetValue(code, out var metricId)
-                || !sourceIds.TryGetValue(code, out var sourceId))
+            if (metricIds.TryGetValue(code, out var metricId)
+                && sourceIds.TryGetValue(code, out var sourceId))
             {
-                continue;
+                var rows = await silver.ReadAsync(code, cancellationToken).ConfigureAwait(false);
+                var written = UpsertObservations(code, rows, metricId, sourceId);
+                counts[code] = written;
+                total += written;
             }
-
-            var rows = await silver.ReadAsync(code, cancellationToken).ConfigureAwait(false);
-            var written = UpsertObservations(code, rows, metricId, sourceId);
-            counts[code] = written;
-            total += written;
 
             if (string.Equals(metric.Aggregation, "sum", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(metric.Aggregation, "mean", StringComparison.OrdinalIgnoreCase))
@@ -1020,9 +983,6 @@ public sealed partial class GoldTier
         return total;
     }
     // ---- Internal ----
-
-    private static void Bind(DuckDBCommand command, string name, object? value)
-        => command.Parameters.Add(new DuckDBParameter { ParameterName = name, Value = value ?? DBNull.Value });
 
     /// <summary>Positional bind for the positional '?' placeholders DuckDB.NET requires.</summary>
     private static void Bind(DuckDBCommand command, object? value)

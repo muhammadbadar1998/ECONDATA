@@ -23,6 +23,7 @@ var configuration = new ConfigurationBuilder()
     .SetBasePath(root)
     .AddJsonFile(Path.Combine("config", "appsettings.json"), optional: true, reloadOnChange: false)
     .AddEnvironmentVariables()
+    .AddConfiguration(builder.Configuration)
     .Build();
 
 var config = AppConfig.FromConfiguration(configuration);

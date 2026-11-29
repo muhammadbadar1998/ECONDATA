@@ -12,6 +12,15 @@ All notable changes to this project are documented here. Format loosely follows
 - Hardened dashboard JS interop: script import/render failures surface as an inline
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
+### Added
+- Coverage is enforced at **100% line / >=90% branch** in CI
+  (`scripts/verify.sh --enforce-coverage`), with documented, line-level exclusions only
+  for defensive branches that cannot be reached through the public API.
+- A host-level `WebApplicationFactory` test proves strict `gold` without a gold file
+  aborts startup through configuration overrides (no process environment mutation).
+- Doctor now reports lake readiness via `GoldTier.IsReady`, fails 401/403/404 LLM probes,
+  and warns on schema-only/empty gold instead of reporting it healthy.
+
 ### Fixed
 - Gold readiness now requires the schema *and* at least one observation. A schema-only,
   empty, zero-byte, or corrupt gold file is no longer selected by `auto`, accepted by
@@ -35,6 +44,14 @@ All notable changes to this project are documented here. Format loosely follows
   need data return 503 when neither store is ready.
 - Builder widget mapping and validation cover growth, ranking, correlation, and freshness;
   saves no longer fail on duplicate layout updates and concurrent edits are coalesced.
+- DBnomics paging advances by the returned page length when `num_found` is absent, so
+  large result sets are no longer truncated after the first page.
+- Custom `--schema` paths resolve the DuckDB DDL next to the supplied file instead of
+  looking in `/duckdb/schema.sql`; the CLI and Web job executor share one resolver.
+- DuckDB positional rewriting handles parameter names that are prefixes of others and
+  leaves string literals, quoted identifiers, comments, and `::` casts untouched.
+- Silver row-count sidecars are read back correctly (camel-case key) and fall back to a
+  scan when stale or corrupt, so `lake status` no longer decodes every partition.
 - Data, Entities, Metrics, Runs, and Lake pages degrade to an inline warning instead of
   faulting when a fetch fails; the Data page no longer lets the placeholder selection
   submit an empty entity/metric, and Builder edits preserve growth widget configuration.

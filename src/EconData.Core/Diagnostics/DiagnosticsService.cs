@@ -164,7 +164,7 @@ public sealed class DiagnosticsService
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
-    /// <summary>Reports lake tier presence with actionable guidance per state.</summary>
+    /// <summary>Reports lake readiness from the same predicate the serving path uses.</summary>
     private void AddLakeCheck(List<CheckResult> checks)
     {
         var paths = LakePaths.Resolve(Directory.GetCurrentDirectory(), _config.LakeDir);
@@ -185,23 +185,18 @@ public sealed class DiagnosticsService
             paths.GoldExists ? "gold" : null,
         }.Where(t => t is not null));
 
-        try
-        {
-            using var connection = new DuckDB.NET.Data.DuckDBConnection($"Data Source={paths.GoldPath};ACCESS_MODE=READ_ONLY");
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT count(*) FROM dbe_observations";
-            Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-
-            checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}"));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        var schemaPath = CliPaths.Resolve(CliPaths.Root(), "sql/duckdb/schema.sql");
+        var gold = new GoldTier(paths.GoldPath, schemaPath, _logger);
+        if (!gold.IsReady)
         {
             checks.Add(new CheckResult(
                 "lake",
                 Diagnosis.Warn,
-                $"gold present but not initialized at {paths.GoldPath}; run `lake init` ({ex.Message})"));
+                $"gold present but not ready at {paths.GoldPath} (schema-only, empty, or unreadable); run `lake init`, then `lake build-gold`"));
+            return;
         }
+
+        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}; gold ready"));
     }
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)

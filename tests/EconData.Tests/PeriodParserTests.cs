@@ -5,6 +5,14 @@ namespace EconData.Tests;
 public class PeriodParserTests
 {
     [Fact]
+    public void InvalidCalendarDateIsNotValid()
+    {
+        var period = PeriodParser.Parse("2023-02-30");
+
+        Assert.False(period.IsValid);
+    }
+
+    [Fact]
     public void ParsesAnnual()
     {
         var result = PeriodParser.Parse("2023");

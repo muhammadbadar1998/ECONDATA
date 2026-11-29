@@ -52,6 +52,11 @@ output/*.db-wal
 output/*.db-shm
 output/logs/
 output/scratch/
+output/coverage/
+output/lake/
+output/*.duckdb
+output/*.duckdb-wal
+output/*.duckdb-shm
 
 # Dashboard layout (W4)
 output/dashboards.json

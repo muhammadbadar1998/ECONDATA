@@ -7,6 +7,13 @@ public class EntitySeedTests
     private static EntitySeed Load() => EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
 
     [Fact]
+    public void MissingFileThrowsAndBlankPathRejected()
+    {
+        Assert.Throws<ArgumentException>(() => EntitySeed.Load(" "));
+        Assert.Throws<FileNotFoundException>(() => EntitySeed.Load(Path.Combine(Path.GetTempPath(), "missing-entities.json")));
+    }
+
+    [Fact]
     public void LoadsExpectedCounts()
     {
         var seed = Load();

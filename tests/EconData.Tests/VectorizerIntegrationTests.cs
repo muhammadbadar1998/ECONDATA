@@ -95,6 +95,103 @@ public class VectorizerIntegrationTests : IDisposable
         Assert.Equal(0, stats2["orphans_removed"]);
     }
 
+    [Fact]
+    public async Task VectorizeDeletesDocumentsThatNoLongerExist()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        _loader.SeedEntities(seed.Entities, seed.Aliases);
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
+
+        var orphan = new Document("orphan|metric", "metric", "stale", new Dictionary<string, object?>());
+        var vector = new float[VectorStore.EmbeddingDim];
+        vector[0] = 1;
+        store.Upsert(new[] { orphan }, new[] { vector });
+
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder());
+        await vectorizer.VectorizeAllAsync();
+
+        Assert.DoesNotContain(store.LoadExisting().Keys, key => key.DocKey == "orphan|metric");
+    }
+
+    [Fact]
+    public void VectorStoreRejectsMismatchedCountsAndDeletesOrphans()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var vecPath = Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath);
+        var store = new VectorStore(_factory, vecPath, _logger);
+
+        var document = new Document("doc", "metric", "content", new Dictionary<string, object?>());
+        Assert.Throws<ArgumentException>(() => store.Upsert(new[] { document }, Array.Empty<float[]>()));
+        store.DeleteOrphans(Array.Empty<(string DocKey, string DocType, long DocId)>());
+        Assert.Empty(store.Search(new float[VectorStore.EmbeddingDim], 0));
+
+        var vector = new float[VectorStore.EmbeddingDim];
+        vector[0] = 1;
+        store.Upsert(new[] { document }, new[] { vector });
+
+        var existing = store.LoadExisting();
+        var stored = Assert.Single(existing);
+        Assert.Equal(("doc", "metric"), stored.Key);
+
+        store.DeleteOrphans(new[] { (stored.Key.DocKey, stored.Key.DocType, stored.Value.DocId) });
+        Assert.Empty(store.LoadExisting());
+    }
+
+    [Fact]
+    public async Task VectorizeAll_UnreachableEmbedderThrows()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new OfflineEmbedder());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vectorizer.VectorizeAllAsync());
+    }
+
+    [Fact]
+    public async Task VectorizeAll_EmptyCatalogReturnsZeroStats()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var metricsPath = Path.Combine(Path.GetTempPath(), "econdata-empty-metrics-" + Guid.NewGuid().ToString("N") + ".json");
+        var entitiesPath = Path.Combine(Path.GetTempPath(), "econdata-empty-entities-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(metricsPath, """{"pipeline_settings":{},"metrics":[]}""");
+        File.WriteAllText(entitiesPath, """{"entities":[],"aliases":[],"memberships":{}}""");
+        try
+        {
+            var catalog = MetricsCatalog.Load(metricsPath);
+            var seed = EntitySeed.Load(entitiesPath);
+            var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
+            var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder());
+
+            var stats = await vectorizer.VectorizeAllAsync();
+
+            Assert.All(stats.Values, value => Assert.Equal(0, value));
+        }
+        finally
+        {
+            File.Delete(metricsPath);
+            File.Delete(entitiesPath);
+        }
+    }
+
+    [Fact]
+    public async Task VectorizeAll_EmbeddingFailureReportsErrors()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new ThrowingEmbedder(), forceReembed: true);
+
+        var stats = await vectorizer.VectorizeAllAsync();
+
+        Assert.Equal(0, stats["embedded"]);
+        Assert.True(stats["errors"] > 0);
+    }
+
     private static ObservationRecord Observation(string code, string name, int year, double value)
         => new(
             code,
@@ -112,6 +209,32 @@ public class VectorizerIntegrationTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private sealed class OfflineEmbedder : IEmbedder
+    {
+        public int BatchSize => 32;
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("offline");
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("offline");
+    }
+
+    private sealed class ThrowingEmbedder : IEmbedder
+    {
+        public int BatchSize => 32;
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+            => throw new EmbeddingException("embedding failed");
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => throw new EmbeddingException("embedding failed");
     }
 
     private sealed class FakeEmbedder : IEmbedder

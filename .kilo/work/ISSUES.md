@@ -2,18 +2,40 @@
 
 ## Open
 
-- **`lake build-gold` rebuilds but never prunes.** It upserts from silver; observations for a metric removed upstream stay in gold until a fresh `--gold` run over a rebuilt lake. Matching SQLite's append-oriented behaviour is intentional for now.
-- **Silver `RowCountsAsync` scans every partition.** Fine at current volumes; revisit if the metric count grows substantially.
-- **Doctor bootstraps the gold schema implicitly.** `extract --gold` calls `EnsureSchema`, which is what makes `doctor` read gold successfully after only a gold write. Running `doctor` on a lake with bronze/silver but no gold reports a warn, by design.
-- **No automated coverage of startup wiring.** The strict-`gold` rule is asserted at `AnalyticsService` (unit) and verified manually by starting the Web host; there is no host-level test because driving `Program`'s configuration requires process environment variables, which leak across parallel test classes.
-- **Coverage contract is not met.** Current included-line coverage is Core 92.5%, CLI 71.6%,
-  Web 91.0%; `scripts/verify.sh --enforce-coverage` still fails. CI runs the non-enforcing
-  gate.
-- **No browser-level button click-through.** Page routes and endpoints are covered by
-  `WebApplicationFactory` tests and a static handler audit, but no Playwright/bUnit run
-  exercises the real Blazor circuit.
+None.
+
+## Accepted gaps
+
+- **No browser-level button click-through (decision 1a).** WAF page/route tests plus the
+  static handler audit cover wiring; a real Blazor-circuit test (Playwright/bUnit) is
+  deliberately out of scope and would add packages and CI browsers.
+- **Bootstrap ordering.** `extract --gold`/`lake init` create the gold schema; `doctor` is
+  read-only and reports readiness. This is documented rather than changed.
 
 ## Resolved
+
+- **Gold never pruned.** `lake build-gold`/`lake rebuild` are staged full reconciles:
+  removed metrics/rows disappear, per-metric counts are validated against silver, and a
+  failed build never replaces live gold. Covered by `LakeTierTests`
+  (`GoldRebuilder_*`, `RebuildFromSilver_SkipsUnknownPartitions`).
+- **Silver `RowCountsAsync` rescanned partitions.** Per-partition `.count` sidecars are
+  now read correctly (the writer/reader key mismatch was fixed) and are invalidated when
+  stale/corrupt. Covered by `Silver_RowCountsUsesSidecarAndFallsBackToScan`.
+- **Doctor trusted any gold file and any LLM status.** It now uses `GoldTier.IsReady`,
+  fails 401/403/404 probes, and warns for schema-only/empty gold. Covered by
+  `DiagnosticsServiceTests` and `LLMClientTests`.
+- **No host-level startup coverage.** Added a `WebApplicationFactory` test that overrides
+  `ECONDATA_SERVING_STORE=gold` via `UseSetting` and asserts startup fails with the
+  actionable message. Covered by `StartupValidationTests.StrictGold_WithoutGoldFile_FailsHostStartup`.
+- **Coverage contract unmet.** Now 100% line / 100% branch for Core, CLI, and Web, enforced
+  by CI (`scripts/verify.sh --enforce-coverage`). Only documented defensive branches are
+  line-excluded.
+- **Custom `--schema` looked in `/duckdb`.** Shared `DuckDbSchema.Resolve` handles repo,
+  nested, and custom layouts; covered by `SchemaPathResolutionTests`.
+- **DBnomics paging truncated when `num_found` was absent.** Paging now advances by page
+  length; covered by `DBnomicsExtractorTests` (paging, retry, malformed payload).
+- **DuckDB positional rewrite was substring-based.** Token-aware rewrite ignores literals,
+  comments, casts, and prefix collisions; covered by `AnalyticsConnectionTests`.
 
 - **UI pages faulted or hung on failed fetches.** Data/Entities/Metrics/Runs/Lake now defer
   initial loads and render an inline warning instead of an unhandled exception; the Data
@@ -76,8 +98,11 @@ hybrid BM25+vector retrieval, and prompt-injection defenses. Not part of this pl
 
 ## Out of scope
 
-- Flipping the serving default to `gold`.
-- Bronze synthesis during backfill.
-- A standalone `lake verify` command (parity lives in the import summary).
-- Gold pruning / reconciliation (`lake build-gold` remains upsert-only).
+- Flipping the serving default to `gold` (decision 3a: `auto` ships; `gold` is documented
+  as production-recommended).
+- Browser-level click-through (decision 1a).
+- Broad decomposition of `GoldTier`, `Builder.razor`, `AnalyticsService`, and the CLI
+  switch (decision 5a).
+- Sprint 4 document ingestion (decision 7a).
+- Bronze synthesis during backfill and a standalone `lake verify` command.
 - Moving embeddings off `sqlite-vec`.

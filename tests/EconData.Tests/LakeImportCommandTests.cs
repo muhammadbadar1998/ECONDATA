@@ -60,6 +60,18 @@ public class LakeImportCommandTests : IDisposable
             .GetAwaiter().GetResult();
     }
 
+    [Fact]
+    public async Task Execute_RejectsNullTiers()
+    {
+        var writer = new StringWriter();
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LakeImportCommand.ExecuteAsync(false, false, null!, _sqlite, null, writer, writer));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LakeImportCommand.ExecuteAsync(false, false, _gold, null!, null, writer, writer));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LakeImportCommand.ExecuteAsync(false, true, _gold, _sqlite, null, writer, writer));
+    }
+
     private long GoldScalar(string sql)
     {
         using var connection = _gold.OpenReadOnly();

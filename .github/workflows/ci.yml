@@ -19,7 +19,7 @@ jobs:
       # Vendored sqlite-vec ships native/sqlite-vec/linux-x64, so the real
       # extension loads on this runner; no Ollama or network is required.
       - name: Build, test, format
-        run: bash scripts/verify.sh
+        run: bash scripts/verify.sh --enforce-coverage
 
       - name: Verification ledger
         run: bash scripts/check-ledger.sh

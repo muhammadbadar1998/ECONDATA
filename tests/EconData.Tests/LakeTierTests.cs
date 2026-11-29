@@ -58,6 +58,8 @@ public class LakeTierTests : IDisposable
         var path = await bronze.AppendAsync("gdp_usd", series, _catalog, "run1");
 
         Assert.True(File.Exists(path));
+        Assert.Contains("gdp_usd", bronze.BronzeMetrics());
+        Assert.NotEmpty(bronze.BronzeFiles("gdp_usd"));
         var back = await bronze.ReadAsync("gdp_usd");
         var item = Assert.Single(back);
         Assert.Equal(series[0].Dimensions, item.Dimensions);
@@ -206,6 +208,7 @@ public class LakeTierTests : IDisposable
         await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2021, 20), Obs("FRA", 2020, 30) });
         var first = await rebuilder.RebuildAsync(seed, _catalog, silver);
         Assert.Equal(3, first.Total);
+        Assert.NotEmpty(first.Counts);
         Assert.True(new GoldTier(_paths.GoldPath, SchemaPath, _logger).IsReady);
 
         await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2021, 20) });
@@ -218,6 +221,133 @@ public class LakeTierTests : IDisposable
         command.CommandText = "SELECT count(*) FROM dbe_observations";
         Assert.Equal(2, Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
         Assert.False(File.Exists(Path.Combine(_paths.GoldDir, "econdata.rebuild.duckdb")));
+    }
+
+    [Fact]
+    public async Task Silver_EmptyAndMissingPartitionsAreSafe()
+    {
+        var silver = new SilverTier(_paths, _logger);
+
+        Assert.Empty(await silver.ReadAsync("gdp_usd"));
+        Assert.Empty(silver.Partitions());
+
+        var missingSilver = new SilverTier(new LakePaths(Path.Combine(_paths.LakeDir, "absent")), _logger);
+        Assert.Empty(missingSilver.Partitions());
+        Assert.Empty(await missingSilver.ReadAsync("gdp_usd"));
+        Assert.Empty(new BronzeTier(_paths, _logger).BronzeFiles("gdp_usd"));
+        Assert.Empty(new BronzeTier(_paths, _logger).BronzeMetrics());
+    }
+
+    [Fact]
+    public async Task Silver_RowCountsUsesSidecarAndFallsBackToScan()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("DEU", 2020, 20) });
+        await silver.WriteAsync("gdp_growth", new[] { Obs("USA", 2020, 1) });
+        Assert.Equal(new[] { "gdp_growth", "gdp_usd" }, silver.Partitions());
+
+        var sidecar = Path.ChangeExtension(_paths.SilverFile("gdp_usd"), ".count");
+        Assert.True(File.Exists(sidecar));
+        Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
+
+        File.WriteAllText(sidecar, "not json");
+        File.SetLastWriteTimeUtc(sidecar, DateTime.UtcNow.AddHours(1));
+        Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
+
+        File.SetLastWriteTimeUtc(sidecar, DateTime.UtcNow.AddDays(-1));
+        Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
+    }
+
+    [Fact]
+    public async Task RebuildFromSilver_SkipsUnknownPartitions()
+    {
+        using var gold = new GoldFixture(_paths, _logger);
+        var g = gold.Value;
+        g.EnsureSchema();
+        Seed(g);
+        var silver = new SilverTier(_paths, _logger);
+        await silver.WriteAsync("unknown_metric", new[] { Obs("USA", 2020, 1) });
+
+        var counts = await g.RebuildFromSilverAsync(
+            EntitySeed.Load(TestPaths.ConfigFile("entities.json")),
+            _catalog,
+            silver,
+            new[] { "unknown_metric" });
+
+        Assert.Empty(counts);
+    }
+
+    [Fact]
+    public void Gold_SeedMembershipsSkipsUnknownEntitiesAndEmptyInput()
+    {
+        using var gold = new GoldFixture(_paths, _logger);
+        var g = gold.Value;
+        g.EnsureSchema();
+        Seed(g);
+
+        g.SeedMemberships(new Dictionary<string, IReadOnlyList<string>>());
+        g.SeedMemberships(new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["UNKNOWN_AGGREGATE"] = new[] { "USA" },
+            ["USA"] = new[] { "UNKNOWN_MEMBER" },
+        });
+    }
+
+    [Fact]
+    public void Gold_EmptyObservationAndDerivedInputsAreNoOps()
+    {
+        using var gold = new GoldFixture(_paths, _logger);
+        var g = gold.Value;
+        g.EnsureSchema();
+        Seed(g);
+        var (ids, sources) = g.GetMetricAndSourceIds();
+
+        Assert.Equal(0, g.UpsertObservations("gdp_usd", Array.Empty<ObservationRecord>(), ids["gdp_usd"], sources["gdp_usd"]));
+        Assert.Equal(0, g.UpsertDerivedObservations(ids["gdp_usd"], Array.Empty<object?[]>()));
+        Assert.Equal(0, g.Aggregate("not_a_metric", "sum", "USD", ids));
+    }
+
+    [Fact]
+    public void Gold_AutoRegistersUnknownObservationEntity()
+    {
+        using var gold = new GoldFixture(_paths, _logger);
+        var g = gold.Value;
+        g.EnsureSchema();
+        Seed(g);
+        var (ids, sources) = g.GetMetricAndSourceIds();
+
+        Assert.Equal(1, g.UpsertObservations("gdp_usd", new[] { Obs("XYZ", 2020, 5) }, ids["gdp_usd"], sources["gdp_usd"]));
+
+        using var db = g.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT count(*) FROM dbe_entities WHERE entity_code = 'XYZ'";
+        Assert.Equal(1, Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task GoldRebuilder_SecondBuildIsIdempotentAndClearsStaleWal()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
+
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10) });
+        await rebuilder.RebuildAsync(seed, _catalog, silver);
+
+        var wal = _paths.GoldPath + ".wal";
+        File.WriteAllText(wal, "stale sidecar");
+
+        var second = await rebuilder.RebuildAsync(seed, _catalog, silver);
+
+        Assert.Equal(1, second.Total);
+        Assert.False(File.Exists(wal));
+
+        var gold = new GoldTier(_paths.GoldPath, SchemaPath, _logger);
+        Assert.True(gold.IsReady);
+        using var db = gold.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT count(*) FROM dbe_derived_observations WHERE computed_at IS NULL";
+        Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

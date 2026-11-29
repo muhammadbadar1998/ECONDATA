@@ -1,11 +1,15 @@
+using EconData.Core.Data;
 using EconData.Core.Entities;
+using Microsoft.Data.Sqlite;
+using Serilog;
 
 namespace EconData.Tests;
 
 public class EntityResolverTests
 {
-    private static EntityResolver CreateResolver()
-        => new(EntitySeed.Load(TestPaths.ConfigFile("entities.json")));
+    private static EntitySeed Load() => EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+
+    private static EntityResolver CreateResolver() => new(Load());
 
     [Fact]
     public void ResolvesKnownCuratedAndIso3Codes()
@@ -16,6 +20,50 @@ public class EntityResolverTests
         Assert.Equal("USA", resolver.ResolveCode("OECD", "USA"));
         Assert.Equal("XYZ", resolver.ResolveCode("WB", "XYZ"));
         Assert.Null(resolver.ResolveCode("WB", "ANNUAL"));
+    }
+
+    [Fact]
+    public void AliasLookupsAreCachedPerProviderCode()
+    {
+        var resolver = CreateResolver();
+
+        Assert.Equal("XYZ", resolver.ResolveCode("OECD", "XYZ"));
+        Assert.Equal("XYZ", resolver.ResolveCode("OECD", "XYZ"));
+    }
+
+    [Fact]
+    public void DatabaseAliasesAreCachedAfterFirstLookup()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-resolver-" + Guid.NewGuid().ToString("N") + ".db");
+        var factory = new SqliteConnectionFactory(path);
+        try
+        {
+            new SchemaInitializer(factory, Serilog.Core.Logger.None).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"));
+            using (var connection = factory.Open())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    INSERT INTO dbe_entities (entity_code, entity_name, entity_type, is_aggregate)
+                    VALUES ('USA', 'United States', 'country', 0);
+                    INSERT INTO dbe_entity_aliases (entity_id, provider, provider_code)
+                    SELECT entity_id, 'XX', 'QQQ' FROM dbe_entities WHERE entity_code = 'USA';
+                    """;
+                command.ExecuteNonQuery();
+            }
+
+            var resolver = new EntityResolver(Load(), factory, Serilog.Core.Logger.None);
+
+            Assert.Equal("USA", resolver.ResolveCode("XX", "QQQ"));
+            Assert.Equal("USA", resolver.ResolveCode("XX", "QQQ"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                if (File.Exists(path + suffix)) File.Delete(path + suffix);
+            }
+        }
     }
 
     [Fact]

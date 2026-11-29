@@ -214,13 +214,129 @@ public class LLMClientTests
     }
 
     [Fact]
-    public async Task VerifyConnectivityToleratesMissingModelsRoute()
+    public async Task VerifyConnectivityFailsOnMissingModelsRoute()
     {
         var handler = new StubHttpHandler().EnqueueRaw("not found", status: HttpStatusCode.NotFound);
         using var http = new HttpClient(handler);
         var client = new LLMClient(Config(), http, delayAsync: NoDelay);
 
+        Assert.False(await client.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityFailsOnUnauthorized()
+    {
+        var handler = new StubHttpHandler().EnqueueRaw("unauthorized", status: HttpStatusCode.Unauthorized);
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        Assert.False(await client.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityToleratesUnsupportedModelsRoute()
+    {
+        var handler = new StubHttpHandler().EnqueueRaw("method not allowed", status: HttpStatusCode.MethodNotAllowed);
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
         Assert.True(await client.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityWarnsWhenConfiguredModelIsNotListed()
+    {
+        var handler = new StubHttpHandler().EnqueueJson("""{"data":[{"id":"another-model"}]}""");
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        Assert.True(await client.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task VerifyConnectivityToleratesNonJsonModelsBody()
+    {
+        var handler = new StubHttpHandler().EnqueueRaw("<html>ok</html>", "text/html");
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        Assert.True(await client.VerifyConnectivityAsync());
+    }
+
+    [Fact]
+    public async Task ExplicitInterfaceOverloadDelegates()
+    {
+        var handler = new StubHttpHandler().EnqueueJson(OkBody("via interface"));
+        using var http = new HttpClient(handler);
+        IChatModel client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        var message = await client.ChatAsync(Hello);
+
+        Assert.Equal("via interface", message.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public void BuildPayloadSerializesToolMetadata()
+    {
+        using var tools = JsonDocument.Parse("""[{"type":"function"}]""");
+        using var calls = JsonDocument.Parse("""[{"id":"call-1"}]""");
+        var client = new LLMClient(Config(), new HttpClient(), delayAsync: NoDelay);
+
+        var payload = client.BuildPayload(
+            new[] { new ChatTurn("tool", "result", "call-1", calls.RootElement.Clone()) },
+            tools.RootElement.Clone());
+
+        var serialized = JsonSerializer.Serialize(payload);
+        Assert.Contains("tool_call_id", serialized, StringComparison.Ordinal);
+        Assert.Contains("tool_calls", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"tools\"", serialized, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatReportsEmptyErrorBody()
+    {
+        var handler = new StubHttpHandler()
+            .EnqueueRaw(string.Empty, "text/plain", HttpStatusCode.InternalServerError)
+            .EnqueueRaw(string.Empty, "text/plain", HttpStatusCode.InternalServerError)
+            .EnqueueRaw(string.Empty, "text/plain", HttpStatusCode.InternalServerError);
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<LLMException>(() => client.ChatAsync(Hello));
+        Assert.Contains("no response body", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatRejectsNonObjectResponse()
+    {
+        var handler = new StubHttpHandler().EnqueueJson("[]");
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<LLMException>(() => client.ChatAsync(Hello));
+        Assert.Contains("expected an object", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatSurfacesErrorObjectMessage()
+    {
+        var handler = new StubHttpHandler().EnqueueJson("""{"error":{"message":"model overloaded"}}""");
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<LLMException>(() => client.ChatAsync(Hello));
+        Assert.Contains("model overloaded", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatRejectsChoiceWithoutMessage()
+    {
+        var handler = new StubHttpHandler().EnqueueJson("""{"choices":[{"finish_reason":"stop"}]}""");
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<LLMException>(() => client.ChatAsync(Hello));
+        Assert.Contains("no 'message' object", error.Message, StringComparison.Ordinal);
     }
 
     private static AppConfig Config(string apiKey = "")

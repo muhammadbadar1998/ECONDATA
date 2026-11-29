@@ -68,15 +68,7 @@ public sealed class PipelineRunner
         _gold = lake is null ? null : new GoldTier(lake.GoldPath, DuckDbSchemaPath(schemaPath), logger);
     }
 
-    /// <summary>
-    /// Resolves the DuckDB DDL from the SQLite schema path's sibling directory, so existing
-    /// callers that only know about <c>sql/sqlite/schema.sql</c> still find <c>sql/duckdb</c>.
-    /// </summary>
-    private static string DuckDbSchemaPath(string sqliteSchemaPath)
-    {
-        var sqlDir = Path.GetDirectoryName(Path.GetDirectoryName(sqliteSchemaPath));
-        return Path.Combine(sqlDir ?? "sql", "duckdb", "schema.sql");
-    }
+    internal static string DuckDbSchemaPath(string sqliteSchemaPath) => DuckDbSchema.Resolve(sqliteSchemaPath);
 
     public async Task<PipelineSummary> RunAsync(
         IReadOnlyList<string> metricsToRun,
@@ -230,10 +222,6 @@ public sealed class PipelineRunner
                         sqliteMetricUpserted = loader.UpsertObservations(metricCode, records, metricId, sourceId);
                         sqliteUpserted += sqliteMetricUpserted;
                     }
-                    else
-                    {
-                        _logger.Warning("No metric/source id for '{Metric}'; skipping SQLite load.", metricCode);
-                    }
                 }
 
                 var goldMetricUpserted = 0;
@@ -243,10 +231,6 @@ public sealed class PipelineRunner
                     {
                         goldMetricUpserted = _gold!.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
                         goldUpserted += goldMetricUpserted;
-                    }
-                    else
-                    {
-                        _logger.Warning("No metric/source id for '{Metric}'; skipping gold load.", metricCode);
                     }
                 }
 

@@ -87,6 +87,21 @@ public class JobServiceTests
     }
 
     [Fact]
+    public async Task ExecutorThatIgnoresCancellation_IsMarkedCancelled()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.IgnoreCancellationUntilReleased };
+        var service = new JobService(executor);
+
+        var (_, jobId) = service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        Assert.True(service.Cancel(jobId));
+        executor.Release.SetResult();
+
+        var status = await WaitForTerminalAsync(service);
+        Assert.Equal(JobState.Cancelled, status.State);
+        Assert.Equal("Cancelled", status.Error);
+    }
+
+    [Fact]
     public async Task UnsuccessfulResult_TransitionsToFailed()
     {
         var executor = new FakeJobExecutor { Behavior = FakeBehavior.ReturnFailure };

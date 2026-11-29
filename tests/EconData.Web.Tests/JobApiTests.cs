@@ -47,6 +47,14 @@ public class JobApiTests : IClassFixture<JobsWebAppFixture>
     }
 
     [Fact]
+    public async Task PostJob_UnknownKind_ReturnsBadRequest()
+    {
+        var response = await _client.PostAsJsonAsync("/api/jobs", new JobRequest((JobKind)999, null, true, false));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task PostJob_Succeeds_AndLogContainsFakeExecutorLine()
     {
         _fixture.Executor.Behavior = FakeBehavior.Succeed;

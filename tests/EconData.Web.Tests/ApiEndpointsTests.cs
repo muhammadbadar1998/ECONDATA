@@ -1,5 +1,8 @@
+using System.Net;
 using System.Net.Http.Json;
 using EconData.Core.Analytics;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -11,6 +14,26 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
     public ApiEndpointsTests(WebAppFixture fixture)
     {
         _client = fixture.Client;
+    }
+
+    [Fact]
+    public async Task GrowthInvalidKind_ReturnsBadRequest()
+    {
+        var response = await _client.GetAsync("/api/analytics/growth?metric=gdp_usd&entity=USA&kind=raw");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProductionHost_BootsAndServesOverview()
+    {
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/overview");
+
+        Assert.True(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable);
     }
 
     [Fact]

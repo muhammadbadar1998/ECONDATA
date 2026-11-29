@@ -97,13 +97,14 @@ public sealed class BronzeTier
             return Array.Empty<string>();
         }
 
-        return Directory.GetFiles(_paths.BronzeDir, "*.parquet", SearchOption.AllDirectories)
+        var metrics = Directory.GetFiles(_paths.BronzeDir, "*.parquet", SearchOption.AllDirectories)
             .Select(f => Path.GetFileName(Path.GetDirectoryName(f)))
             .Where(name => !string.IsNullOrEmpty(name))
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
+        metrics.Sort(StringComparer.Ordinal);
+        return metrics;
     }
 
     /// <summary>Row count for one metric, summed across row-group metadata (no column decode).</summary>

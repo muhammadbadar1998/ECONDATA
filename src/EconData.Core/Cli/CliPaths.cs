@@ -3,9 +3,11 @@ namespace EconData.Core.Cli;
 /// <summary>Resolves repository-relative paths against the directory containing the solution.</summary>
 public static class CliPaths
 {
-    public static string Root()
+    public static string Root() => Root(Directory.GetCurrentDirectory());
+
+    internal static string Root(string startDirectory)
     {
-        var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+        var directory = new DirectoryInfo(startDirectory);
         while (directory is not null)
         {
             if (File.Exists(Path.Combine(directory.FullName, "EconData.slnx")))
@@ -16,7 +18,7 @@ public static class CliPaths
             directory = directory.Parent;
         }
 
-        return Directory.GetCurrentDirectory();
+        return startDirectory;
     }
 
     public static string Resolve(string root, string path)

@@ -50,8 +50,8 @@ public static class DashboardWidgetFactory
             "growth" => $"{entity} - {metric} {config.Kind} growth",
             "ranking" => $"Top {metric}",
             "correlation" => $"{config.MetricA} vs {config.MetricB}",
-            "freshness" => "Metric freshness",
-            _ => "Widget",
+            // Validation above guarantees the remaining allowed type is freshness.
+            _ => "Metric freshness",
         };
 
         return new DashboardWidget(

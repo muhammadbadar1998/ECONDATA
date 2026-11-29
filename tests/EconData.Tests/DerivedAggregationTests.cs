@@ -97,6 +97,19 @@ public class DerivedAggregationTests : IDisposable
     }
 
     [Fact]
+    public void UnknownMetricAndNoMemberDataAreNoOps()
+    {
+        Seed("gdp_usd", "sum", 10, new[] { 1, 2 });
+        RunAgg("unknown_metric");
+        RunAgg("gdp_usd");
+
+        using var c = _factory.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM dbe_derived_observations";
+        Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void Sum_AggregateEmitsMemberTotal()
     {
         Seed("gdp_usd", "sum", 10, new[] { 1, 2, 3 });

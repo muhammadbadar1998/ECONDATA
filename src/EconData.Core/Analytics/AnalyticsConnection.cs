@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text;
 using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
 
@@ -81,16 +82,120 @@ internal sealed class AnalyticsConnection : IDisposable
             }
 
             var sql = _command.CommandText;
-            foreach (var (name, _) in _values.OrderByDescending(v => v.Name.Length))
+            var values = _values.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal);
+            var matched = new List<string>();
+            var positional = ToPositional(sql, values.Keys, matched);
+            _command.CommandText = positional;
+            foreach (var name in matched)
             {
-                sql = sql.Replace(name, "?", StringComparison.Ordinal);
+                _command.Parameters.Add(new DuckDBParameter { Value = values[name] });
+            }
+        }
+
+        /// <summary>
+        /// Rewrites named placeholders (<c>@name</c>, <c>$name</c>, <c>:name</c>) to
+        /// positional <c>?</c> markers. Only whole identifier tokens are replaced, and
+        /// quoted string literals/identifiers and comments are left untouched, so a
+        /// parameter name that is a prefix of another name or appears in a literal is safe.
+        /// </summary>
+        internal static string ToPositional(string sql, IReadOnlyCollection<string> names, List<string>? matched = null)
+        {
+            ArgumentNullException.ThrowIfNull(sql);
+            ArgumentNullException.ThrowIfNull(names);
+
+            var known = new HashSet<string>(names, StringComparer.Ordinal);
+            var builder = new StringBuilder(sql.Length);
+            var index = 0;
+            while (index < sql.Length)
+            {
+                var current = sql[index];
+
+                if (current is '\'' or '"')
+                {
+                    index = CopyQuoted(sql, index, builder);
+                    continue;
+                }
+
+                if (current == '-' && index + 1 < sql.Length && sql[index + 1] == '-')
+                {
+                    index = CopyLineComment(sql, index, builder);
+                    continue;
+                }
+
+                if (current is '@' or '$' or ':'
+                    && index + 1 < sql.Length
+                    && (char.IsLetter(sql[index + 1]) || sql[index + 1] == '_')
+                    && (current != ':' || (index == 0 || sql[index - 1] != ':') && sql[index + 1] != ':'))
+                {
+                    var end = index + 1;
+                    while (end < sql.Length && (char.IsLetterOrDigit(sql[end]) || sql[end] == '_'))
+                    {
+                        end++;
+                    }
+
+                    var token = sql[index..end];
+                    if (known.Contains(token))
+                    {
+                        builder.Append('?');
+                        matched?.Add(token);
+                        index = end;
+                        continue;
+                    }
+
+                    builder.Append(token);
+                    index = end;
+                    continue;
+                }
+
+                builder.Append(current);
+                index++;
             }
 
-            _command.CommandText = sql;
-            foreach (var (_, value) in _values)
+            return builder.ToString();
+        }
+
+        private static int CopyQuoted(string sql, int index, StringBuilder builder)
+        {
+            var quote = sql[index];
+            builder.Append(quote);
+            index++;
+            while (index < sql.Length)
             {
-                _command.Parameters.Add(new DuckDBParameter { Value = value });
+                var current = sql[index];
+                builder.Append(current);
+                index++;
+                if (current != quote)
+                {
+                    continue;
+                }
+
+                if (index < sql.Length && sql[index] == quote)
+                {
+                    builder.Append(quote);
+                    index++;
+                    continue;
+                }
+
+                break;
             }
+
+            return index;
+        }
+
+        private static int CopyLineComment(string sql, int index, StringBuilder builder)
+        {
+            while (index < sql.Length)
+            {
+                var current = sql[index];
+                builder.Append(current);
+                index++;
+                if (current == '\n')
+                {
+                    break;
+                }
+            }
+
+            return index;
         }
     }
 }

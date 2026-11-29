@@ -52,14 +52,14 @@ internal static class Program
         {
             return command switch
             {
-                "init-db" => InitDb(config, root, options, logger, output),
-                "check-db" => CheckDb(config, root, logger, output),
-                "backup" => BackupDb(config, root, options, logger, output, error),
-                "doctor" => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
-                "extract" => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
-                "lake" => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
-                "vectorize" => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
-                "chat" => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
+                CliCommands.InitDb => InitDb(config, root, options, logger, output),
+                CliCommands.CheckDb => CheckDb(config, root, logger, output),
+                CliCommands.Backup => BackupDb(config, root, options, logger, output, error),
+                CliCommands.Doctor => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
+                CliCommands.Extract => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
+                CliCommands.Lake => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
+                CliCommands.Vectorize => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
+                CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
                 _ => UnknownCommand(command, output, error),
             };
         }

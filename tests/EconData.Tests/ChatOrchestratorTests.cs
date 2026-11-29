@@ -180,6 +180,132 @@ public class ChatOrchestratorTests : IDisposable
     }
 
     [Fact]
+    public async Task DispatchReportsUnknownToolDirectly()
+    {
+        var (orchestrator, _, _) = Create();
+
+        var result = await orchestrator.DispatchAsync(
+            new ChatToolCall("drop_tables", JsonDocument.Parse("{}").RootElement.Clone()),
+            CancellationToken.None);
+
+        Assert.Contains("Unknown tool", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DispatchCatchesToolExceptions()
+    {
+        var (orchestrator, _, _) = Create();
+
+        var result = await orchestrator.DispatchAsync(
+            new ChatToolCall("get_latest", JsonDocument.Parse("[]").RootElement.Clone()),
+            CancellationToken.None);
+
+        Assert.Contains("failed", result, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task EmptyHistoryListUsesNoTurns()
+    {
+        var (orchestrator, model, _) = Create(Intent("objective"), Final("done"));
+
+        await orchestrator.AnswerAsync("question", new List<ChatTurn>());
+
+        var objectiveCall = model.Calls[1];
+        Assert.DoesNotContain(objectiveCall, turn => turn.Role is "user" or "assistant" && turn.Content != "question");
+    }
+
+    [Fact]
+    public async Task ShortHistoryUsesAllValidTurns()
+    {
+        var (orchestrator, model, _) = Create(Intent("objective"), Final("done"));
+        var history = new List<ChatTurn>
+        {
+            new("user", "one"),
+            new("assistant", "two"),
+            new("user", "three"),
+        };
+
+        await orchestrator.AnswerAsync("question", history);
+
+        var objectiveCall = model.Calls[1];
+        Assert.Contains(objectiveCall, turn => turn.Content == "one");
+        Assert.Contains(objectiveCall, turn => turn.Content == "three");
+    }
+
+    [Fact]
+    public async Task HistoryIsTrimmedAndUnroledTurnsAreDropped()
+    {
+        var (orchestrator, model, _) = Create(Intent("objective"), Final("done"));
+        var history = Enumerable.Range(0, 12)
+            .Select(i => new ChatTurn(i % 2 == 0 ? "user" : "assistant", $"turn {i}"))
+            .ToList();
+        history.Add(new ChatTurn(string.Empty, "ignored"));
+
+        await orchestrator.AnswerAsync("question", history);
+
+        var objectiveCall = model.Calls[1];
+        var historyTurns = objectiveCall.Where(turn => turn.Role is "user" or "assistant").ToList();
+        Assert.Equal(11, historyTurns.Count);
+        Assert.DoesNotContain(objectiveCall, turn => string.IsNullOrEmpty(turn.Role));
+    }
+
+    [Fact]
+    public async Task MalformedAndObjectToolArgumentsAreTolerated()
+    {
+        var message = JsonSerializer.Serialize(new
+        {
+            role = "assistant",
+            content = string.Empty,
+            tool_calls = new object[]
+            {
+                new { id = "1", type = "function", function = new { name = "get_latest", arguments = "not json" } },
+                new { id = "2", type = "function", function = new { name = "list_metrics", arguments = new { } } },
+                new { id = "3", type = "function", function = new { name = "rank_entities", arguments = "{\"metric\":\"gdp_usd\",\"direction\":\"desc\",\"limit\":0}" } },
+                new { id = "4", type = "function", function = new { name = "get_latest", arguments = "" } },
+            },
+        });
+        var (orchestrator, _, _) = Create(Intent("objective"), message, Final("done"));
+
+        var result = await orchestrator.AnswerAsync("question");
+
+        Assert.Equal("done", result.Text);
+        Assert.Equal(4, result.ToolsUsed.Count);
+    }
+
+    [Fact]
+    public async Task NonStringContentYieldsEmptyAnswer()
+    {
+        var (orchestrator, _, _) = Create(Intent("objective"), """{"role":"assistant","content":123}""");
+
+        var result = await orchestrator.AnswerAsync("question");
+
+        Assert.Contains("empty answer", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EmptyCatalogListMetricsReportsNone()
+    {
+        var metricsPath = Path.Combine(_dir, "empty-metrics.json");
+        File.WriteAllText(metricsPath, """{"pipeline_settings":{},"metrics":[]}""");
+        var model = new FakeChatModel(
+            Intent("objective"),
+            ToolCall("c1", "list_metrics", new { }),
+            Final("done"));
+        var orchestrator = new ChatOrchestrator(
+            model,
+            new FakeRag(),
+            _analytics,
+            MetricsCatalog.Load(metricsPath),
+            _seed,
+            _logger);
+
+        await orchestrator.AnswerAsync("question");
+
+        var toolResult = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
+        Assert.Equal("(none)", toolResult.Content);
+    }
+
+    [Fact]
     public async Task UnknownTool_IsReported()
     {
         var (orchestrator, model, _) = Create(

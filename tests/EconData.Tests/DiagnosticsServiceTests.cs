@@ -1,8 +1,12 @@
 using System.Globalization;
+using EconData.Core.Ai;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Diagnostics;
+using EconData.Core.Entities;
+using EconData.Core.Extraction;
 using EconData.Core.Lake;
+using EconData.Core.Transform;
 using Microsoft.Data.Sqlite;
 using Serilog;
 
@@ -211,11 +215,12 @@ public class DiagnosticsServiceTests : IDisposable
         {
             var lakePaths = new LakePaths(Path.Combine(dir, "lake"));
             lakePaths.EnsureDirectories();
-            new GoldTier(
-                    lakePaths.GoldPath,
-                    Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
-                    _logger)
-                .EnsureSchema();
+            var gold = new GoldTier(
+                lakePaths.GoldPath,
+                Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
+                _logger);
+            gold.EnsureSchema();
+            SeedGold(gold);
 
             var report = await CreateWithLake(lakePaths.LakeDir).RunAsync();
             var lake = report.Checks.Single(c => c.Name == "lake");
@@ -228,6 +233,56 @@ public class DiagnosticsServiceTests : IDisposable
             SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task WarnsWhenGoldIsSchemaOnly()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-lake-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var lakePaths = new LakePaths(Path.Combine(dir, "lake"));
+            lakePaths.EnsureDirectories();
+            new GoldTier(
+                    lakePaths.GoldPath,
+                    Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
+                    _logger)
+                .EnsureSchema();
+
+            var report = await CreateWithLake(lakePaths.LakeDir).RunAsync();
+            var lake = report.Checks.Single(c => c.Name == "lake");
+            Assert.Equal(Diagnosis.Warn, lake.Diagnosis);
+            Assert.Contains("not ready", lake.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.False(report.HasBlockers);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void SeedGold(GoldTier gold)
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var records = DataTransformer.CreateMetricsRecords(catalog);
+        gold.SeedEntities(seed.Entities, seed.Aliases);
+        gold.UpsertMetrics(records);
+        var (ids, _) = gold.GetMetricAndSourceIds();
+        gold.UpsertSources(records, ids);
+        var (_, sources) = gold.GetMetricAndSourceIds();
+        var observation = new ObservationRecord(
+            "USA",
+            "United States",
+            new DateOnly(2020, 1, 1),
+            new DateOnly(2020, 12, 31),
+            1,
+            1,
+            "USD",
+            "2020",
+            DateTimeOffset.UtcNow);
+        gold.UpsertObservations("gdp_usd", new[] { observation }, ids["gdp_usd"], sources["gdp_usd"]);
     }
 
     [Fact]
@@ -255,7 +310,7 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PassesAfterLakeInit()
+    public async Task WarnsAfterLakeInitOnEmptyGold()
     {
         var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-lake-" + Guid.NewGuid().ToString("N"));
         try
@@ -276,8 +331,8 @@ public class DiagnosticsServiceTests : IDisposable
 
             var report = await CreateWithLake(lakePaths.LakeDir).RunAsync();
             var lake = report.Checks.Single(c => c.Name == "lake");
-            Assert.Equal(Diagnosis.Pass, lake.Diagnosis);
-            Assert.Contains("gold", lake.Detail, StringComparison.Ordinal);
+            Assert.Equal(Diagnosis.Warn, lake.Diagnosis);
+            Assert.Contains("not ready", lake.Detail, StringComparison.OrdinalIgnoreCase);
             Assert.False(report.HasBlockers);
         }
         finally
@@ -285,6 +340,101 @@ public class DiagnosticsServiceTests : IDisposable
             SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task BlocksWhenConfigCannotBeLoaded()
+    {
+        var cfg = new AppConfig
+        {
+            SqlitePath = AppConfig.DefaultSqlitePath,
+            MetricsConfigPath = Path.Combine(_dbPath, "missing-metrics.json"),
+            EntitiesConfigPath = Path.Combine(_dbPath, "missing-entities.json"),
+        };
+
+        var report = await new DiagnosticsService(cfg, _factory, _logger).RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "config" && c.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
+    public async Task WarnsWhenSnapshotViewIsUnrecognized()
+    {
+        InitSchema();
+        Execute("DROP VIEW v_latest_metrics_snapshot; CREATE VIEW v_latest_metrics_snapshot AS SELECT 1 AS v;");
+
+        var report = await Create().RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "schema" && c.Diagnosis == Diagnosis.Warn);
+    }
+
+    [Fact]
+    public async Task BlocksWhenSnapshotViewIsStale()
+    {
+        InitSchema();
+        Execute("DROP VIEW v_latest_metrics_snapshot; CREATE VIEW v_latest_metrics_snapshot AS SELECT COALESCE(1, 0) AS value;");
+
+        var report = await Create().RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "schema" && c.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
+    public async Task BlocksWhenVectorTableExistsButExtensionIsMissing()
+    {
+        InitSchema();
+        new EconData.Core.Catalog.VectorStore(
+            _factory,
+            Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath),
+            _logger).EnsureVectorTable();
+        var cfg = new AppConfig
+        {
+            SqlitePath = AppConfig.DefaultSqlitePath,
+            MetricsConfigPath = AppConfig.DefaultMetricsConfigPath,
+            EntitiesConfigPath = "config/entities.json",
+            SqliteVecExtensionPath = "missing/vec0",
+            LakeDir = "output/lake",
+        };
+
+        var report = await new DiagnosticsService(cfg, _factory, _logger).RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "vector" && c.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
+    public async Task ProbeFailuresBecomeWarnings()
+    {
+        var report = await new DiagnosticsService(
+            AppConfig.Load(TestPaths.RepoRoot),
+            _factory,
+            _logger,
+            new ThrowingEmbedder(),
+            _ => throw new InvalidOperationException("probe boom")).RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "ollama" && c.Diagnosis == Diagnosis.Warn);
+        Assert.Contains(report.Checks, c => c.Name == "llm" && c.Diagnosis == Diagnosis.Warn);
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private sealed class ThrowingEmbedder : IEmbedder
+    {
+        public int BatchSize => 1;
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("embedding probe boom");
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("offline");
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("offline");
     }
 
     private DiagnosticsService CreateWithLake(string lakeDir)

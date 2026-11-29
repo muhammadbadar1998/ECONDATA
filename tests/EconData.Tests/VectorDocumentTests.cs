@@ -106,6 +106,49 @@ public class VectorDocumentTests
         Assert.Equal(1.5, points[0]["value"]);
     }
 
+    [Fact]
+    public void ParseRecentPointsHandlesElementListsAndMixedValues()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(
+            """[{"year":2024,"value":1.5},{"year":"2023","value":null},{"year":true},"skip"]""");
+
+        var points = DocumentFormatting.ParseRecentPoints(document.RootElement);
+
+        Assert.Equal(3, points.Count);
+        Assert.Equal(2024L, points[0]["year"]);
+        Assert.Equal(1.5, points[0]["value"]);
+        Assert.Equal("2023", points[1]["year"]);
+        Assert.Null(points[1]["value"]);
+        Assert.Null(points[2]["value"]);
+
+        using var notArray = System.Text.Json.JsonDocument.Parse("""{"year":2024}""");
+        Assert.Empty(DocumentFormatting.ParseRecentPoints(notArray.RootElement));
+
+        var listed = DocumentFormatting.ParseRecentPoints(new List<Dictionary<string, object?>>
+        {
+            new() { ["year"] = 1, ["value"] = 2m },
+        });
+        Assert.Single(listed);
+    }
+
+    [Fact]
+    public void ParseRecentPointsIgnoresUnknownRawTypes()
+    {
+        Assert.Empty(DocumentFormatting.ParseRecentPoints(42));
+        Assert.Empty(DocumentFormatting.ParseRecentPoints(new object()));
+    }
+
+    [Fact]
+    public void FormatValueHandlesEveryNumericTypeAndFallback()
+    {
+        Assert.Equal("1.50", DocumentFormatting.FormatValue(1.5f));
+        Assert.Equal("2", DocumentFormatting.FormatValue(2));
+        Assert.Equal("3", DocumentFormatting.FormatValue(3L));
+        Assert.Equal("4.50", DocumentFormatting.FormatValue(4.5m));
+        Assert.Equal("5.50", DocumentFormatting.FormatValue("5.5"));
+        Assert.Equal("True", DocumentFormatting.FormatValue(true));
+    }
+
     private static Dictionary<string, object?> EnrichedRow() => new()
     {
         ["entity_code"] = "USA",

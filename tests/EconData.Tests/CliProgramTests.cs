@@ -1,5 +1,6 @@
 using EconData.Cli;
 using EconData.Core.Ai;
+using EconData.Core.Catalog;
 using EconData.Core.Cli;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
@@ -232,6 +233,193 @@ public class CliProgramTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Usage: lake", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Main_EntryPointDispatchesAndReturnsExitCode()
+    {
+        Assert.Equal(1, await Program.Main(new[] { "definitely-not-a-command" }));
+    }
+
+    [Fact]
+    public async Task InitDb_WithMissingVectorExtension_WarnsAndSucceeds()
+    {
+        var exit = await Run(Paths("init-db", "--vec", Path.Combine(_dir, "missing.so")));
+
+        Assert.Equal(0, exit);
+    }
+
+    [Fact]
+    public async Task Extract_CommaSeparatedMetrics_ResolvesKnownCodes()
+    {
+        var exit = await Run(
+            Paths("extract", "--metrics", "gdp_usd,population", "--db"),
+            overrides: new CliOverrides(Source: new FakeSource()));
+
+        Assert.Equal(0, exit);
+    }
+
+    [Fact]
+    public async Task Extract_FailingSource_ReturnsOneAndReportsMetric()
+    {
+        var exit = await Run(
+            Paths("extract", "--metrics", "gdp_usd", "--db"),
+            out _,
+            out var error,
+            new CliOverrides(Source: new FailingSource()));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Failed metrics", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Doctor_WithInjectedProbes_ReportsSummary()
+    {
+        var exit = await Run(
+            Paths("doctor"),
+            out var output,
+            out _,
+            new CliOverrides(Embedder: new FakeEmbedder(), Llm: new FakeChatModel()));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Summary:", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Vectorize_WithFakeEmbedder_Completes()
+    {
+        var exit = await Run(
+            Paths("vectorize"),
+            out var output,
+            out var error,
+            new CliOverrides(Embedder: new FakeEmbedder()));
+
+        Assert.True(exit == 0, error.ToString());
+        Assert.Contains("Vectorization complete", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Chat_WithInjectedModels_AnswersOneShotQuestion()
+    {
+        Assert.Equal(0, await Run(Paths("init-db")));
+
+        var exit = await Run(
+            Paths("chat", "--question", "what is GDP?"),
+            out var output,
+            out var error,
+            new CliOverrides(Embedder: new FakeEmbedder(), Llm: new FakeChatModel()));
+
+        Assert.True(exit == 0, error.ToString());
+        Assert.Contains("answer", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Backup_ToMissingDirectory_ReturnsOne()
+    {
+        var exit = await Run(Paths("backup", "--to", Path.Combine(_dir, "missing", "out.db")));
+
+        Assert.Equal(1, exit);
+    }
+
+    [Fact]
+    public async Task Extract_AllMetrics_ResolvesCatalog()
+    {
+        var exit = await Run(
+            Paths("extract", "--metrics", "all", "--db"),
+            overrides: new CliOverrides(Source: new FakeSource()));
+
+        Assert.Equal(0, exit);
+    }
+
+    [Fact]
+    public async Task LakeBuildGold_UnknownSilverPartition_ReportsRebuildFailure()
+    {
+        var lakeDir = Path.Combine(_outputDir, "lake");
+        var lake = new LakePaths(lakeDir);
+        lake.EnsureDirectories();
+        await new SilverTier(lake, Serilog.Core.Logger.None).WriteAsync(
+            "unknown_metric",
+            new[]
+            {
+                new ObservationRecord(
+                    "USA", "United States", new DateOnly(2020, 1, 1), new DateOnly(2020, 12, 31),
+                    1, 1, "USD", "2020", DateTimeOffset.UtcNow),
+            });
+
+        var exit = await Run(Paths("lake", "build-gold"), out _, out var error);
+
+        Assert.Equal(1, exit);
+        Assert.False(string.IsNullOrWhiteSpace(error.ToString()));
+    }
+
+    [Fact]
+    public async Task Vectorize_MissingExtension_WarnsAndReturnsOne()
+    {
+        var exit = await Run(
+            Paths("vectorize", "--vec", Path.Combine(_dir, "missing.so")),
+            out _,
+            out _,
+            new CliOverrides(Embedder: new FakeEmbedder()));
+
+        Assert.Equal(1, exit);
+    }
+
+    private sealed class FailingSource : ISeriesSource
+    {
+        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
+            string metricCode,
+            MetricsCatalog catalog,
+            int limit = 1000,
+            CancellationToken cancellationToken = default)
+            => throw new HttpRequestException("offline");
+    }
+
+    private sealed class FakeEmbedder : IEmbedder
+    {
+        public int BatchSize => 32;
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(Vector).ToList());
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => Task.FromResult(Vector(text));
+
+        private static float[] Vector(string text)
+        {
+            var hash = 17;
+            foreach (var value in System.Text.Encoding.UTF8.GetBytes(text))
+            {
+                hash = ((hash * 31) + value) & 0x7fffffff;
+            }
+
+            var vector = new float[VectorStore.EmbeddingDim];
+            for (var i = 0; i < vector.Length; i++)
+            {
+                vector[i] = (((hash >> (i % 7)) + i) % 1000 + 1) / 1000f;
+            }
+
+            return vector;
+        }
+    }
+
+    private sealed class FakeChatModel : IChatModel
+    {
+        public string Model => "fake";
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<System.Text.Json.JsonElement> ChatAsync(
+            IReadOnlyList<ChatTurn> messages,
+            CancellationToken cancellationToken = default)
+            => ChatAsync(messages, null, cancellationToken);
+
+        public Task<System.Text.Json.JsonElement> ChatAsync(
+            IReadOnlyList<ChatTurn> messages,
+            System.Text.Json.JsonElement? tools,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(System.Text.Json.JsonDocument.Parse("""{"role":"assistant","content":"answer"}""").RootElement.Clone());
     }
 
     private sealed class FakeSource : ISeriesSource

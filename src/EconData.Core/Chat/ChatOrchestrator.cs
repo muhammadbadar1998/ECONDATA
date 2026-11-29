@@ -195,7 +195,7 @@ public sealed class ChatOrchestrator
         return new ChatResult("The model did not produce a final answer after several attempts.", ChatIntent.Objective, Array.Empty<string>(), toolsUsed);
     }
 
-    private async Task<string> DispatchAsync(ChatToolCall call, CancellationToken cancellationToken)
+    internal async Task<string> DispatchAsync(ChatToolCall call, CancellationToken cancellationToken)
     {
         try
         {

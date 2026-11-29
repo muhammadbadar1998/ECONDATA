@@ -34,6 +34,12 @@ public class OverviewMissingDbTests
 
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.False(File.Exists(path), "request should not create an empty database file");
+
+            var correlation = await client.GetAsync("/api/analytics/correlation?metricA=gdp_usd&metricB=gdp_usd&period=2024-01-01");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, correlation.StatusCode);
+
+            var growth = await client.GetAsync("/api/analytics/growth?metric=gdp_usd&entity=USA");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, growth.StatusCode);
         }
         finally
         {

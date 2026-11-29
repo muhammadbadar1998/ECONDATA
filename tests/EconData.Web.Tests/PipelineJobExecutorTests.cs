@@ -233,6 +233,72 @@ public class PipelineJobExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task Init_WithMissingSchemaPath_Throws()
+    {
+        var executor = new PipelineJobExecutor(
+            _factory,
+            new SchemaInitializer(_factory, _logger),
+            _catalog,
+            _seed,
+            new FakeSource(),
+            new FakeEmbedder(),
+            _store,
+            Path.Combine(_dir, "missing-schema.sql"),
+            _logger);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => executor.ExecuteAsync(Request(JobKind.Init), Progress(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Rebuild_WithUnknownSilverPartition_ReportsValidationFailure()
+    {
+        var silver = new SilverTier(_lake, _logger);
+        await silver.WriteAsync("unknown_metric", new[]
+        {
+            new ObservationRecord(
+                "USA",
+                "United States",
+                new DateOnly(2024, 1, 1),
+                new DateOnly(2024, 12, 31),
+                1.0,
+                1.0,
+                "USD",
+                "2024",
+                DateTimeOffset.UtcNow),
+        });
+
+        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("mismatch", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Rebuild_WithCorruptSilver_ReportsFailure()
+    {
+        var silver = new SilverTier(_lake, _logger);
+        await silver.WriteAsync("gdp_usd", new[]
+        {
+            new ObservationRecord(
+                "USA",
+                "United States",
+                new DateOnly(2024, 1, 1),
+                new DateOnly(2024, 12, 31),
+                1.0,
+                1.0,
+                "USD",
+                "2024",
+                DateTimeOffset.UtcNow),
+        });
+        await File.WriteAllTextAsync(_lake.SilverFile("gdp_usd"), "not parquet");
+
+        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
+
+        Assert.False(result.Success);
+    }
+
+    [Fact]
     public async Task UnknownKind_ReturnsMessage()
     {
         var result = await Executor().ExecuteAsync(Request((JobKind)99), Progress(), CancellationToken.None);

@@ -197,6 +197,41 @@ public class RagAnswererTests
         return document.RootElement.Clone();
     }
 
+    [Fact]
+    public void ModelDelegatesToChatClient()
+    {
+        var answerer = new RagAnswerer(new FakeSearcher(), new FakeChat());
+
+        Assert.Equal("fake-model", answerer.Model);
+    }
+
+    [Fact]
+    public async Task NonObjectModelResponseFallsBackToEmptyAnswer()
+    {
+        var answerer = new RagAnswerer(new FakeSearcher(), new RawChat(Json("[]")));
+
+        var (text, _) = await answerer.AnswerAsync("latest US GDP");
+
+        Assert.Contains("empty answer", text, StringComparison.Ordinal);
+    }
+
+    private sealed class RawChat : IChatModel
+    {
+        private readonly JsonElement _response;
+
+        public RawChat(JsonElement response) => _response = response;
+
+        public string Model => "raw";
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, CancellationToken cancellationToken = default)
+            => Task.FromResult(_response);
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, JsonElement? tools, CancellationToken cancellationToken = default)
+            => Task.FromResult(_response);
+    }
+
     private sealed class FakeSearcher : IDocumentSearcher
     {
         private readonly IReadOnlyList<SearchHit> _docs;
