@@ -14,32 +14,38 @@ public sealed class WebReadModel
 
     private readonly AnalyticsService _analytics;
     private readonly LakeStatusService _lake;
-    private readonly TimeProvider _time;
-    private readonly TimeSpan _ttl;
-    private readonly object _gate = new();
-    private readonly Dictionary<string, Entry> _cache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Task<object>> _inflight = new(StringComparer.Ordinal);
-    private long _generation;
+    private readonly ReadThroughCache _cache;
 
     public WebReadModel(
         AnalyticsService analytics,
         LakeStatusService lake,
         TimeProvider? time = null,
         TimeSpan? ttl = null)
+        : this(
+            analytics,
+            lake,
+            new ReadThroughCache(
+                time ?? TimeProvider.System,
+                ttl ?? DefaultTtl,
+                work => Task.Run(work)))
+    {
+    }
+
+    internal WebReadModel(AnalyticsService analytics, LakeStatusService lake, ReadThroughCache cache)
     {
         ArgumentNullException.ThrowIfNull(analytics);
         ArgumentNullException.ThrowIfNull(lake);
+        ArgumentNullException.ThrowIfNull(cache);
         _analytics = analytics;
         _lake = lake;
-        _time = time ?? TimeProvider.System;
-        _ttl = ttl ?? DefaultTtl;
+        _cache = cache;
     }
 
     public Task<OverviewStats> GetOverviewAsync(CancellationToken cancellationToken = default)
-        => ReadAsync("overview", _ => Task.FromResult(_analytics.GetOverview()), cancellationToken);
+        => _cache.GetAsync("overview", _ => Task.FromResult(_analytics.GetOverview()), cancellationToken);
 
     public Task<IReadOnlyList<MetricCoverage>> GetCoverageAsync(CancellationToken cancellationToken = default)
-        => ReadAsync("coverage", _ => Task.FromResult(_analytics.GetMetricCoverage()), cancellationToken);
+        => _cache.GetAsync("coverage", _ => Task.FromResult(_analytics.GetMetricCoverage()), cancellationToken);
 
     public Task<IReadOnlyList<EntitySummary>> GetEntitiesAsync(
         string? q,
@@ -54,7 +60,7 @@ public sealed class WebReadModel
             return Task.Run(() => _analytics.GetEntities(q, type, limit), cancellationToken);
         }
 
-        return ReadAsync(
+        return _cache.GetAsync(
             $"entities:{limit}",
             _ => Task.FromResult(_analytics.GetEntities(null, null, limit)),
             cancellationToken);
@@ -64,7 +70,7 @@ public sealed class WebReadModel
         string entity,
         string metric,
         CancellationToken cancellationToken = default)
-        => ReadAsync(
+        => _cache.GetAsync(
             $"series:{entity}|{metric}",
             _ => Task.FromResult(_analytics.GetSeries(entity, metric)),
             cancellationToken);
@@ -75,93 +81,20 @@ public sealed class WebReadModel
         string? category,
         int limit,
         CancellationToken cancellationToken = default)
-        => ReadAsync(
+        => _cache.GetAsync(
             $"snapshot:{entity}|{metric}|{category}|{limit}",
             _ => Task.FromResult(_analytics.GetLatestSnapshot(entity, metric, category, limit)),
             cancellationToken);
 
     public Task<IReadOnlyList<RunSummary>> GetRunsAsync(int limit, CancellationToken cancellationToken = default)
-        => ReadAsync($"runs:{limit}", _ => Task.FromResult(_analytics.GetRuns(limit)), cancellationToken);
+        => _cache.GetAsync($"runs:{limit}", _ => Task.FromResult(_analytics.GetRuns(limit)), cancellationToken);
 
     public Task<IReadOnlyList<FreshnessRecord>> GetFreshnessAsync(CancellationToken cancellationToken = default)
-        => ReadAsync("freshness", _ => Task.FromResult(_analytics.GetFreshness()), cancellationToken);
+        => _cache.GetAsync("freshness", _ => Task.FromResult(_analytics.GetFreshness()), cancellationToken);
 
     public Task<LakeStatus> GetLakeStatusAsync(CancellationToken cancellationToken = default)
-        => ReadAsync("lake", token => _lake.GetAsync(token), cancellationToken);
+        => _cache.GetAsync("lake", token => _lake.GetAsync(token), cancellationToken);
 
     /// <summary>Drops every cached value; in-flight loads will not repopulate stale data.</summary>
-    public void Invalidate()
-    {
-        lock (_gate)
-        {
-            _generation++;
-            _cache.Clear();
-        }
-    }
-
-    private async Task<T> ReadAsync<T>(
-        string key,
-        Func<CancellationToken, Task<T>> factory,
-        CancellationToken cancellationToken)
-        where T : notnull
-    {
-        Task<object> task;
-        lock (_gate)
-        {
-            if (_cache.TryGetValue(key, out var entry))
-            {
-                if (entry.ExpiresAt > _time.GetUtcNow())
-                {
-                    return (T)entry.Value;
-                }
-
-                _cache.Remove(key);
-            }
-
-            if (!_inflight.TryGetValue(key, out var existing))
-            {
-                existing = LoadAsync(key, factory, _generation);
-                _inflight[key] = existing;
-            }
-
-            task = existing;
-        }
-
-        return (T)await task.WaitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<object> LoadAsync<T>(
-        string key,
-        Func<CancellationToken, Task<T>> factory,
-        long generation)
-        where T : notnull
-    {
-        try
-        {
-            var value = await Task.Run(() => factory(CancellationToken.None)).ConfigureAwait(false);
-            var boxed = (object)value;
-            lock (_gate)
-            {
-                if (generation == _generation)
-                {
-                    _cache[key] = new Entry(boxed, _time.GetUtcNow() + _ttl);
-                }
-
-                _inflight.Remove(key);
-            }
-
-            return boxed;
-        }
-        catch
-        {
-            lock (_gate)
-            {
-                _inflight.Remove(key);
-            }
-
-            throw;
-        }
-    }
-
-    private sealed record Entry(object Value, DateTimeOffset ExpiresAt);
+    public void Invalidate() => _cache.Invalidate();
 }
