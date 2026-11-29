@@ -18,7 +18,7 @@ public sealed class AnalyticsParityFixture : IDisposable
         Factory = new SqliteConnectionFactory(Store.DatabasePath);
         var lake = new LakePaths(Store.LakeRoot);
         lake.EnsureDirectories();
-        var gold = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
+        GoldTier = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
 
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
         var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
@@ -34,12 +34,14 @@ public sealed class AnalyticsParityFixture : IDisposable
             .GetAwaiter().GetResult();
 
         Sqlite = new AnalyticsService(Factory);
-        Gold = new AnalyticsService(Factory, gold, ServingStore.Gold);
+        Gold = new AnalyticsService(Factory, GoldTier, ServingStore.Gold);
     }
 
     public TempStore Store { get; }
 
     public SqliteConnectionFactory Factory { get; }
+
+    public GoldTier GoldTier { get; }
 
     public AnalyticsService Sqlite { get; }
 

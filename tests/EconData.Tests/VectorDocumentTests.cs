@@ -74,8 +74,7 @@ public class VectorDocumentTests
         var stableB = Vectorizer.BuildEntityMetricDocuments(new[] { EnrichedRow() }).Single();
         Assert.Equal(stableA.DocHash, stableB.DocHash);
 
-        var mutated = EnrichedRow();
-        mutated["latest_val"] = 999.0;
+        var mutated = EnrichedRow() with { LatestVal = 999.0 };
         var changed = Vectorizer.BuildEntityMetricDocuments(new[] { mutated }).Single();
         Assert.NotEqual(stableA.DocHash, changed.DocHash);
     }
@@ -150,23 +149,25 @@ public class VectorDocumentTests
         Assert.Equal("True", DocumentFormatting.FormatValue(true));
     }
 
-    private static Dictionary<string, object?> EnrichedRow() => new()
-    {
-        ["entity_code"] = "USA",
-        ["entity_name"] = "United States",
-        ["metric_code"] = "gdp_usd",
-        ["metric_name"] = "Gross Domestic Product (Current USD)",
-        ["frequency"] = "Annual",
-        ["base_unit"] = "Current US$",
-        ["obs_count"] = 65L,
-        ["min_year"] = 1960L,
-        ["max_year"] = 2024L,
-        ["latest_val"] = 27369400000000.0,
-        ["latest_year"] = 2024L,
-        ["min_val"] = 543300000000.0,
-        ["min_val_year"] = 1960L,
-        ["max_val"] = 27369400000000.0,
-        ["max_val_year"] = 2024L,
-        ["recent_points"] = RecentPoints,
-    };
+    private static CoverageRow EnrichedRow() => new(
+        EntityCode: "USA",
+        EntityName: "United States",
+        MetricCode: "gdp_usd",
+        MetricName: "Gross Domestic Product (Current USD)",
+        Frequency: "Annual",
+        BaseUnit: "Current US$",
+        ObsCount: 65,
+        MinYear: 1960,
+        MaxYear: 2024,
+        LatestVal: 27369400000000.0,
+        LatestYear: 2024,
+        MinVal: 543300000000.0,
+        MinValYear: 1960,
+        MaxVal: 27369400000000.0,
+        MaxValYear: 2024,
+        RecentPoints: new[]
+        {
+            new CoveragePoint(2024, 27369400000000.0),
+            new CoveragePoint(2023, 27720700000000.0),
+        });
 }
