@@ -68,10 +68,11 @@ reads; Chat stays on the API because the model call is long-running and already 
 
 ## 3. Deliverables and ordered tasks
 
-Status (2026-11-29): **P0 (0–6) and P1 (7–11 + async logging) shipped** on
-`perf/ui-responsiveness`. The DuckDB read-only pool (12) is deferred: pooled connections
-would survive a `lake rebuild` file swap and serve stale gold, so it needs file-identity
-invalidation first. P2 remains for follow-up slices.
+Status (2026-11-29): **P0 (0–6), P1 (7–12), and P2-13 shipped** on
+`perf/ui-responsiveness`. The DuckDB read-only pool now invalidates on gold-file identity
+(length/write time + WAL) so a `lake rebuild` swap is safe. Browser checks live in
+`tests/EconData.Web.Playwright` (`scripts/verify-ui.sh`). P2-14 (chat token streaming) and
+P2-15 (tree-shaken ECharts) remain deferred per the plan's own envelope.
 
 Impact = user-perceived latency/responsiveness; effort = relative engineering risk.
 
@@ -348,8 +349,10 @@ Rows start as TODO; every row must hold observed output before the plan is compl
 | Incremental charts (10) | manual UI (Builder) | only dirty widget re-renders | implemented (dirty set, `setOption` replaceMerge, ≤500-pt downsample, ResizeObserver); manual UI check not run |
 | Server-push job updates (11) | `JobServiceTests.Changed_RaisesForStartAndTerminal` + manual | circuit updates without polling | event test passes; manual circuit check not run |
 | Async logging (12, partial) | `LoggingSetupTests` | files still receive records | pass (file targets wrapped in `AsyncTargetWrapper`) |
-| DuckDB pool (12, deferred) | — | reuse read-only connections | not implemented; see status |
-| Coverage gate | `bash scripts/verify.sh --enforce-coverage` | 100% lines / >=90% branches | 100% / 100%; 567 tests; `verify: ok` |
+| DuckDB pool (12, deferred) | — | reuse read-only connections | implemented: `GoldConnectionPool` + `GoldFileStamp` invalidation; `GoldConnectionPoolTests` + `GoldAnalyticsTests.Pool_IsReusedAndRecreatedWhenTheGoldFileChanges` pass |
+| Coverage gate | `bash scripts/verify.sh --enforce-coverage` | 100% lines / >=90% branches | 100% / 100%; 576 tests; `verify: ok` |
+| Source-gen JSON + CSV streaming (13) | `FullyQualifiedName~CsvExportTests` | streamed CSV, source-gen metadata | 3 pass; `/api/series/export` streams; `ApiJsonContext` wired |
+| Browser checks | `bash scripts/verify-ui.sh` | virtualization/push/charts pass | 3 Playwright tests pass, stable over 3 runs (Chromium 1255) |
 
 ## 7. Risks and mitigations
 

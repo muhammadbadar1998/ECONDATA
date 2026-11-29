@@ -40,6 +40,9 @@ public class OverviewMissingDbTests
 
             var growth = await client.GetAsync("/api/analytics/growth?metric=gdp_usd&entity=USA");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, growth.StatusCode);
+
+            var export = await client.GetAsync("/api/series/export?entity=USA&metric=gdp_usd");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, export.StatusCode);
         }
         finally
         {

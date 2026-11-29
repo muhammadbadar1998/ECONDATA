@@ -14,18 +14,19 @@ Done:
   read model invalidated on job completion — commit `d5e72f0`.
 - P1 10 incremental Builder charts (dirty set, `setOption` replaceMerge, ≤500-pt
   downsample, ResizeObserver), 11 server-push job updates (`JobService.Changed` →
-  Runner refresh, no polling), 12 async file logging — this slice.
+  Runner refresh, no polling), 12 async file logging — commit `91ff1c9`.
+- P1 12 DuckDB read-only pool with `GoldFileStamp` invalidation; P2-13 source-generated
+  `ApiJsonContext` + streamed `/api/series/export` CSV; Playwright browser suite — this
+  slice.
 
 Verification (observed):
-- `bash scripts/verify.sh --enforce-coverage` → 567 tests, coverage 100% lines /
+- `bash scripts/verify.sh --enforce-coverage` → 576 tests, coverage 100% lines /
   100% branches, `verify: ok`.
+- `bash scripts/verify-ui.sh` → 3 Playwright tests pass (stable over 3 runs).
 - `measure.sh --label p1-final` (1M obs): cached endpoints p95 1.1–1.5 ms.
-- Manual UI checks for incremental charts / push updates / bounded DOM remain
-  (no Playwright harness).
 
-Deferred: DuckDB read-only pool (12) — pooled connections would outlive a
-`lake rebuild` file swap; needs file-identity invalidation first.
-Next: P2 (source-generated JSON/streaming, chat token streaming); manual UI checklist.
+Deferred (per plan envelope): P2-14 chat token streaming (SSE + Ollama), P2-15
+tree-shaken ECharts (JS toolchain).
 
 ## History
 

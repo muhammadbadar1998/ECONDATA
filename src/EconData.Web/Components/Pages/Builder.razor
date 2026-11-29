@@ -827,7 +827,13 @@ else
     {
         try
         {
-            var loader = await JS.InvokeAsync<IJSObjectReference>("import", Assets["js/asset-loader.js"]);
+            var loaderUrl = Assets["js/asset-loader.js"];
+            if (!loaderUrl.StartsWith('/') && !loaderUrl.Contains("://", StringComparison.Ordinal))
+            {
+                loaderUrl = "/" + loaderUrl;
+            }
+
+            var loader = await JS.InvokeAsync<IJSObjectReference>("import", loaderUrl);
             string dashboardUrl;
             try
             {

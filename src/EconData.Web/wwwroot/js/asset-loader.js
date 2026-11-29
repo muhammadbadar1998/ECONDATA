@@ -6,28 +6,33 @@
 
 const pending = new Map();
 
+function resolve(url) {
+    return new URL(url, document.baseURI).href;
+}
+
 function loadScript(url) {
     if (!url) {
         return Promise.reject(new Error('No script URL provided.'));
     }
 
-    const existing = pending.get(url);
+    const source = resolve(url);
+    const existing = pending.get(source);
     if (existing) {
         return existing;
     }
 
-    const promise = new Promise((resolve, reject) => {
+    const promise = new Promise((resolvePromise, reject) => {
         const script = document.createElement('script');
-        script.src = url;
+        script.src = source;
         script.async = false;
-        script.onload = () => resolve();
+        script.onload = () => resolvePromise();
         script.onerror = () => {
-            pending.delete(url);
-            reject(new Error(`Failed to load ${url}`));
+            pending.delete(source);
+            reject(new Error(`Failed to load ${source}`));
         };
         document.head.appendChild(script);
     });
-    pending.set(url, promise);
+    pending.set(source, promise);
     return promise;
 }
 
@@ -39,5 +44,5 @@ export async function loadDashboardFromPage(markerId) {
 
     const { gridstack, echarts, dashboard } = marker.dataset;
     await Promise.all([loadScript(gridstack), loadScript(echarts)]);
-    return dashboard;
+    return resolve(dashboard);
 }

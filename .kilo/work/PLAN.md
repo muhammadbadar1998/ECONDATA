@@ -6,16 +6,14 @@ Tier: **T3** for read-model/query/circuit design; **T2** for the UI/asset work.
 
 ## Status
 
-P0 (0–6) and P1 (7–11 + async logging) shipped and verified. DuckDB pool (12) deferred.
-See `PROGRESS.md` for observed output.
+P0 (0–6), P1 (7–12), and P2-13 shipped and verified. Browser checks automate the former
+manual UI checklist. P2-14/15 remain deferred per the plan envelope. See `PROGRESS.md`.
 
-## Next slice (P2)
+## Next slice (P2 remainder)
 
-- 13 source-generated JSON + streaming large series/CSV.
-- 14 chat token streaming with cancellation.
-- 15 tree-shaken ECharts (needs a JS toolchain; still out of envelope).
-- Manual UI checklist: Builder incremental refresh, bounded DOM, idle-runner traffic.
-- DuckDB read-only pool with file-identity invalidation (deferred 12).
+- 14 chat token streaming (SSE LLM contract + Ollama; optional).
+- 15 tree-shaken ECharts (needs a JS toolchain; out of envelope).
+- Optional: tighten Playwright into CI with `scripts/verify-ui.sh`.
 
 ## Out of scope (all slices)
 

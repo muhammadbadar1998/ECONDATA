@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
 using EconData.Core.Catalog;
@@ -138,6 +139,12 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.TypeInfoResolver = JsonTypeInfoResolver.Combine(
+        ApiJsonContext.Default,
+        new DefaultJsonTypeInfoResolver());
+});
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -195,6 +202,28 @@ app.MapGet("/api/series", async (AnalyticsService analytics, WebReadModel read, 
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetSeriesAsync(entity, metric))
         : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric, HttpContext http) =>
+{
+    if (!StoreAvailable(analytics, db))
+    {
+        return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted);
+    return Results.Stream(
+        async stream =>
+        {
+            var writer = new StreamWriter(
+                stream,
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                bufferSize: 1024,
+                leaveOpen: true);
+            await CsvExport.WriteAsync(writer, points);
+            await writer.FlushAsync();
+        },
+        contentType: "text/csv",
+        fileDownloadName: $"{entity}-{metric}.csv");
+});
 app.MapGet("/api/snapshot", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string? entity, string? metric, string? category, int limit = 200) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit))

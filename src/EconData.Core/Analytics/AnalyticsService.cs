@@ -10,11 +10,14 @@ namespace EconData.Core.Analytics;
 /// dashboard's JSON endpoints. Reads the DuckDB gold tier when one is configured and
 /// falls back to the SQLite database, so both the lake-era and vector-era layouts work.
 /// </summary>
-public sealed class AnalyticsService
+public sealed class AnalyticsService : IDisposable
 {
     private readonly SqliteConnectionFactory _factory;
     private readonly GoldTier? _gold;
     private readonly ServingStore _servingStore;
+    private readonly object _poolGate = new();
+    private GoldConnectionPool? _goldPool;
+    private GoldFileStamp _goldStamp;
 
     public AnalyticsService(SqliteConnectionFactory factory, GoldTier? gold = null, ServingStore servingStore = ServingStore.Auto)
     {
@@ -47,10 +50,40 @@ public sealed class AnalyticsService
         {
             if (_gold is null || !_gold.IsReady)
                 throw new InvalidOperationException($"Gold database is not ready at {_gold?.DatabasePath ?? "(none)"}.");
-            return AnalyticsConnection.Gold(_gold.OpenReadOnly());
+            var pool = GoldPool(_gold);
+            return AnalyticsConnection.Gold(pool.Rent(), pool.Return);
         }
 
         return AnalyticsConnection.Sqlite(_factory.OpenReadOnly());
+    }
+
+    /// <summary>
+    /// Returns the read-only connection pool for the current gold file. A rebuild swaps the
+    /// file, so a stamp change recreates the pool rather than reusing stale connections.
+    /// </summary>
+    private GoldConnectionPool GoldPool(GoldTier gold)
+    {
+        var stamp = GoldFileStamp.Capture(gold.DatabasePath);
+        lock (_poolGate)
+        {
+            if (_goldPool is null || !stamp.Equals(_goldStamp))
+            {
+                _goldPool?.Dispose();
+                _goldPool = new GoldConnectionPool(gold.DatabasePath);
+                _goldStamp = stamp;
+            }
+
+            return _goldPool;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_poolGate)
+        {
+            _goldPool?.Dispose();
+            _goldPool = null;
+        }
     }
 
     public OverviewStats GetOverview()

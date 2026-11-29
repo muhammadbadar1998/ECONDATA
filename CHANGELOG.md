@@ -15,7 +15,8 @@ All notable changes to this project are documented here. Format loosely follows
 - **Faster analytics.** Coverage, entity, and filtered-snapshot queries use pre-aggregated
   CTEs and direct ranking; dashboard endpoints serve cached reads (~1–2 ms p95 on a
   million-observation database). Builder charts update incrementally (dirty widgets only,
-  ≤500 display points, `ResizeObserver`).
+  ≤500 display points, `ResizeObserver`). DuckDB gold reads reuse a bounded read-only
+  connection pool that is recreated when the gold file changes.
 - **Compression and logging noise.** Responses are Brotli/Gzip compressed; HTTP logging
   skips static assets and Runner job-poll routes; file logs are written asynchronously
   with files kept open.
@@ -26,6 +27,11 @@ All notable changes to this project are documented here. Format loosely follows
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
 ### Added
+- `GET /api/series/export` streams a series as CSV; API JSON uses source-generated
+  metadata (`ApiJsonContext`).
+- Browser test project `tests/EconData.Web.Playwright` + `scripts/verify-ui.sh` cover
+  entity-list virtualization, push-driven Runner updates, and lazy/incremental Builder
+  charts (opt-in; skipped unless `ECONDATA_UI_TESTS=1`).
 - `scripts/perf/seed.py` + `scripts/perf/measure.sh`: a reproducible UI/API performance
   harness (≥1M synthetic observations, p50/p95 per endpoint, HTML bytes, dashboard-script
   count).

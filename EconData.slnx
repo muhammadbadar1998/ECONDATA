@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/EconData.Tests/EconData.Tests.csproj" />
     <Project Path="tests/EconData.Web.Tests/EconData.Web.Tests.csproj" />
+    <Project Path="tests/EconData.Web.Playwright/EconData.Web.Playwright.csproj" />
   </Folder>
 </Solution>
