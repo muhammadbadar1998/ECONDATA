@@ -127,7 +127,7 @@ public sealed class AnalyticsService
         return list;
     }
 
-    public IReadOnlyList<SeriesPoint> GetSeries(string entity, string metric)
+    public IReadOnlyList<SeriesPoint> GetSeries(string entity, string metric, bool includeDerived = true)
     {
         using var connection = Open();
         const string sql = """
@@ -147,11 +147,19 @@ public sealed class AnalyticsService
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            list.Add(Series(reader, withSourceKind: true));
+            var point = Series(reader, withSourceKind: true);
+            if (includeDerived || point.SourceKind == "raw")
+            {
+                list.Add(point);
+            }
         }
 
         return list;
     }
+
+    /// <summary>Serializes one entity/metric series as RFC 4180 CSV.</summary>
+    public string GetSeriesCsv(string entity, string metric, bool includeDerived)
+        => SeriesPointCsv.Format(GetSeries(entity, metric, includeDerived));
 
     public IReadOnlyList<SeriesPoint> GetSeriesForEntities(string metric, IReadOnlyList<string> entities)
     {

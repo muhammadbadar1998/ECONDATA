@@ -1,5 +1,37 @@
 # Progress
 
+## Data export (CSV) — implementation complete
+
+Plan of record: `.kilo/plans/1795966519222-data-export-csv.md` (T2).
+
+Done:
+- `SeriesPointCsv` RFC 4180 formatter; `AnalyticsService.GetSeries(..., includeDerived)`
+  + `GetSeriesCsv` over `v_observations_all`.
+- CLI `export --entity --metric [--to PATH|-] [--include-derived]`; registries and usage
+  updated. Exit 2 for missing required flags, 1 for no rows (no file), 0 on success;
+  default path `<OUTPUT_DIR>/exports/<metric>_<entity>.csv`.
+- `GET /api/export/series` returning `text/csv`; header-only for no rows, 503 when the
+  store is unavailable.
+- Fixed stdout data poisoning: `export` routes NLog console output to stderr like `chat`.
+- Tests: `ExportCommandTests` (8) and `ApiExportTests` (3); mutation-proven.
+- README + CHANGELOG updated (`export` covered by `DocCommandTests`).
+
+Evidence (observed):
+- `dotnet build EconData.slnx` → 0 warnings / 0 errors.
+- Full suite → **545 passed** (415 Core + 130 Web); targeted → 8 + 3 passed.
+- `bash scripts/verify.sh --enforce-coverage` → `verify: ok`, 100% line / 100% branch.
+- `dotnet format --verify-no-changes` → clean.
+- UAT (scratch DB, live DBnomics): explicit/default/stdout/include-derived exit 0
+  (65 rows); missing flag exit 2; no-data exit 1 with no file; Web `200 text/csv`,
+  NOPE header-only.
+- Mutation: suppressing CSV rows fails 4 export tests; restored → all pass.
+
+Next: none for this slice.
+
+Committed: `13556e5` on `feat/data-export-csv`. Draft PR:
+https://github.com/muhammadbadar1998/ECONDATA/pull/3 (stacked on
+`fix/chat-failure-and-pr-process`; retarget to `main` after that merges).
+
 ## Close all open issues + enforce coverage (complete)
 
 Plan of record: `.kilo/plans/1795919826299-close-open-issues-and-coverage-plan.md`.

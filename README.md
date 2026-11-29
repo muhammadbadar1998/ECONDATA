@@ -27,7 +27,7 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 - **Vector catalog (RAG)**: embeds metric/entity/series summaries into `sqlite-vec`
   (768-dim cosine) for explanatory questions.
 - **Analytics API**: growth (YoY/CAGR), rankings, correlations, and data freshness.
-- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`, `chat`.
+- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `export`, `lake`, `vectorize`, `chat`.
 - **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
   Entities, Lake, Runs, and a drag/resize dashboard builder (ECharts + GridStack).
 - **Hermetic tests**: temporary SQLite and DuckDB databases, including real
@@ -207,6 +207,9 @@ dotnet run --project src/EconData.Cli -- vectorize
 
 # Ask a question grounded in the catalog
 dotnet run --project src/EconData.Cli -- chat --question "What is the latest US GDP?"
+
+# Export one series as CSV (defaults to output/exports/<metric>_<entity>.csv; `--to -` writes stdout)
+dotnet run --project src/EconData.Cli -- export --entity USA --metric gdp_usd --to exports/gdp_usd_USA.csv
 ```
 
 Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
@@ -214,7 +217,9 @@ Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
 `--metrics all|gdp_usd,population`, `--db` (load SQLite), and the lake tier flags
 `--bronze --silver --gold` (each tier is independent; `--gold` writes gold directly
 from transformed records and does not require `--silver`); `vectorize` accepts
-`--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
+`--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`;
+`export` accepts `--entity CODE --metric CODE [--to PATH] [--include-derived]` and the
+same CSV is served at `GET /api/export/series?entity=&metric=&include-derived=`.
 
 ### Medallion lake
 

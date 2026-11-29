@@ -8,6 +8,7 @@ internal static class CliCommands
     public const string Backup = "backup";
     public const string Doctor = "doctor";
     public const string Extract = "extract";
+    public const string Export = "export";
     public const string Lake = "lake";
     public const string Vectorize = "vectorize";
     public const string Chat = "chat";
@@ -19,6 +20,7 @@ internal static class CliCommands
         Backup,
         Doctor,
         Extract,
+        Export,
         Lake,
         Vectorize,
         Chat,
@@ -39,9 +41,12 @@ internal static class CliFlags
         "db-path",
         "dry-run",
         "entities",
+        "entity",
         "gold",
+        "include-derived",
         "k",
         "lake-dir",
+        "metric",
         "metrics",
         "output-dir",
         "question",

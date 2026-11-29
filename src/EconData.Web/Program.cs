@@ -14,6 +14,7 @@ using EconData.Core.Rag;
 using EconData.Web.Components;
 using EconData.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NLog;
@@ -176,6 +177,10 @@ app.MapGet("/api/coverage", (AnalyticsService analytics, SqliteConnectionFactory
 app.MapGet("/api/series", (AnalyticsService analytics, SqliteConnectionFactory db, string entity, string metric) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(analytics.GetSeries(entity, metric))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/export/series", (AnalyticsService analytics, SqliteConnectionFactory db, string entity, string metric, [FromQuery(Name = "include-derived")] bool includeDerived = false) =>
+    StoreAvailable(analytics, db)
+        ? Results.Text(analytics.GetSeriesCsv(entity, metric, includeDerived), "text/csv")
         : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
 app.MapGet("/api/snapshot", (AnalyticsService analytics, SqliteConnectionFactory db, string? entity, string? metric, string? category, int limit = 200) =>
     StoreAvailable(analytics, db)
