@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NLog;
 
 namespace EconData.Core.Extraction;
@@ -7,6 +8,10 @@ namespace EconData.Core.Extraction;
 internal sealed class HttpJsonFetcher
 {
     private const int MaxRetries = 3;
+
+    private static readonly Regex SecretQuery = new(
+        @"(?i)(api_key|apikey|c)=([^&]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private readonly HttpClient _httpClient;
     private readonly ILogger _logger;
@@ -31,7 +36,7 @@ internal sealed class HttpJsonFetcher
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
             {
-                _logger.Warn("Request attempt {Attempt}/{Max} failed for {Url}: {Message}", attempt, MaxRetries, requestUri, ex.Message);
+                _logger.Warn("Request attempt {Attempt}/{Max} failed for {Url}: {Message}", attempt, MaxRetries, Redact(requestUri), ex.Message);
                 if (attempt == MaxRetries)
                 {
                     throw;
@@ -41,6 +46,8 @@ internal sealed class HttpJsonFetcher
             }
         }
     }
+
+    private static string Redact(string requestUri) => SecretQuery.Replace(requestUri, "$1=***");
 
     private async Task<JsonDocument> FetchOnceAsync(string requestUri, CancellationToken cancellationToken)
     {

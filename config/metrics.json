@@ -1014,28 +1014,6 @@
       "fixed_entity_code": "COMM_US_HEATING_OIL"
     },
     {
-      "metric_code": "gold_price_daily",
-      "metric_name": "Gold Price (daily)",
-      "category": "commodity",
-      "provider": "FRED",
-      "dataset": "series",
-      "indicator_code": "GOLDPMGBD228NLBM",
-      "unit": "USD/troy ounce",
-      "base_unit": "USD/troy ounce",
-      "frequency": "Daily",
-      "dimension_key": "entity",
-      "entity_scope": "commodity",
-      "synonyms": [
-        "gold price"
-      ],
-      "description": "Gold Price (daily) from FRED series GOLDPMGBD228NLBM.",
-      "start_year": 1990,
-      "end_year": 2060,
-      "aggregation": "none",
-      "entity_type": "commodity",
-      "fixed_entity_code": "COMM_GOLD"
-    },
-    {
       "metric_code": "us_crude_oil_stocks",
       "metric_name": "US Crude Oil Inventories (weekly)",
       "category": "inventory",

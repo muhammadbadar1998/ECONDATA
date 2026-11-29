@@ -201,36 +201,4 @@ public class SchemaInitializerTests : IDisposable
         Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
     }
 
-    [Fact]
-    public void Initialize_CreatesEconomicEventsWithUniquenessAndIndexes()
-    {
-        Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
-
-        using var connection = new SqliteConnection($"Data Source={_dbPath}");
-        connection.Open();
-
-        using (var insert = connection.CreateCommand())
-        {
-            insert.CommandText = """
-                INSERT INTO dbe_entities (entity_code, entity_name, entity_type) VALUES ('USA', 'United States', 'country');
-                INSERT INTO dbe_economic_events (entity_id, source, source_event_id, event_name, release_ts)
-                    VALUES ((SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA'), 'TE', 'e1', 'CPI', '2026-01-01T13:30:00Z');
-                """;
-            insert.ExecuteNonQuery();
-        }
-
-        using (var duplicate = connection.CreateCommand())
-        {
-            duplicate.CommandText = """
-                INSERT INTO dbe_economic_events (entity_id, source, source_event_id, event_name, release_ts)
-                    VALUES ((SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA'), 'TE', 'e1', 'CPI revised', '2026-01-01T13:30:00Z');
-                """;
-            Assert.Throws<SqliteException>(() => duplicate.ExecuteNonQuery());
-        }
-
-        using var indexes = connection.CreateCommand();
-        indexes.CommandText =
-            "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'dbe_economic_events' AND name LIKE 'idx_dbe_economic_events_%';";
-        Assert.Equal(3, Convert.ToInt32(indexes.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-    }
 }

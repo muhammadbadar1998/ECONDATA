@@ -1,7 +1,5 @@
-using System.Globalization;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
-using EconData.Core.Calendar;
 using EconData.Core.Catalog;
 using EconData.Core.Cli;
 using EconData.Core.Cli.Chat;
@@ -61,7 +59,6 @@ internal static class Program
                 CliCommands.Doctor => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
                 CliCommands.Extract => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
                 CliCommands.Lake => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
-                CliCommands.Calendar => await CalendarAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
                 CliCommands.Vectorize => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
                 CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
                 _ => UnknownCommand(command, output, error),
@@ -189,66 +186,6 @@ internal static class Program
         var silver = options.Has("silver");
         var gold = options.Has("gold");
         return bronze || silver || gold ? new PipelineTiers(bronze, silver, gold) : null;
-    }
-
-    private static async Task<int> CalendarAsync(
-        AppConfig config,
-        string root,
-        Arguments options,
-        ILogger logger,
-        TextWriter output,
-        TextWriter error,
-        CliOverrides? overrides)
-    {
-        var action = options.Positional.FirstOrDefault()?.ToLowerInvariant() ?? "sync";
-        if (action != "sync")
-        {
-            error.WriteLine($"Unknown calendar action: {action}");
-            return 1;
-        }
-
-        var calendarConfig = CalendarConfig.Load(CliPaths.Resolve(root, config.CalendarConfigPath));
-        var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
-        var loader = new DatabaseLoader(
-            factory,
-            CliPaths.Resolve(root, options.Value("schema", DefaultSchemaPath)!),
-            logger);
-        if (!loader.VerifyOrInitSchema())
-        {
-            error.WriteLine("Failed to initialize the SQLite schema.");
-            return 1;
-        }
-
-        var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
-        loader.SeedEntities(seed.Entities, seed.Aliases);
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var from = options.Value("from") is { } fromText
-            ? DateOnly.Parse(fromText, CultureInfo.InvariantCulture)
-            : today.AddDays(-calendarConfig.LookbackDays);
-        var to = options.Value("to") is { } toText
-            ? DateOnly.Parse(toText, CultureInfo.InvariantCulture)
-            : today.AddDays(calendarConfig.LookaheadDays);
-        if (to < from)
-        {
-            error.WriteLine("--to must not precede --from.");
-            return 1;
-        }
-
-        using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
-        var source = overrides?.CalendarSource
-            ?? new TradingEconomicsCalendarSource(
-                http,
-                config.TradingEconomicsApiKey,
-                config.TradingEconomicsBaseUrl,
-                logger: logger);
-        var store = new EconomicEventStore(factory, logger);
-        var result = await new CalendarSyncService(source, store, calendarConfig, logger)
-            .SyncAsync(from, to)
-            .ConfigureAwait(false);
-        output.WriteLine(
-            $"Calendar sync {from:yyyy-MM-dd}..{to:yyyy-MM-dd}: fetched={result.Fetched} mapped={result.Mapped} stored={result.Stored} skipped={result.Skipped}.");
-        return 0;
     }
 
     private static async Task<int> LakeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error)
@@ -518,7 +455,6 @@ internal static class Program
         output.WriteLine("  lake init                        Idempotently initialize the lake (gold schema + directories)");
         output.WriteLine("  lake status                      Show bronze/silver/gold tier state");
         output.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
-        output.WriteLine("  calendar sync [--from YYYY-MM-DD] [--to YYYY-MM-DD]   Sync the economic calendar (needs TRADING_ECONOMICS_API_KEY)");
         output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
         output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
         output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
@@ -536,5 +472,4 @@ internal sealed record CliOverrides(
     ISeriesSource? Source = null,
     IEmbedder? Embedder = null,
     IChatModel? Llm = null,
-    HttpMessageHandler? Handler = null,
-    ICalendarEventsSource? CalendarSource = null);
+    HttpMessageHandler? Handler = null);

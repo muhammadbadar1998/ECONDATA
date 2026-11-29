@@ -1,7 +1,6 @@
 using System.Text.Json;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
-using EconData.Core.Calendar;
 using EconData.Core.Catalog;
 using EconData.Core.Chat;
 using EconData.Core.Configuration;
@@ -202,62 +201,6 @@ public class ChatOrchestratorTests : IDisposable
             CancellationToken.None);
 
         Assert.Contains("failed", result, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task DispatchGetCalendarWithoutReaderReportsNoEvents()
-    {
-        var (orchestrator, _, _) = Create();
-
-        var result = await orchestrator.DispatchAsync(
-            new ChatToolCall("get_calendar", JsonDocument.Parse("{}").RootElement.Clone()),
-            CancellationToken.None);
-
-        Assert.Contains("No calendar events", result, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task DispatchGetCalendarFormatsFilteredEvents()
-    {
-        var reader = new FakeCalendarReader();
-        var orchestrator = new ChatOrchestrator(
-            new FakeChatModel(),
-            new FakeRag(),
-            _analytics,
-            _catalog,
-            _seed,
-            _logger,
-            reader);
-        var arguments = JsonDocument.Parse(
-            """{"entity":"USA","category":"Inflation","importance":2,"from":"2024-01-01","to":"2024-01-31"}""").RootElement.Clone();
-
-        var result = await orchestrator.DispatchAsync(new ChatToolCall("get_calendar", arguments), CancellationToken.None);
-
-        Assert.Contains("CPI", result, StringComparison.Ordinal);
-        Assert.Contains("actual=3.4%", result, StringComparison.Ordinal);
-        Assert.Equal((new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 31), "USA", "Inflation", (int?)2), reader.LastQuery);
-    }
-
-    [Fact]
-    public async Task DispatchGetCalendarUsesDefaultsForMissingArguments()
-    {
-        var reader = new FakeCalendarReader();
-        var orchestrator = new ChatOrchestrator(
-            new FakeChatModel(),
-            new FakeRag(),
-            _analytics,
-            _catalog,
-            _seed,
-            _logger,
-            reader);
-        var arguments = JsonDocument.Parse("""{"importance":"high"}""").RootElement.Clone();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-        await orchestrator.DispatchAsync(new ChatToolCall("get_calendar", arguments), CancellationToken.None);
-
-        Assert.Equal(today.AddDays(-1), reader.LastQuery.From);
-        Assert.Equal(today.AddDays(30), reader.LastQuery.To);
-        Assert.Null(reader.LastQuery.Importance);
     }
 
     [Fact]
@@ -516,41 +459,6 @@ public class ChatOrchestratorTests : IDisposable
         Assert.Equal("question", history[^2].Content);
         Assert.Equal("answer", history[^1].Content);
         Assert.Equal(11, model.Calls[1].Count(turn => turn.Role is "user" or "assistant"));
-    }
-
-    private sealed class FakeCalendarReader : IEconomicCalendarReader
-    {
-        public (DateOnly From, DateOnly To, string? Entity, string? Category, int? Importance) LastQuery { get; private set; }
-
-        public IReadOnlyList<EconomicCalendarEvent> GetEvents(
-            DateOnly from,
-            DateOnly to,
-            string? entityCode = null,
-            string? category = null,
-            int? minImportance = null,
-            int limit = 200)
-        {
-            LastQuery = (from, to, entityCode, category, minImportance);
-            return new[]
-            {
-                new EconomicCalendarEvent(
-                    EventId: 1,
-                    EntityCode: entityCode ?? "USA",
-                    EventName: "CPI",
-                    Category: category,
-                    ReleaseTimestamp: new DateTimeOffset(2024, 1, 15, 13, 30, 0, TimeSpan.Zero),
-                    Importance: minImportance ?? 3,
-                    ActualText: "3.4%",
-                    PreviousText: "3.1%",
-                    RevisedText: null,
-                    ForecastText: "3.2%",
-                    TeForecastText: "3.3%",
-                    ActualValue: 3.4,
-                    Unit: "%",
-                    Currency: "USD",
-                    SourceUrl: null),
-            };
-        }
     }
 
     private sealed class FakeChatModel : IChatModel

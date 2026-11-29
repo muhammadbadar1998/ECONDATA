@@ -10,7 +10,7 @@ public class MetricsCatalogTests
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
 
-        Assert.Equal(47, catalog.Codes.Count);
+        Assert.Equal(46, catalog.Codes.Count);
         Assert.NotNull(catalog.Get("gdp_usd"));
         Assert.NotNull(catalog.Get("commodity_price_usd"));
         Assert.Equal("commodity", catalog.Get("commodity_price_usd")!.EntityType);

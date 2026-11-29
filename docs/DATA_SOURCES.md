@@ -11,8 +11,7 @@ A missing optional key **skips** that source with a warning instead of failing t
 | IMF Primary Commodity Prices | DBnomics `IMF/PCPS` | Monthly | none | `COMMODITY` dimension -> `COMM_<CODE>` |
 | Eurostat oil stocks | DBnomics `Eurostat/nrg_stk_oilm`, `nrg_stk_oem` | Monthly | none | `geo` dimension -> ISO3 |
 | FRED | `api.stlouisfed.org/fred` | Daily | `FRED_API_KEY` | fixed commodity/entity |
-| EIA v2 | `api.eia.gov/v2` | Weekly | `EIA_API_KEY` | fixed entity (USA) |
-| Trading Economics calendar | `api.tradingeconomics.com` | event feed | `TRADING_ECONOMICS_API_KEY` | `config/calendar.json` name map |
+| EIA v2 | `api.eia.gov/v2` | Weekly | `EIA_API_KEY` (or `EIA_API`) | fixed entity (USA) |
 
 ## IMF Primary Commodity Prices (PCPS)
 
@@ -38,7 +37,9 @@ A missing optional key **skips** that source with a warning instead of failing t
 
 ## FRED benchmarks (daily)
 
-Configured in `config/metrics.json`; each maps to a fixed commodity entity.
+Configured in `config/metrics.json`; each maps to a fixed commodity entity. FRED no
+longer carries the daily LBMA gold series, so gold remains available through the monthly
+IMF PCPS price/index; no daily gold metric is configured.
 
 | Metric | FRED series | Entity |
 | :--- | :--- | :--- |
@@ -47,7 +48,6 @@ Configured in `config/metrics.json`; each maps to a fixed commodity entity.
 | `henry_hub_gas_price_daily` | `DHHNGSP` | `COMM_HENRY_HUB` |
 | `us_gulf_gasoline_price_daily` | `DGASUSGULF` | `COMM_US_GASOLINE` |
 | `ny_heating_oil_price_daily` | `DHOILNYH` | `COMM_US_HEATING_OIL` |
-| `gold_price_daily` | `GOLDPMGBD228NLBM` | `COMM_GOLD` |
 
 ## EIA inventories (weekly)
 
@@ -62,10 +62,3 @@ Configured in `config/metrics.json`; each maps to a fixed commodity entity.
 
 The FRED/EIA series IDs are configured and parser-tested; live keyed extraction is not
 verified without keys in this environment.
-
-## Trading Economics calendar
-
-`calendar sync` fetches a rolling window (`lookback_days`/`lookahead_days` in
-`config/calendar.json`, overridable with `--from`/`--to`), maps country names to canonical
-entity codes, and upserts events by `(source, source_event_id)`. Events live only in SQLite
-(`dbe_economic_events`) and are deliberately excluded from the lake tiers.

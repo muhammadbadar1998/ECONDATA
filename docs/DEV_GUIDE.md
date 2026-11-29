@@ -55,10 +55,6 @@ dotnet run --project src/EconData.Cli -- vectorize --reembed
 dotnet run --project src/EconData.Cli -- chat --question "What is the latest US GDP?"
 dotnet run --project src/EconData.Cli -- chat --k 5 --show-sources
 
-# Ingest the economic calendar (needs TRADING_ECONOMICS_API_KEY)
-dotnet run --project src/EconData.Cli -- calendar sync
-dotnet run --project src/EconData.Cli -- calendar sync --from 2024-01-01 --to 2024-01-31
-
 # Tests + formatting
 dotnet test EconData.slnx
 dotnet format EconData.slnx --verify-no-changes
@@ -174,12 +170,9 @@ win), with compiled defaults. None are secrets — the store is a local file.
 | `ECONDATA_SQLITE_VEC_PATH` | `./native/sqlite-vec/<rid>/vec0.{dll,so,dylib}` | sqlite-vec extension |
 | `CONFIG_PATH` | `./config/metrics.json` | Metric catalog |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` | Entity/alias/membership seed |
-| `ECONDATA_CALENDAR_PATH` | `./config/calendar.json` | Calendar country map and sync windows |
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` | Source API |
 | `FRED_API_KEY` | *(empty)* | FRED daily series; missing key skips those metrics |
-| `EIA_API_KEY` | *(empty)* | EIA weekly series; missing key skips those metrics |
-| `TRADING_ECONOMICS_API_KEY` | *(empty)* | Calendar sync; missing key skips with a warning |
-| `TRADING_ECONOMICS_BASE_URL` | `https://api.tradingeconomics.com` | Calendar API |
+| `EIA_API_KEY` (or `EIA_API`) | *(empty)* | EIA weekly series; missing key skips those metrics |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Embedding service base URL |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model (768-dim) |
 | `OLLAMA_TIMEOUT` | `60` | Per-request timeout for *embedding* calls |
@@ -310,20 +303,6 @@ the last 10 turns and is never persisted.
 | `[error] ... no /chat/completions route (HTTP 404)` | `LLM_BASE_URL` must point at the OpenAI-compatible root (usually `.../v1`); a missing Ollama model also returns 404. |
 | `no choices ... Is 'x' a chat-capable model?` | `ollama pull <model>` or set `LLM_MODEL` to a chat model. |
 | "I don't have any catalog data that covers that" (RAG path) | Nothing relevant was retrieved; the LLM was not called. Run `vectorize` if the table is empty. |
-
-## Economic calendar
-
-- `config/calendar.json` maps Trading Economics country names to canonical entity
-  codes and lists countries to skip; `lookback_days`/`lookahead_days` set the default
-  window.
-- `calendar sync [--from YYYY-MM-DD --to YYYY-MM-DD]` seeds entities, initializes the
-  schema, fetches in 30-day chunks, and upserts into SQLite-only `dbe_economic_events`
-  keyed by `(source, source_event_id)` (revisions update in place).
-- Without `TRADING_ECONOMICS_API_KEY` the command logs a warning and exits 0 with zero
-  rows, matching the keyed metric extractors.
-- Read paths: `GET /api/calendar`, the `/calendar` page, and the `get_calendar` chat
-  tool, all backed by `IEconomicCalendarReader` through `WebReadModel`'s cache.
-- The calendar table is intentionally excluded from bronze/silver/gold reconciliation.
 
 ## Vector catalog design
 

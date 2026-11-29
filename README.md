@@ -14,9 +14,9 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 
 ## Features
 
-- **ETL**: 47 metrics — 24 historical (World Bank WDI), 2 forecast (World Bank GEP,
+- **ETL**: 46 metrics — 24 historical (World Bank WDI), 2 forecast (World Bank GEP,
   OECD), 2 IMF commodity price sets (PCPS prices and indices for ~110 commodities),
-  7 Eurostat oil-stock inventories, 6 FRED daily benchmarks, and 6 EIA weekly
+  7 Eurostat oil-stock inventories, 5 FRED daily benchmarks, and 6 EIA weekly
   inventories. The country metrics cover ~265 economies and aggregates. Typed dates,
   unit normalization, and bulk UPSERTs throughout.
 - **Medallion lake** (optional): append-only **bronze** Parquet, typed **silver**
@@ -28,15 +28,11 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
   Answers cite the tool results or the document keys used.
 - **Vector catalog (RAG)**: embeds metric/entity/series summaries into `sqlite-vec`
   (768-dim cosine) for explanatory questions.
-- **Economic calendar (optional)**: ingests Trading Economics releases into a
-  SQLite-only store, with a `/calendar` page, `/api/calendar`, and a `get_calendar`
-  chat tool. Skips cleanly when `TRADING_ECONOMICS_API_KEY` is absent.
 - **Analytics API**: growth (YoY/CAGR), rankings, correlations, and data freshness.
-- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `calendar`,
-  `vectorize`, `chat`.
+- **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`,
+  `chat`.
 - **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
-  Entities, Calendar, Lake, Runs, and a drag/resize dashboard builder
-  (ECharts + GridStack).
+  Entities, Lake, Runs, and a drag/resize dashboard builder (ECharts + GridStack).
 - **Hermetic tests**: temporary SQLite and DuckDB databases, including real
   `sqlite-vec` kNN and gold-backed analytics tests.
 
@@ -209,9 +205,6 @@ dotnet run --project src/EconData.Cli -- init-db
 # Extract all metrics and load them into SQLite (FRED/EIA metrics skip without keys)
 dotnet run --project src/EconData.Cli -- extract --metrics all --db
 
-# Optional: ingest the economic calendar (needs TRADING_ECONOMICS_API_KEY)
-dotnet run --project src/EconData.Cli -- calendar sync
-
 # Embed the catalog (requires Ollama)
 dotnet run --project src/EconData.Cli -- vectorize
 
@@ -252,8 +245,6 @@ dotnet run --project src/EconData.Cli -- lake import-from-sqlite
 | Gold | `output/lake/gold/econdata.duckdb` | DuckDB `dbe_*` tables + views | Idempotent upsert from silver |
 
 A run with no tier flags keeps the original behaviour and writes only SQLite.
-The economic calendar is intentionally SQLite-only: `dbe_economic_events` is not
-written to bronze/silver/gold and is excluded from lake reconciliation.
 
 **What reads from where.** `ECONDATA_SERVING_STORE` controls where *structured
 analytics* read from:
@@ -307,7 +298,6 @@ dotnet run --project src/EconData.Web
 | `/data` | Series explorer and latest snapshot |
 | `/metrics` | Per-metric coverage and year ranges |
 | `/entities` | Searchable entity registry |
-| `/calendar` | Economic-calendar releases with date/entity/category/importance filters |
 | `/runs` | Pipeline run history, including which tiers each run wrote |
 | `/lake` | Bronze/silver/gold state: rows, files, size, newest, gold tables |
 | `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` |
@@ -323,10 +313,6 @@ Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.
 | `GET /api/analytics/ranking?metric=&period=&direction=desc\|asc` | Ranked entities with values |
 | `GET /api/analytics/correlation?metricA=&metricB=&period=` | Pearson `r` over aligned entities |
 | `GET /api/analytics/freshness` | Latest period, row count, and lag per metric |
-
-Calendar events are served by
-`GET /api/calendar?from=&to=&entity=&category=&importance=&limit=` (400 when `to`
-precedes `from`).
 
 The same data also backs `/api/overview`, `/api/coverage`, `/api/series`,
 `/api/snapshot`, `/api/entities`, `/api/runs`, and `/api/lake/status`.
@@ -344,12 +330,9 @@ win), with safe defaults. Main variables:
 | `ECONDATA_SERVING_STORE` | `auto` (`auto\|gold\|sqlite`) |
 | `CONFIG_PATH` | `./config/metrics.json` |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` |
-| `ECONDATA_CALENDAR_PATH` | `./config/calendar.json` |
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` |
 | `FRED_API_KEY` | empty (FRED metrics skip without it) |
-| `EIA_API_KEY` | empty (EIA metrics skip without it) |
-| `TRADING_ECONOMICS_API_KEY` | empty (`calendar sync` skips without it) |
-| `TRADING_ECONOMICS_BASE_URL` | `https://api.tradingeconomics.com` |
+| `EIA_API_KEY` (or `EIA_API`) | empty (EIA metrics skip without it) |
 | `ECONDATA_SQLITE_VEC_PATH` | `native/sqlite-vec/<rid>/vec0.{dll,so,dylib}` |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` |
@@ -374,7 +357,7 @@ docs/               Developer guide and deploy notes
 ## Tests
 
 ```bash
-dotnet test EconData.slnx                    # 632 tests (465 Core + 167 Web; Playwright skipped)
+dotnet test EconData.slnx                    # run the full hermetic suite (Playwright opt-in)
 dotnet format EconData.slnx --verify-no-changes
 ```
 

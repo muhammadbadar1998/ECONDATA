@@ -1,5 +1,4 @@
 using EconData.Core.Analytics;
-using EconData.Core.Calendar;
 
 namespace EconData.Web.Services;
 
@@ -16,30 +15,23 @@ public sealed class WebReadModel
     private readonly AnalyticsService _analytics;
     private readonly LakeStatusService _lake;
     private readonly ReadThroughCache _cache;
-    private readonly IEconomicCalendarReader? _calendar;
 
     public WebReadModel(
         AnalyticsService analytics,
         LakeStatusService lake,
         TimeProvider? time = null,
-        TimeSpan? ttl = null,
-        IEconomicCalendarReader? calendar = null)
+        TimeSpan? ttl = null)
         : this(
             analytics,
             lake,
             new ReadThroughCache(
                 time ?? TimeProvider.System,
                 ttl ?? DefaultTtl,
-                work => Task.Run(work)),
-            calendar)
+                work => Task.Run(work)))
     {
     }
 
-    internal WebReadModel(
-        AnalyticsService analytics,
-        LakeStatusService lake,
-        ReadThroughCache cache,
-        IEconomicCalendarReader? calendar = null)
+    internal WebReadModel(AnalyticsService analytics, LakeStatusService lake, ReadThroughCache cache)
     {
         ArgumentNullException.ThrowIfNull(analytics);
         ArgumentNullException.ThrowIfNull(lake);
@@ -47,7 +39,6 @@ public sealed class WebReadModel
         _analytics = analytics;
         _lake = lake;
         _cache = cache;
-        _calendar = calendar;
     }
 
     public Task<OverviewStats> GetOverviewAsync(CancellationToken cancellationToken = default)
@@ -103,27 +94,6 @@ public sealed class WebReadModel
 
     public Task<LakeStatus> GetLakeStatusAsync(CancellationToken cancellationToken = default)
         => _cache.GetAsync("lake", token => _lake.GetAsync(token), cancellationToken);
-
-    public Task<IReadOnlyList<EconomicCalendarEvent>> GetCalendarAsync(
-        DateOnly from,
-        DateOnly to,
-        string? entity,
-        string? category,
-        int? minImportance,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        if (_calendar is null)
-        {
-            return Task.FromResult<IReadOnlyList<EconomicCalendarEvent>>(Array.Empty<EconomicCalendarEvent>());
-        }
-
-        var key = $"calendar:{from:yyyy-MM-dd}|{to:yyyy-MM-dd}|{entity}|{category}|{minImportance}|{limit}";
-        return _cache.GetAsync(
-            key,
-            _ => Task.FromResult(_calendar.GetEvents(from, to, entity, category, minImportance, limit)),
-            cancellationToken);
-    }
 
     /// <summary>Drops every cached value; in-flight loads will not repopulate stale data.</summary>
     public void Invalidate() => _cache.Invalidate();

@@ -1525,13 +1525,6 @@
       "entity_type": "commodity",
       "is_aggregate": false,
       "parent_entity_code": null
-    },
-    {
-      "entity_code": "COMM_GOLD",
-      "entity_name": "Gold",
-      "entity_type": "commodity",
-      "is_aggregate": false,
-      "parent_entity_code": null
     }
   ],
   "aliases": [

@@ -9,7 +9,6 @@ internal static class CliCommands
     public const string Doctor = "doctor";
     public const string Extract = "extract";
     public const string Lake = "lake";
-    public const string Calendar = "calendar";
     public const string Vectorize = "vectorize";
     public const string Chat = "chat";
 
@@ -21,7 +20,6 @@ internal static class CliCommands
         Doctor,
         Extract,
         Lake,
-        Calendar,
         Vectorize,
         Chat,
     ];
@@ -41,7 +39,6 @@ internal static class CliFlags
         "db-path",
         "dry-run",
         "entities",
-        "from",
         "gold",
         "k",
         "lake-dir",

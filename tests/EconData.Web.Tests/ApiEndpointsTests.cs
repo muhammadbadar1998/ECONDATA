@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using EconData.Core.Analytics;
-using EconData.Core.Calendar;
 using EconData.Core.Configuration;
 using EconData.Core.Entities;
 using Microsoft.AspNetCore.Hosting;
@@ -13,11 +12,9 @@ namespace EconData.Web.Tests;
 public class ApiEndpointsTests : IClassFixture<WebAppFixture>
 {
     private readonly HttpClient _client;
-    private readonly WebAppFixture _fixture;
 
     public ApiEndpointsTests(WebAppFixture fixture)
     {
-        _fixture = fixture;
         _client = fixture.Client;
     }
 
@@ -111,26 +108,6 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
         Assert.NotNull(usa);
         Assert.Single(usa!);
         Assert.Equal("CHN", usa![0].EntityCode);
-    }
-
-    [Fact]
-    public async Task GetCalendar_ReturnsEventsAndRejectsInvertedWindow()
-    {
-        await _fixture.SeedCalendarEventAsync();
-
-        var events = await _client.GetFromJsonAsync<List<EconomicCalendarEvent>>("/api/calendar?from=2024-01-01&to=2024-01-31");
-        Assert.NotNull(events);
-        Assert.Contains(events!, calendarEvent =>
-            calendarEvent.EntityCode == "USA"
-            && calendarEvent.EventName == "Consumer Price Index"
-            && calendarEvent.Importance == 3);
-
-        var filtered = await _client.GetFromJsonAsync<List<EconomicCalendarEvent>>(
-            "/api/calendar?from=2024-01-01&to=2024-01-31&entity=DEU");
-        Assert.Empty(filtered!);
-
-        var bad = await _client.GetAsync("/api/calendar?from=2024-02-01&to=2024-01-01");
-        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
     [Fact]

@@ -243,21 +243,6 @@ If intent classification fails, the question falls back to the RAG path.
 
 ---
 
-## Economic calendar
-
-The calendar is an operational read model, separate from the metric pipeline:
-
-- `config/calendar.json` maps Trading Economics country names to canonical codes and
-  sets `lookback_days`/`lookahead_days`; unmapped or `skip`-listed countries are ignored.
-- `TradingEconomicsCalendarSource` fetches in 30-day chunks (key: `TRADING_ECONOMICS_API_KEY`);
-  a missing key skips the sync.
-- `EconomicEventStore` upserts into SQLite-only `dbe_economic_events` keyed by
-  `(source, source_event_id)`, so re-syncs update revisions without duplicating rows.
-- Reads go through `IEconomicCalendarReader` -> `WebReadModel.GetCalendarAsync`, exposed
-  as `/api/calendar`, the `/calendar` page, and the `get_calendar` chat tool.
-
----
-
 ## Troubleshooting
 
 | Symptom | Cause / fix |

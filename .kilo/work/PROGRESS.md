@@ -134,6 +134,27 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
   gold 4,892; `lake rebuild` reconciled 4,892. Weekly parity un-runnable (no EIA key).
 - Live Trading Economics sync un-runnable (no key); the no-key path is verified.
 
+## Commodities/inventories — calendar dropped; live keyed verification (2026-11-29)
+
+- User decision: Trading Economics is paid and will not be used. Removed Slice 4 (TE
+  config/parser/source/store/sync, `calendar sync`) and the Slice 5 calendar surfaces
+  (`dbe_economic_events`, `IEconomicCalendarReader`, `/api/calendar`, `/calendar`,
+  `get_calendar`), plus their tests/config/docs.
+- Removed the invalid daily gold metric (`GOLDPMGBD228NLBM` -> HTTP 400; FRED retired the
+  LBMA series). Gold stays available via monthly IMF PCPS. Totals: 46 metrics, 218
+  entities.
+- `AppConfig` reads `EIA_API_KEY` or `EIA_API`; `config/appsettings.json` now holds the
+  user's `FRED_API_KEY`/`EIA_API` (kept uncommitted).
+- Security: `HttpJsonFetcher` redacts `api_key`/`apikey`/`c` query values in retry logs;
+  the leaked key was scrubbed from local logs. Rotate the FRED key because it appeared in
+  an earlier log/tool output.
+- Live FRED/EIA extraction: 11 metrics, 48,965 observations, exit 0 (Brent 91.8 on
+  2026-11-24; US crude 418,906 MBBL on 2026-11-20); no key in logs.
+- Weekly lake parity: EIA crude 1,925 -> silver 1 partition/1,925 -> gold 1,925 ->
+  rebuild 1,925.
+- Gate: build 0 warnings; full suite green; Core/Cli/Web 100% lines and branches;
+  `verify: ok`.
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

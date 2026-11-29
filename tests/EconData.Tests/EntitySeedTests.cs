@@ -18,7 +18,7 @@ public class EntitySeedTests
     {
         var seed = Load();
 
-        Assert.Equal(219, seed.Entities.Count);
+        Assert.Equal(218, seed.Entities.Count);
         Assert.Equal(261, seed.Aliases.Count);
         Assert.Equal(96, seed.MembershipCount);
     }

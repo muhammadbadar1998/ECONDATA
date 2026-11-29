@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
-using EconData.Core.Calendar;
 using EconData.Core.Catalog;
 using EconData.Core.Configuration;
 using EconData.Core.Entities;
@@ -29,7 +27,6 @@ public sealed class ChatOrchestrator
     private readonly AnalyticsService _analytics;
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
-    private readonly IEconomicCalendarReader? _calendar;
     private readonly ILogger _logger;
 
     public ChatOrchestrator(
@@ -38,8 +35,7 @@ public sealed class ChatOrchestrator
         AnalyticsService analytics,
         MetricsCatalog catalog,
         EntitySeed seed,
-        ILogger? logger = null,
-        IEconomicCalendarReader? calendar = null)
+        ILogger? logger = null)
     {
         _llm = llm;
         _rag = rag;
@@ -47,7 +43,6 @@ public sealed class ChatOrchestrator
         _catalog = catalog;
         _seed = seed;
         _logger = logger ?? LogManager.CreateNullLogger();
-        _calendar = calendar;
     }
 
     public string Model => _llm.Model;
@@ -212,7 +207,6 @@ public sealed class ChatOrchestrator
                 "rank_entities" => FormatSnapshot(RankEntities(GetString(call.Arguments, "metric"), GetString(call.Arguments, "direction"), GetLimit(call.Arguments))),
                 "list_metrics" => FormatList(_catalog.Codes.Select(c => $"{c} — {_catalog.Get(c)?.MetricName ?? c}")),
                 "list_entities" => FormatList(_seed.Entities.Select(e => $"{e.EntityCode} — {e.EntityName}")),
-                "get_calendar" => FormatCalendar(GetCalendar(call.Arguments)),
                 _ => $"Unknown tool {call.Name}.",
             };
         }
@@ -266,35 +260,6 @@ public sealed class ChatOrchestrator
     private IReadOnlyList<LatestSnapshotRow> RankEntities(string metric, string direction, int limit)
         => _analytics.RankEntities(metric, direction, limit);
 
-    private IReadOnlyList<EconomicCalendarEvent> GetCalendar(JsonElement args)
-    {
-        if (_calendar is null)
-        {
-            return Array.Empty<EconomicCalendarEvent>();
-        }
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var from = DateOnly.TryParse(OptString(args, "from"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedFrom)
-            ? parsedFrom
-            : today.AddDays(-1);
-        var to = DateOnly.TryParse(OptString(args, "to"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo)
-            ? parsedTo
-            : today.AddDays(30);
-        var importance = args.TryGetProperty("importance", out var value)
-            && value.ValueKind == JsonValueKind.Number
-            && value.TryGetInt32(out var minimum)
-                ? minimum
-                : (int?)null;
-
-        return _calendar.GetEvents(
-            from,
-            to,
-            OptString(args, "entity"),
-            OptString(args, "category"),
-            importance,
-            50);
-    }
-
     private static string FormatSeries(IReadOnlyList<SeriesPoint> points)
     {
         if (points.Count == 0)
@@ -312,20 +277,6 @@ public sealed class ChatOrchestrator
             return "No data found for the requested criteria.";
         }
         var lines = rows.Select(r => $"{r.CountryCode} ({r.MetricCode}): {r.Value:G} {r.BaseUnit ?? string.Empty} as of {r.Period}".TrimEnd());
-        return string.Join("\n", lines);
-    }
-
-    private static string FormatCalendar(IReadOnlyList<EconomicCalendarEvent> events)
-    {
-        if (events.Count == 0)
-        {
-            return "No calendar events found for the requested criteria.";
-        }
-
-        var lines = events.Select(calendarEvent =>
-            $"{calendarEvent.ReleaseTimestamp:yyyy-MM-dd HH:mm} {calendarEvent.EntityCode} [{calendarEvent.Importance}] " +
-            $"{calendarEvent.EventName}: actual={calendarEvent.ActualText ?? "-"}, forecast={calendarEvent.ForecastText ?? "-"} " +
-            $"({calendarEvent.Category ?? "-"})");
         return string.Join("\n", lines);
     }
 
