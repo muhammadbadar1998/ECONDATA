@@ -254,6 +254,10 @@ public class LakeTierTests : IDisposable
         File.SetLastWriteTimeUtc(sidecar, DateTime.UtcNow.AddHours(1));
         Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
 
+        File.WriteAllText(sidecar, "{}");
+        File.SetLastWriteTimeUtc(sidecar, DateTime.UtcNow.AddHours(1));
+        Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
+
         File.SetLastWriteTimeUtc(sidecar, DateTime.UtcNow.AddDays(-1));
         Assert.Equal(2, (await silver.RowCountsAsync())["gdp_usd"]);
     }
