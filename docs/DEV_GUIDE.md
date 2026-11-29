@@ -159,7 +159,9 @@ additionally needs Ollama; the offline unit tests use a deterministic fake embed
 ## Configuration
 
 Settings come from `config/appsettings.json`, then environment variables (which
-win), with compiled defaults. None are secrets — the store is a local file.
+win), with compiled defaults. `config/appsettings.json` is gitignored because it may
+hold API keys; copy `config/appsettings.example.json` to create it. Without it, the
+compiled defaults below apply.
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |

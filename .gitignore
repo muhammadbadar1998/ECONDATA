@@ -31,6 +31,9 @@ ENV/
 .env
 config/.env
 
+# Local configuration (may contain API keys); copy config/appsettings.example.json
+config/appsettings.json
+
 # .NET / MSBuild
 bin/
 obj/
