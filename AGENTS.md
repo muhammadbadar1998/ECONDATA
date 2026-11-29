@@ -60,10 +60,16 @@ Before saying an implementation is ready, run the smallest relevant checks for e
 |---|---|
 | Core / CLI / cross-cutting | `dotnet build EconData.slnx`, `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Tests"` |
 | Web | `dotnet build EconData.slnx`, `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Web.Tests"` |
-| Web UI (browser, opt-in) | `bash scripts/verify-ui.sh` (installs Chromium, sets `ECONDATA_UI_TESTS=1`; Playwright tests are skipped by the default `dotnet test`) |
+| Web UI (browser) | `bash scripts/verify-ui.sh` (installs Chromium, sets `ECONDATA_UI_TESTS=1`; skipped by the default `dotnet test`, but **required in CI**) |
 | Formatting | `dotnet format EconData.slnx --verify-no-changes` |
 | Schema or data-path change | `dotnet run --project src/EconData.Cli -- check-db` against a scratch `--db-path`; for gold, `lake status` and `doctor` against a scratch `ECONDATA_LAKE_DIR` |
 | Analytics or lake change | Tests must cover **both** SQLite and DuckDB (engine parity), e.g. `--filter "FullyQualifiedName~GoldAnalytics|FullyQualifiedName~LakeTier"` |
+
+CI (`.github/workflows/ci.yml`) runs the full suite on every PR as three required
+checks: `build & test (coverage)` (`scripts/verify.sh --enforce-coverage` plus coverage
+artifact/summary), `verification ledger` (`scripts/check-ledger.sh`), and
+`browser tests (playwright)` (`scripts/verify-ui.sh`). Merges to `main` are blocked until
+all three are green; run `gh pr checks <n>` before reporting a PR ready.
 
 If a check cannot run (for example no .NET SDK or no Ollama in the environment), state exactly which check was not run — never claim green without running it.
 

@@ -14,7 +14,11 @@ if ! command -v "$DOTNET" >/dev/null 2>&1 && [[ -x "$HOME/.dotnet/dotnet" ]]; th
 fi
 
 echo "==> installing Chromium (Playwright 1.65.1)"
-npx --yes playwright@1.65.1 install chromium
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  npx --yes playwright@1.65.1 install --with-deps chromium
+else
+  npx --yes playwright@1.65.1 install chromium
+fi
 
 echo "==> building"
 "$DOTNET" build EconData.slnx

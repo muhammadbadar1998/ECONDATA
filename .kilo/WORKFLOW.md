@@ -153,5 +153,9 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
   explicit user instruction to push that specific change to `main`.
 - The PR body must include the verification ledger rows (commands + observed output),
   the coverage result, and any un-runnable checks.
+- CI runs on every PR as three required checks — `build & test (coverage)`,
+  `verification ledger`, and `browser tests (playwright)` — and `main` is protected until
+  all three are green. Confirm with `gh pr checks <n>` before calling the Draft PR ready
+  for review; details and the branch-protection command are in `docs/CI.md`.
 - Summarize in `PROGRESS.md`/`ISSUES.md` (for T2/T3): what changed, UAT results, tier used, commit SHA, and Draft PR URL.
 - Report back

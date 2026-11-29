@@ -6,6 +6,11 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **CI gates every PR.** One workflow (`.github/workflows/ci.yml`) runs the full suite as
+  three required checks — `build & test (coverage)`, `verification ledger`, and
+  `browser tests (playwright)` — and `main` is protected until they are green. The
+  redundant `pr-check.yml` workflow is removed; coverage is uploaded as an artifact and
+  printed to the job summary. See `docs/CI.md`.
 - **UI responsiveness.** Dashboard Builder now lazy-loads GridStack/ECharts (they are no
   longer served on every page); the Runner updates from `JobService` change events instead
   of polling and renders only when status/log changes; large Data/Entities tables
