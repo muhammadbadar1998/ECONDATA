@@ -1,4 +1,5 @@
 using EconData.Core.Analytics;
+using EconData.Core.Calendar;
 using EconData.Core.Cli;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
@@ -128,6 +129,36 @@ public class WebReadModelTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => model.GetOverviewAsync());
     }
 
+    [Fact]
+    public async Task CalendarIsEmptyWithoutReader()
+    {
+        var model = NewModel();
+
+        Assert.Empty(await model.GetCalendarAsync(
+            new DateOnly(2024, 1, 1),
+            new DateOnly(2024, 1, 31),
+            null,
+            null,
+            null,
+            100));
+    }
+
+    [Fact]
+    public async Task CalendarReaderIsCachedUntilInvalidated()
+    {
+        var reader = new CountingCalendarReader();
+        var model = new WebReadModel(_analytics, _lakeStatus, _time, ttl: null, calendar: reader);
+
+        var first = await model.GetCalendarAsync(new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 31), "USA", "Inflation", 2, 100);
+        var second = await model.GetCalendarAsync(new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 31), "USA", "Inflation", 2, 100);
+        Assert.Same(first, second);
+        Assert.Equal(1, reader.Calls);
+
+        model.Invalidate();
+        await model.GetCalendarAsync(new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 31), "USA", "Inflation", 2, 100);
+        Assert.Equal(2, reader.Calls);
+    }
+
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
@@ -147,6 +178,41 @@ public class WebReadModelTests : IDisposable
         public override DateTimeOffset GetUtcNow() => _now;
 
         public void Advance(TimeSpan delta) => _now += delta;
+    }
+
+    private sealed class CountingCalendarReader : IEconomicCalendarReader
+    {
+        public int Calls { get; private set; }
+
+        public IReadOnlyList<EconomicCalendarEvent> GetEvents(
+            DateOnly from,
+            DateOnly to,
+            string? entityCode = null,
+            string? category = null,
+            int? minImportance = null,
+            int limit = 200)
+        {
+            Calls++;
+            return new[]
+            {
+                new EconomicCalendarEvent(
+                    EventId: 1,
+                    EntityCode: entityCode ?? "USA",
+                    EventName: "CPI",
+                    Category: category,
+                    ReleaseTimestamp: new DateTimeOffset(2024, 1, 15, 13, 30, 0, TimeSpan.Zero),
+                    Importance: minImportance ?? 3,
+                    ActualText: "3.4%",
+                    PreviousText: "3.1%",
+                    RevisedText: null,
+                    ForecastText: "3.2%",
+                    TeForecastText: "3.3%",
+                    ActualValue: 3.4,
+                    Unit: "%",
+                    Currency: "USD",
+                    SourceUrl: null),
+            };
+        }
     }
 
     private sealed class FakeSource : ISeriesSource

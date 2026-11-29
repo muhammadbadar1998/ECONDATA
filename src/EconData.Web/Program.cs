@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization.Metadata;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
+using EconData.Core.Calendar;
 using EconData.Core.Catalog;
 using EconData.Core.Chat;
 using EconData.Core.Cli;
@@ -76,7 +77,8 @@ builder.Services.AddSingleton(sp => new LakeStatusService(
     logger));
 builder.Services.AddSingleton(sp => new WebReadModel(
     sp.GetRequiredService<AnalyticsService>(),
-    sp.GetRequiredService<LakeStatusService>()));
+    sp.GetRequiredService<LakeStatusService>(),
+    calendar: sp.GetRequiredService<IEconomicCalendarReader>()));
 builder.Services.AddSingleton<ISeriesSource>(_ =>
 {
     var client = new HttpClient();
@@ -88,6 +90,8 @@ builder.Services.AddSingleton<ISeriesSource>(_ =>
 builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, new HttpClient(), logger));
 builder.Services.AddSingleton(sp => new VectorStore(sp.GetRequiredService<SqliteConnectionFactory>(), vecPath, logger));
 builder.Services.AddSingleton(sp => new SchemaInitializer(sp.GetRequiredService<SqliteConnectionFactory>(), logger));
+builder.Services.AddSingleton<IEconomicCalendarReader>(sp =>
+    new EconomicEventStore(sp.GetRequiredService<SqliteConnectionFactory>(), logger));
 builder.Services.AddSingleton<IJobExecutor>(sp => new PipelineJobExecutor(
     sp.GetRequiredService<SqliteConnectionFactory>(),
     sp.GetRequiredService<SchemaInitializer>(),
@@ -127,7 +131,8 @@ builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(
     sp.GetRequiredService<AnalyticsService>(),
     sp.GetRequiredService<MetricsCatalog>(),
     sp.GetRequiredService<EntitySeed>(),
-    logger));
+    logger,
+    sp.GetRequiredService<IEconomicCalendarReader>()));
 builder.Services.AddScoped(sp =>
 {
     var baseUri = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri);
@@ -272,6 +277,18 @@ app.MapGet("/api/analytics/freshness", async (AnalyticsService analytics, WebRea
         ? Results.Ok(await read.GetFreshnessAsync())
         : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
 app.MapGet("/api/lake/status", async (WebReadModel read) => Results.Ok(await read.GetLakeStatusAsync()));
+app.MapGet("/api/calendar", async (WebReadModel read, DateOnly? from, DateOnly? to, string? entity, string? category, int? importance, int limit = 200) =>
+{
+    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+    var start = from ?? today.AddDays(-7);
+    var end = to ?? today.AddDays(30);
+    if (end < start)
+    {
+        return Results.BadRequest("'to' must not precede 'from'.");
+    }
+
+    return Results.Ok(await read.GetCalendarAsync(start, end, entity, category, importance, Math.Clamp(limit, 1, 500)));
+});
 
 app.MapGet("/api/catalog/metrics", (MetricsCatalog catalog) => Results.Ok(catalog.ByCode
     .Select(pair => new MetricItem(pair.Key, pair.Value.MetricName, pair.Value.Category, pair.Value.Frequency))

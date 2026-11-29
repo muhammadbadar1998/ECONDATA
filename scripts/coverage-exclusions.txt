@@ -30,6 +30,8 @@ src/EconData.Core/Analytics/RankingRow.cs
 src/EconData.Core/Analytics/RunSummary.cs
 src/EconData.Core/Analytics/ChatResponse.cs
 src/EconData.Core/Chat/ChatDto.cs
+src/EconData.Core/Calendar/CalendarRawEvent.cs
+src/EconData.Core/Calendar/EconomicCalendarEvent.cs
 src/EconData.Core/Configuration/ServingStore.cs
 src/EconData.Web/Services/AnalyticsDtos.cs
 src/EconData.Web/Services/DashboardDtos.cs

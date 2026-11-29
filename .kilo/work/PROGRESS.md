@@ -109,6 +109,19 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
 - Live Trading Economics sync un-runnable (no key); parser/store/sync covered with fixtures.
 - Next: Slice 5 (calendar API, page, chat tool, runner job).
 
+## Commodities/inventories/calendar — Slice 5 read surfaces (complete locally)
+
+- `EconomicEventStore` implements `IEconomicCalendarReader` with window/entity/category/
+  importance/limit filtering; `WebReadModel.GetCalendarAsync` caches it; `/api/calendar`
+  validates the window and clamps the limit.
+- `Calendar.razor` page with from/to/entity/category/min-importance filters and a nav link;
+  `get_calendar` chat tool wired through `ChatTools`, `ChatOrchestrator`, and Web DI.
+- Evidence: `verify.sh --enforce-coverage` -> 465 Core + Web tests, 100% line/branch,
+  `verify: ok`. Live UAT on a scratch host: `/api/calendar` returned the seeded CPI event,
+  inverted window -> 400, `/calendar` -> 200.
+- Browser interaction for the page remains Playwright-opt-in (not run here).
+- Next: Slice 6 (docs, CHANGELOG, final gate).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

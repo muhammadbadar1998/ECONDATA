@@ -63,6 +63,22 @@ public class WebAppFixture : IAsyncLifetime
         Client = _factory.CreateClient();
     }
 
+    public async Task SeedCalendarEventAsync()
+    {
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_economic_events
+                (entity_id, source, source_event_id, event_name, category, release_ts, importance, actual_text, forecast_text, unit)
+            VALUES
+                ((SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA'),
+                 'TE', 'cal-test-1', 'Consumer Price Index', 'Inflation', '2024-01-15T13:30:00Z', 3, '3.4%', '3.2%', '%')
+            ON CONFLICT(source, source_event_id) DO UPDATE SET actual_text = excluded.actual_text;
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
+
     public async Task DisposeAsync()
     {
         Client?.Dispose();

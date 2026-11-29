@@ -33,7 +33,7 @@ public sealed class StoredCalendarEvent
 }
 
 /// <summary>Upserts and reads the SQLite-only <c>dbe_economic_events</c> calendar store.</summary>
-public sealed class EconomicEventStore
+public sealed class EconomicEventStore : IEconomicCalendarReader
 {
     public const string Source = "TE";
 
@@ -155,6 +155,65 @@ public sealed class EconomicEventStore
             reader.IsDBNull(4) ? null : reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetDouble(5));
     }
+
+    public IReadOnlyList<EconomicCalendarEvent> GetEvents(
+        DateOnly from,
+        DateOnly to,
+        string? entityCode = null,
+        string? category = null,
+        int? minImportance = null,
+        int limit = 200)
+    {
+        var capped = Math.Clamp(limit, 1, 500);
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT v.event_id, e.entity_code, v.event_name, v.category, v.release_ts, v.importance,
+                   v.actual_text, v.previous_text, v.revised_text, v.forecast_text, v.te_forecast_text,
+                   v.actual_val, v.unit, v.currency, v.source_url
+            FROM dbe_economic_events v
+            JOIN dbe_entities e ON e.entity_id = v.entity_id
+            WHERE v.release_ts >= @from AND v.release_ts < @to_before
+              AND (@entity IS NULL OR e.entity_code = @entity)
+              AND (@category IS NULL OR v.category = @category)
+              AND (@min_importance IS NULL OR v.importance >= @min_importance)
+            ORDER BY v.release_ts, v.event_id
+            LIMIT @limit;
+            """;
+        command.Parameters.AddWithValue("@from", TimestampStart(from));
+        command.Parameters.AddWithValue("@to_before", TimestampStart(to.AddDays(1)));
+        command.Parameters.AddWithValue("@entity", (object?)entityCode ?? DBNull.Value);
+        command.Parameters.AddWithValue("@category", (object?)category ?? DBNull.Value);
+        command.Parameters.AddWithValue("@min_importance", (object?)minImportance ?? DBNull.Value);
+        command.Parameters.AddWithValue("@limit", capped);
+
+        var events = new List<EconomicCalendarEvent>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            events.Add(new EconomicCalendarEvent(
+                EventId: reader.GetInt64(0),
+                EntityCode: reader.GetString(1),
+                EventName: reader.GetString(2),
+                Category: reader.IsDBNull(3) ? null : reader.GetString(3),
+                ReleaseTimestamp: DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+                Importance: reader.GetInt32(5),
+                ActualText: reader.IsDBNull(6) ? null : reader.GetString(6),
+                PreviousText: reader.IsDBNull(7) ? null : reader.GetString(7),
+                RevisedText: reader.IsDBNull(8) ? null : reader.GetString(8),
+                ForecastText: reader.IsDBNull(9) ? null : reader.GetString(9),
+                TeForecastText: reader.IsDBNull(10) ? null : reader.GetString(10),
+                ActualValue: reader.IsDBNull(11) ? null : reader.GetDouble(11),
+                Unit: reader.IsDBNull(12) ? null : reader.GetString(12),
+                Currency: reader.IsDBNull(13) ? null : reader.GetString(13),
+                SourceUrl: reader.IsDBNull(14) ? null : reader.GetString(14)));
+        }
+
+        return events;
+    }
+
+    private static string TimestampStart(DateOnly date)
+        => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00Z";
 
     private static Dictionary<string, long> LoadEntityIds(SqliteConnection connection)
     {

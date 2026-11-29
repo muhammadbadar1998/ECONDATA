@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Ai;
 using EconData.Core.Analytics;
+using EconData.Core.Calendar;
 using EconData.Core.Catalog;
 using EconData.Core.Configuration;
 using EconData.Core.Entities;
@@ -27,6 +29,7 @@ public sealed class ChatOrchestrator
     private readonly AnalyticsService _analytics;
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
+    private readonly IEconomicCalendarReader? _calendar;
     private readonly ILogger _logger;
 
     public ChatOrchestrator(
@@ -35,7 +38,8 @@ public sealed class ChatOrchestrator
         AnalyticsService analytics,
         MetricsCatalog catalog,
         EntitySeed seed,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        IEconomicCalendarReader? calendar = null)
     {
         _llm = llm;
         _rag = rag;
@@ -43,6 +47,7 @@ public sealed class ChatOrchestrator
         _catalog = catalog;
         _seed = seed;
         _logger = logger ?? LogManager.CreateNullLogger();
+        _calendar = calendar;
     }
 
     public string Model => _llm.Model;
@@ -207,6 +212,7 @@ public sealed class ChatOrchestrator
                 "rank_entities" => FormatSnapshot(RankEntities(GetString(call.Arguments, "metric"), GetString(call.Arguments, "direction"), GetLimit(call.Arguments))),
                 "list_metrics" => FormatList(_catalog.Codes.Select(c => $"{c} — {_catalog.Get(c)?.MetricName ?? c}")),
                 "list_entities" => FormatList(_seed.Entities.Select(e => $"{e.EntityCode} — {e.EntityName}")),
+                "get_calendar" => FormatCalendar(GetCalendar(call.Arguments)),
                 _ => $"Unknown tool {call.Name}.",
             };
         }
@@ -260,6 +266,35 @@ public sealed class ChatOrchestrator
     private IReadOnlyList<LatestSnapshotRow> RankEntities(string metric, string direction, int limit)
         => _analytics.RankEntities(metric, direction, limit);
 
+    private IReadOnlyList<EconomicCalendarEvent> GetCalendar(JsonElement args)
+    {
+        if (_calendar is null)
+        {
+            return Array.Empty<EconomicCalendarEvent>();
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var from = DateOnly.TryParse(OptString(args, "from"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedFrom)
+            ? parsedFrom
+            : today.AddDays(-1);
+        var to = DateOnly.TryParse(OptString(args, "to"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo)
+            ? parsedTo
+            : today.AddDays(30);
+        var importance = args.TryGetProperty("importance", out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var minimum)
+                ? minimum
+                : (int?)null;
+
+        return _calendar.GetEvents(
+            from,
+            to,
+            OptString(args, "entity"),
+            OptString(args, "category"),
+            importance,
+            50);
+    }
+
     private static string FormatSeries(IReadOnlyList<SeriesPoint> points)
     {
         if (points.Count == 0)
@@ -277,6 +312,20 @@ public sealed class ChatOrchestrator
             return "No data found for the requested criteria.";
         }
         var lines = rows.Select(r => $"{r.CountryCode} ({r.MetricCode}): {r.Value:G} {r.BaseUnit ?? string.Empty} as of {r.Period}".TrimEnd());
+        return string.Join("\n", lines);
+    }
+
+    private static string FormatCalendar(IReadOnlyList<EconomicCalendarEvent> events)
+    {
+        if (events.Count == 0)
+        {
+            return "No calendar events found for the requested criteria.";
+        }
+
+        var lines = events.Select(calendarEvent =>
+            $"{calendarEvent.ReleaseTimestamp:yyyy-MM-dd HH:mm} {calendarEvent.EntityCode} [{calendarEvent.Importance}] " +
+            $"{calendarEvent.EventName}: actual={calendarEvent.ActualText ?? "-"}, forecast={calendarEvent.ForecastText ?? "-"} " +
+            $"({calendarEvent.Category ?? "-"})");
         return string.Join("\n", lines);
     }
 
@@ -365,22 +414,18 @@ public sealed class ChatOrchestrator
             : filtered;
     }
 
-    private const string ObjectiveSystemPrompt = """
-        You answer objective questions about an economic-data catalog ONLY by calling the available
-        tools with their exact parameter names. You never author SQL, never recall figures from
-        memory, and never estimate.
-
-        Available tools: get_series, get_latest, compare_entities, rank_entities, list_metrics,
-        list_entities.
-
-        Rules:
-        1. Pick the single tool that best answers the question and call it with validated parameters.
-        2. If a tool returns no data, say the catalog does not cover that combination; do not guess.
-        3. If multiple lookups are needed, call one tool at a time and incorporate each result.
-        4. When you have enough information, give the final answer as plain text, citing the values
-           exactly as returned by the tools. Preserve units exactly.
-        5. Be concise.
-        """;
+    private static readonly string ObjectiveSystemPrompt =
+        "You answer objective questions about an economic-data catalog ONLY by calling the available\n" +
+        "tools with their exact parameter names. You never author SQL, never recall figures from\n" +
+        "memory, and never estimate.\n\n" +
+        "Available tools: " + string.Join(", ", ChatTools.All.Select(tool => tool.Name)) + ".\n\n" +
+        "Rules:\n" +
+        "1. Pick the single tool that best answers the question and call it with validated parameters.\n" +
+        "2. If a tool returns no data, say the catalog does not cover that combination; do not guess.\n" +
+        "3. If multiple lookups are needed, call one tool at a time and incorporate each result.\n" +
+        "4. When you have enough information, give the final answer as plain text, citing the values\n" +
+        "   exactly as returned by the tools. Preserve units exactly.\n" +
+        "5. Be concise.";
 }
 
 /// <summary>The result of a chat turn.</summary>

@@ -154,6 +154,54 @@ public class CalendarTests : IDisposable
     }
 
     [Fact]
+    public void StoreQueriesCoverNullAndPopulatedColumns()
+    {
+        var store = new EconomicEventStore(_factory, _logger);
+        store.Upsert(new[]
+        {
+            new CalendarEventRow("USA", PopulatedRaw("full", "United States")),
+            new CalendarEventRow("DEU", Raw("minimal", "Germany")),
+        });
+
+        var from = new DateOnly(2024, 1, 1);
+        var to = new DateOnly(2024, 1, 31);
+        var all = store.GetEvents(from, to);
+
+        Assert.Equal(2, all.Count);
+        var full = all.Single(calendarEvent => calendarEvent.EntityCode == "USA");
+        Assert.True(full.EventId > 0);
+        Assert.Equal("Event full", full.EventName);
+        Assert.Equal("Category", full.Category);
+        Assert.Equal("1.0%", full.ActualText);
+        Assert.Equal("0.9%", full.PreviousText);
+        Assert.Equal("0.8%", full.RevisedText);
+        Assert.Equal("1.1%", full.ForecastText);
+        Assert.Equal("1.2%", full.TeForecastText);
+        Assert.Equal(1.0, full.ActualValue);
+        Assert.Equal("%", full.Unit);
+        Assert.Equal("USD", full.Currency);
+        Assert.Equal("https://source.test", full.SourceUrl);
+
+        var minimal = all.Single(calendarEvent => calendarEvent.EntityCode == "DEU");
+        Assert.Null(minimal.Category);
+        Assert.Null(minimal.ActualText);
+        Assert.Null(minimal.PreviousText);
+        Assert.Null(minimal.RevisedText);
+        Assert.Null(minimal.ForecastText);
+        Assert.Null(minimal.TeForecastText);
+        Assert.Null(minimal.ActualValue);
+        Assert.Null(minimal.Unit);
+        Assert.Null(minimal.Currency);
+        Assert.Null(minimal.SourceUrl);
+
+        Assert.Single(store.GetEvents(from, to, entityCode: "USA"));
+        Assert.Single(store.GetEvents(from, to, category: "Category"));
+        Assert.Empty(store.GetEvents(from, to, category: "Nope"));
+        Assert.Equal(2, store.GetEvents(from, to, minImportance: 3).Count);
+        Assert.Single(store.GetEvents(from, to, limit: 0));
+    }
+
+    [Fact]
     public async Task SyncChunksTheWindowAndSkipsUnmappedCountries()
     {
         var source = new FakeCalendarSource();
@@ -293,6 +341,36 @@ public class CalendarTests : IDisposable
         Assert.Contains("fetched=0", output.ToString(), StringComparison.Ordinal);
     }
 
+    private static CalendarRawEvent PopulatedRaw(string id, string country)
+        => new(
+            SourceEventId: id,
+            CountryName: country,
+            EventName: "Event " + id,
+            Category: "Category",
+            ReleaseTimestamp: new DateTimeOffset(2024, 1, 5, 13, 30, 0, TimeSpan.Zero),
+            ReferenceLabel: "Ref",
+            ReferenceDate: new DateOnly(2024, 1, 1),
+            Importance: 3,
+            ActualText: "1.0%",
+            PreviousText: "0.9%",
+            RevisedText: "0.8%",
+            ForecastText: "1.1%",
+            TeForecastText: "1.2%",
+            ActualValue: 1.0,
+            PreviousValue: 0.9,
+            RevisedValue: 0.8,
+            ForecastValue: 1.1,
+            TeForecastValue: 1.2,
+            Unit: "%",
+            Currency: "USD",
+            SourceName: "Source",
+            SourceUrl: "https://source.test",
+            EventUrl: "https://event.test",
+            Ticker: "T",
+            Symbol: "S",
+            DateSpan: "Span",
+            LastUpdate: "2024-01-05");
+
     private static CalendarRawEvent Raw(
         string id,
         string country,
@@ -303,7 +381,7 @@ public class CalendarTests : IDisposable
             SourceEventId: id,
             CountryName: country,
             EventName: eventName,
-            Category: "Category",
+            Category: null,
             ReleaseTimestamp: new DateTimeOffset(2024, 1, 5, 13, 30, 0, TimeSpan.Zero),
             ReferenceLabel: null,
             ReferenceDate: null,

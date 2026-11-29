@@ -66,6 +66,15 @@ public static class ChatTools
                 ("limit", JsonValueKind.Number, "How many results to return, default 10.", required: false))),
         new("list_metrics", "List available metrics in the catalog.", EmptySchema),
         new("list_entities", "List available entities in the catalog.", EmptySchema),
+        new(
+            "get_calendar",
+            "Get economic-calendar events (releases) for a date window, optionally filtered by entity, category, or minimum importance.",
+            ObjectSchema(
+                ("entity", JsonValueKind.String, "Optional entity code, e.g. USA.", required: false),
+                ("category", JsonValueKind.String, "Optional event category, e.g. Labour.", required: false),
+                ("importance", JsonValueKind.Number, "Optional minimum importance (1-3).", required: false),
+                ("from", JsonValueKind.String, "Optional ISO start date yyyy-MM-dd.", required: false),
+                ("to", JsonValueKind.String, "Optional ISO end date yyyy-MM-dd.", required: false))),
     };
 
     public static ChatTool? Find(string name) => All.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
