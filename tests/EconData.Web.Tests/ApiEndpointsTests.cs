@@ -103,11 +103,12 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
         var growth = await _client.GetFromJsonAsync<IReadOnlyList<GrowthPoint>>("/api/analytics/growth?metric=gdp_usd&entity=USA&kind=yoy&periods=10");
 
         Assert.NotNull(growth);
-        Assert.Single(growth!);
-        Assert.Equal("2024-01-01", growth![0].Period);
-        Assert.Equal(300.0, growth[0].Value);
+        Assert.Equal(2, growth!.Count);
+        var latest = growth[^1];
+        Assert.Equal("2024-01-01", latest.Period);
+        Assert.Equal(300.0, latest.Value);
         // (300 - 200) / 200 * 100 = 50%
-        Assert.Equal(50.0, growth[0].GrowthPct);
+        Assert.Equal(50.0, latest.GrowthPct);
     }
 
     [Fact]

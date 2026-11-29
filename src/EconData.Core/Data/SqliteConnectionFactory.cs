@@ -24,6 +24,7 @@ public sealed class SqliteConnectionFactory
     };
 
     private readonly string _connectionString;
+    private readonly string _readOnlyConnectionString;
 
     public string DatabasePath { get; }
 
@@ -46,6 +47,13 @@ public sealed class SqliteConnectionFactory
             DataSource = databasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
         }.ToString();
+        _readOnlyConnectionString = IsInMemory(databasePath)
+            ? _connectionString
+            : new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Mode = SqliteOpenMode.ReadOnly,
+            }.ToString();
     }
 
     public SqliteConnection Open()
@@ -68,7 +76,7 @@ public sealed class SqliteConnectionFactory
     /// </summary>
     public SqliteConnection OpenReadOnly()
     {
-        var connection = new SqliteConnection(_connectionString);
+        var connection = new SqliteConnection(_readOnlyConnectionString);
         connection.Open();
         foreach (var pragma in ReadOnlyPragmas)
         {

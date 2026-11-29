@@ -1,6 +1,7 @@
 @page "/chat"
 @rendermode InteractiveServer
 @using EconData.Core.Chat
+@using EconData.Web.Services
 @inject HttpClient Http
 
 <PageTitle>Chat</PageTitle>
@@ -33,7 +34,7 @@
                     <span class="badge bg-secondary text-white">Assistant</span>
                     @if (!string.IsNullOrEmpty(turn.Intent))
                     {
-                        <span class="badge @(turn.Intent == "objective" ? "bg-info" : "bg-success")">@turn.Intent</span>
+                        <span class="badge @(ChatIntentPresentation.BadgeClass(turn.Intent))">@turn.Intent</span>
                     }
                     @if (turn.Sources is not null && turn.Sources.Count > 0)
                     {
@@ -98,7 +99,13 @@
 
         try
         {
-            using var response = await Http.PostAsJsonAsync("/api/chat", new { question, history = _transcript.Select(t => new { t.Role, t.Content }).ToList() });
+            // The orchestrator appends the question itself; sending the just-added user
+            // turn in history duplicated every question in the model prompt.
+            var history = _transcript
+                .SkipLast(1)
+                .Select(t => new { t.Role, t.Content })
+                .ToList();
+            using var response = await Http.PostAsJsonAsync("/api/chat", new { question, history });
             if (!response.IsSuccessStatusCode)
             {
                 var failure = await response.Content.ReadFromJsonAsync<ChatResponse>();

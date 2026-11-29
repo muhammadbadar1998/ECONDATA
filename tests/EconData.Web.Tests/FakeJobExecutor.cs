@@ -8,7 +8,10 @@ public enum FakeBehavior
     Succeed,
     Throw,
     BlockUntilCancelled,
-    EmitProgress
+    EmitProgress,
+    EmitSteps,
+    ReturnFailure,
+    CaptureProgress
 }
 
 public sealed class FakeJobExecutor : IJobExecutor
@@ -28,6 +31,8 @@ public sealed class FakeJobExecutor : IJobExecutor
 
     public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    public List<IProgress<JobProgressUpdate>> CapturedProgresses { get; } = new();
+
     public Task<JobResult> ExecuteAsync(
         JobRequest request,
         IProgress<JobProgressUpdate> progress,
@@ -43,8 +48,17 @@ public sealed class FakeJobExecutor : IJobExecutor
             FakeBehavior.Throw => Task.FromException<JobResult>(new InvalidOperationException("fake failure")),
             FakeBehavior.BlockUntilCancelled => BlockUntilCancelledAsync(cancellationToken),
             FakeBehavior.EmitProgress => EmitProgressAsync(progress),
+            FakeBehavior.EmitSteps => EmitStepsAsync(progress),
+            FakeBehavior.ReturnFailure => Task.FromResult(new JobResult("fake unsuccessful", Success: false)),
+            FakeBehavior.CaptureProgress => Capture(progress),
             _ => Task.FromResult(new JobResult("fake success"))
         };
+    }
+
+    private Task<JobResult> Capture(IProgress<JobProgressUpdate> progress)
+    {
+        CapturedProgresses.Add(progress);
+        return Task.FromResult(new JobResult("fake captured"));
     }
 
     private async Task<JobResult> BlockUntilCancelledAsync(CancellationToken cancellationToken)
@@ -58,5 +72,13 @@ public sealed class FakeJobExecutor : IJobExecutor
     {
         progress.Report(new JobProgressUpdate("test", "half done", 5, 10));
         return Task.FromResult(new JobResult("fake progress"));
+    }
+
+    private static Task<JobResult> EmitStepsAsync(IProgress<JobProgressUpdate> progress)
+    {
+        progress.Report(new JobProgressUpdate("extract", "running", 1, 3, "gdp_usd", 3, 3, 0.5, "running"));
+        progress.Report(new JobProgressUpdate("extract", "done", 1, 3, "gdp_usd", 3, 3, 0.8, "done"));
+        progress.Report(new JobProgressUpdate("extract", "next", 2, 3, "cpi", 1, 1, 0.2, "running"));
+        return Task.FromResult(new JobResult("fake steps"));
     }
 }

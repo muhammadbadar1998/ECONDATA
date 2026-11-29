@@ -65,7 +65,8 @@ public class GoldAnalyticsFeatureTests : IDisposable
     {
         var growth = _analytics.GetGrowth("gdp_usd", "USA", "yoy", 10);
 
-        var point = Assert.Single(growth);
+        Assert.Equal(2, growth.Count);
+        var point = growth[^1];
         Assert.Equal("2024-01-01", point.Period);
         Assert.Equal(300.0, point.Value);
         Assert.Equal(50.0, point.GrowthPct);

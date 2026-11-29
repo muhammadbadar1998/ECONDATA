@@ -72,13 +72,17 @@ public sealed class EntityResolver
     public string EntityName(string entityCode)
         => _entityNames.TryGetValue(entityCode, out var name) ? name : entityCode;
 
-    public string RegisterUnknown(string provider, string providerCode, string? label)
+    /// <summary>
+    /// Registers a genuinely unknown provider code, or returns null for a code that is
+    /// known not to be an entity (e.g. a period token such as ANNUAL).
+    /// </summary>
+    public string? RegisterUnknown(string provider, string providerCode, string? label)
     {
         var code = providerCode.ToUpperInvariant();
         if (RefusedCodes.Contains(code))
         {
             _logger.Warning("Refusing to register non-entity code '{Code}' from {Provider}.", code, provider);
-            return code;
+            return null;
         }
 
         var name = string.IsNullOrEmpty(label) ? $"{provider}:{code}" : label.Trim();

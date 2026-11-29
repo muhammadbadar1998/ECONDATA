@@ -101,4 +101,99 @@ public class DashboardLayoutStoreTests : IDisposable
 
         Assert.Null(DashboardLayoutStore.Validate(defaults));
     }
+
+    [Fact]
+    public void Validate_RejectsMalformedWidgets()
+    {
+        var series = DashboardLayoutStore.DefaultLayout().Widgets[0];
+
+        Assert.NotNull(DashboardLayoutStore.Validate(defaults(null!)));
+        Assert.NotNull(DashboardLayoutStore.Validate(new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>())));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(null!)));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = "   " })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = new string('x', 65) })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Type = null! })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Title = null! })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Title = new string('x', 121) })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { X = -1 })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { X = DashboardLayoutStore.GridColumns })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Y = -1 })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Y = 1001 })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { H = 0 })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { W = DashboardLayoutStore.GridColumns + 1 })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Config = null! })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(series with
+        {
+            Config = series.Config with { Entity = new string('x', 65) },
+        })));
+
+        var growth = series with { Type = "growth", Config = series.Config with { Periods = 0, Kind = "yoy" } };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(growth)));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(growth with { Config = growth.Config with { Periods = 51 } })));
+        Assert.NotNull(DashboardLayoutStore.Validate(one(growth with { Config = growth.Config with { Periods = 10, Kind = "raw" } })));
+
+        var ranking = series with
+        {
+            Type = "ranking",
+            Config = series.Config with { Metric = "gdp_usd", Period = "2024-01-01", Direction = "sideways" },
+        };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(ranking)));
+
+        var missingMetric = series with { Config = series.Config with { Metric = null } };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(missingMetric)));
+
+        var snapshot = series with { Type = "snapshot", Config = series.Config with { Entity = null } };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(snapshot)));
+
+        var growthMissingMetric = growth with { Config = growth.Config with { Metric = null, Periods = 10 } };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(growthMissingMetric)));
+
+        var rankingMissingPeriod = ranking with { Config = ranking.Config with { Period = null, Direction = "asc" } };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(rankingMissingPeriod)));
+
+        var correlationMissingMetric = series with
+        {
+            Type = "correlation",
+            Config = series.Config with { MetricA = "gdp_usd", MetricB = null, Period = "2024-01-01" },
+        };
+        Assert.NotNull(DashboardLayoutStore.Validate(one(correlationMissingMetric)));
+
+        var validRanking = ranking with { Config = ranking.Config with { Direction = "asc" } };
+        Assert.Null(DashboardLayoutStore.Validate(one(validRanking)));
+    }
+
+    [Fact]
+    public async Task Save_InvalidLayout_ThrowsWithoutWriting()
+    {
+        var invalid = DashboardLayoutStore.DefaultLayout() with { Version = 2 };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.SaveAsync(invalid));
+
+        Assert.False(File.Exists(_layoutPath));
+    }
+
+    [Fact]
+    public void Load_FileIsDirectory_ReturnsDefaults()
+    {
+        Directory.CreateDirectory(_layoutPath);
+
+        Assert.Equal(4, _store.Load().Widgets.Count);
+    }
+
+    [Fact]
+    public void Load_InvalidWidget_ReturnsDefaults()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            _layoutPath,
+            """{"version":1,"widgets":[{"id":"w","type":"nope","title":"bad","x":0,"y":0,"w":1,"h":1,"config":{}}]}""");
+
+        Assert.Equal(4, _store.Load().Widgets.Count);
+    }
+
+    private static DashboardLayout defaults(IReadOnlyList<DashboardWidget> widgets)
+        => new(DashboardLayoutStore.CurrentVersion, widgets);
+
+    private static DashboardLayout one(DashboardWidget widget)
+        => defaults(new[] { widget });
 }

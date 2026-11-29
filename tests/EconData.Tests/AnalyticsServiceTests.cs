@@ -194,15 +194,92 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void Entities_FilterByCodeAndName()
+    {
+        var byCode = _analytics.GetEntities("USA", null, 10);
+        Assert.Single(byCode);
+        Assert.Equal("USA", byCode[0].EntityCode);
+
+        var byName = _analytics.GetEntities("United States", null, 10);
+        Assert.Single(byName);
+        Assert.Equal("USA", byName[0].EntityCode);
+    }
+
+    [Fact]
     public void Growth_ReturnsYearOverYearGrowth()
     {
         var growth = _analytics.GetGrowth("gdp_usd", "USA", "yoy", 10);
 
-        Assert.Single(growth);
-        Assert.Equal("2024-01-01", growth[0].Period);
-        Assert.Equal(300.0, growth[0].Value);
+        Assert.Equal(2, growth.Count);
+        var latest = growth[^1];
+        Assert.Equal("2024-01-01", latest.Period);
+        Assert.Equal(300.0, latest.Value);
         // (300 - 200) / 200 * 100 = 50%
-        Assert.Equal(50.0, growth[0].GrowthPct);
+        Assert.Equal(50.0, latest.GrowthPct);
+    }
+
+    [Fact]
+    public void Growth_ComparesSameQuarterOneYearEarlier_NotTheAdjacentQuarter()
+    {
+        ReplaceObservations(
+            (new DateOnly(2023, 1, 1), new DateOnly(2023, 3, 31), 100),
+            (new DateOnly(2023, 4, 1), new DateOnly(2023, 6, 30), 150),
+            (new DateOnly(2024, 1, 1), new DateOnly(2024, 3, 31), 110));
+
+        var growth = _analytics.GetGrowth("gdp_usd", "USA", "yoy", 10);
+
+        var point = Assert.Single(growth);
+        Assert.Equal("2024-01-01", point.Period);
+        Assert.Equal(10.0, point.GrowthPct);
+    }
+
+    [Fact]
+    public void Growth_OmitsUndefinedZeroBase_AndKeepsTheJsonFinite()
+    {
+        ReplaceObservations(
+            (new DateOnly(2023, 1, 1), new DateOnly(2023, 12, 31), 0),
+            (new DateOnly(2024, 1, 1), new DateOnly(2024, 12, 31), 100));
+
+        Assert.Empty(_analytics.GetGrowth("gdp_usd", "USA", "yoy", 10));
+        Assert.Empty(_analytics.GetGrowth("gdp_usd", "USA", "cagr", 10));
+    }
+
+    [Fact]
+    public void Growth_HandlesSignChangeAndRejectsUnknownKind()
+    {
+        ReplaceObservations(
+            (new DateOnly(2023, 1, 1), new DateOnly(2023, 12, 31), -100),
+            (new DateOnly(2024, 1, 1), new DateOnly(2024, 12, 31), 100));
+
+        var point = Assert.Single(_analytics.GetGrowth("gdp_usd", "USA", "yoy", 10));
+        Assert.True(double.IsFinite(point.GrowthPct));
+        Assert.Equal(200.0, point.GrowthPct);
+        Assert.Throws<ArgumentException>(() => _analytics.GetGrowth("gdp_usd", "USA", "bogus", 10));
+    }
+
+    private void ReplaceObservations(params (DateOnly Start, DateOnly End, double Val)[] rows)
+    {
+        using var connection = _factory.Open();
+        using (var delete = connection.CreateCommand())
+        {
+            delete.CommandText = "DELETE FROM dbe_observations";
+            delete.ExecuteNonQuery();
+        }
+
+        foreach (var (start, end, val) in rows)
+        {
+            using var insert = connection.CreateCommand();
+            insert.CommandText =
+                "INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val) " +
+                "SELECT m.metric_id, e.entity_id, s.source_id, @start, @end, @val " +
+                "FROM dbe_metrics m, dbe_entities e, dbe_sources s " +
+                "WHERE m.metric_code = 'gdp_usd' AND e.entity_code = 'USA' " +
+                "AND s.provider = 'WB' AND s.dataset = 'WDI' AND s.indicator_code = 'NY.GDP.MKTP.CD'";
+            insert.Parameters.AddWithValue("@start", start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            insert.Parameters.AddWithValue("@end", end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            insert.Parameters.AddWithValue("@val", val);
+            insert.ExecuteNonQuery();
+        }
     }
 
     [Fact]

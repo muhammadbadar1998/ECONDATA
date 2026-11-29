@@ -17,6 +17,9 @@ public sealed record PipelineSummary(
     double ExecutionSeconds,
     IReadOnlyList<MetricOutcome> Outcomes)
 {
+    public int SqliteUpserted { get; init; }
+    public int GoldUpserted { get; init; }
+
     public IReadOnlyList<string> FailedMetrics => Outcomes
         .Where(o => o.Outcome == PipelineOutcome.Failed)
         .Select(o => o.MetricCode)
@@ -164,11 +167,11 @@ public sealed class PipelineRunner
         var runId = LakePaths.NewRunId();
 
         var totalObservations = 0;
-        var observationsUpserted = 0;
+        var sqliteUpserted = 0;
+        var goldUpserted = 0;
         var providers = new HashSet<string>(StringComparer.Ordinal);
         var failedMetrics = new List<string>();
         var outcomes = new List<MetricOutcome>();
-        var silvered = new List<(string Code, IReadOnlyList<ObservationRecord> Records)>();
 
         for (var index = 0; index < metricsToRun.Count; index++)
         {
@@ -217,23 +220,37 @@ public sealed class PipelineRunner
                 if (plan.Silver && silver is not null)
                 {
                     await silver.WriteAsync(metricCode, records, cancellationToken).ConfigureAwait(false);
-                    silvered.Add((metricCode, records));
                 }
 
-                var upserted = 0;
+                var sqliteMetricUpserted = 0;
                 if (loadToDb && loader is not null)
                 {
                     if (metricIds.TryGetValue(metricCode, out var metricId) && sourceIds.TryGetValue(metricCode, out var sourceId))
                     {
-                        upserted = loader.UpsertObservations(metricCode, records, metricId, sourceId);
-                        observationsUpserted += upserted;
+                        sqliteMetricUpserted = loader.UpsertObservations(metricCode, records, metricId, sourceId);
+                        sqliteUpserted += sqliteMetricUpserted;
                     }
                     else
                     {
-                        _logger.Warning("No metric/source id for '{Metric}'; skipping DB load.", metricCode);
+                        _logger.Warning("No metric/source id for '{Metric}'; skipping SQLite load.", metricCode);
                     }
                 }
 
+                var goldMetricUpserted = 0;
+                if (writeGold)
+                {
+                    if (goldMetricIds.TryGetValue(metricCode, out var goldMetricId) && goldSourceIds.TryGetValue(metricCode, out var goldSourceId))
+                    {
+                        goldMetricUpserted = _gold!.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
+                        goldUpserted += goldMetricUpserted;
+                    }
+                    else
+                    {
+                        _logger.Warning("No metric/source id for '{Metric}'; skipping gold load.", metricCode);
+                    }
+                }
+
+                var upserted = Math.Max(sqliteMetricUpserted, goldMetricUpserted);
                 outcomes.Add(new MetricOutcome(metricCode, PipelineOutcome.Succeeded, records.Count, null));
 
                 _logger.Information(
@@ -242,7 +259,7 @@ public sealed class PipelineRunner
                     metricsToRun.Count,
                     metricCode,
                     records.Count,
-                    loader is not null ? $", {upserted} upserted" : string.Empty,
+                    loadToDb || writeGold ? $", {upserted} upserted" : string.Empty,
                     metricStarted.Elapsed.TotalSeconds);
 
                 progress?.Report(new PipelineProgress(
@@ -270,24 +287,15 @@ public sealed class PipelineRunner
             }
         }
 
-        // ---- Gold ----
-        if (writeGold)
-        {
-            var goldUpserted = 0;
-            foreach (var (code, records) in silvered)
-            {
-                if (goldMetricIds.TryGetValue(code, out var metricId) && goldSourceIds.TryGetValue(code, out var sourceId))
-                {
-                    goldUpserted += _gold!.UpsertObservations(code, records, metricId, sourceId);
-                }
-            }
-
-            observationsUpserted += goldUpserted;
-            LoadAggregates(goldMetricIds, useGold: true, failedMetrics, outcomes);
-        }
-        else if (loader is not null)
+        // ---- Derived aggregates (each structured store it wrote to) ----
+        if (loader is not null)
         {
             LoadAggregates(metricIds, useGold: false, failedMetrics, outcomes);
+        }
+
+        if (writeGold)
+        {
+            LoadAggregates(goldMetricIds, useGold: true, failedMetrics, outcomes);
         }
 
         // ---- Audit ----
@@ -295,14 +303,17 @@ public sealed class PipelineRunner
         var status = metricsToRun.Count > 0 && !outcomes.Any(o => o.Outcome == PipelineOutcome.Succeeded) ? "FAILED"
             : failedMetrics.Count == 0 ? "SUCCESS" : "PARTIAL";
 
+        var stored = Math.Max(sqliteUpserted, goldUpserted);
+        var skipped = loadToDb || writeGold ? Math.Max(0, totalObservations - stored) : 0;
+
         if (writeGold)
         {
             _gold!.RecordRun(
                 "econdata_manual",
                 "run_pipeline",
                 outcomes.Count(o => o.Outcome == PipelineOutcome.Succeeded),
-                observationsUpserted,
-                Math.Max(0, totalObservations - observationsUpserted),
+                goldUpserted,
+                Math.Max(0, totalObservations - goldUpserted),
                 providers.ToList(),
                 goldSourceIds.Values.ToList(),
                 status,
@@ -316,8 +327,8 @@ public sealed class PipelineRunner
                 dagId: "econdata_manual",
                 taskId: "run_pipeline",
                 metricsExtracted: outcomes.Count(o => o.Outcome == PipelineOutcome.Succeeded),
-                observationsUpserted: observationsUpserted,
-                observationsSkipped: totalObservations - observationsUpserted,
+                observationsUpserted: sqliteUpserted,
+                observationsSkipped: Math.Max(0, totalObservations - sqliteUpserted),
                 providers: providers.ToList(),
                 sourceIds: sourceIds.Values.ToList(),
                 status: status,
@@ -331,10 +342,14 @@ public sealed class PipelineRunner
             metricsToRun.Count,
             metricsToRun.Count,
             totalObservations,
-            observationsUpserted,
+            stored,
             elapsed));
 
-        return new PipelineSummary(totalObservations, observationsUpserted, elapsed, outcomes);
+        return new PipelineSummary(totalObservations, stored, elapsed, outcomes)
+        {
+            SqliteUpserted = sqliteUpserted,
+            GoldUpserted = goldUpserted,
+        };
     }
 
     /// <summary>Runs derived aggregation for opted-in metrics; failures surface as outcomes.</summary>
@@ -363,13 +378,6 @@ public sealed class PipelineRunner
         {
             if (useGold && _gold is not null && metricIds.Count > 0)
             {
-                if (_aggregator is not null)
-                {
-                    var res = _aggregator.Aggregate(optIn, DataTransformer.CreateMetricsRecords(_catalog), metricIds);
-                    _logger.Information("Derived aggregation wrote {Rows} rows for {Metrics}.", res.RowsWritten, string.Join(", ", res.Metrics));
-                    return;
-                }
-
                 foreach (var code in optIn)
                 {
                     var metric = _catalog.Get(code)!;

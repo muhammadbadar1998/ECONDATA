@@ -66,6 +66,11 @@ public static class ChatToolValidator
 
     private static ChatToolValidation RequireDirectionAndLimit(JsonElement args, string toolName)
     {
+        if (!args.TryGetProperty("metric", out var metric) || metric.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(metric.GetString()))
+        {
+            return new ChatToolValidation(false, null, "rank_entities requires a non-empty metric.");
+        }
         if (!args.TryGetProperty("direction", out var dir) || dir.ValueKind != JsonValueKind.String ||
             (!string.Equals(dir.GetString(), "asc", StringComparison.OrdinalIgnoreCase) &&
              !string.Equals(dir.GetString(), "desc", StringComparison.OrdinalIgnoreCase)))

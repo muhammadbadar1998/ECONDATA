@@ -33,7 +33,8 @@ public sealed record JobProgressUpdate(
     [property: JsonPropertyName("step_state")] string? StepState = null);
 
 public sealed record JobResult(
-    [property: JsonPropertyName("message")] string Message);
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("success")] bool Success = true);
 
 public enum JobState
 {

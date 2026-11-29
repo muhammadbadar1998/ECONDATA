@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Canonical quality gate. Run before claiming any item done, and in CI.
 #
-#   scripts/verify.sh          build + test + format
-#   scripts/verify.sh --uat    also run the lake backfill UAT on a scratch lake
+#   scripts/verify.sh                      build + test + format
+#   scripts/verify.sh --coverage           also collect and report coverage
+#   scripts/verify.sh --enforce-coverage   fail unless coverage meets the contract
+#   scripts/verify.sh --uat                also run the lake backfill UAT on a scratch lake
 #
 # UAT requires a populated source SQLite DB (default: output/econdata.db, override with
 # ECONDATA_SQLITE_PATH). If it has no observations the UAT is reported as not run, not green.
@@ -15,13 +17,33 @@ if ! command -v "$DOTNET" >/dev/null 2>&1 && [[ -x "$HOME/.dotnet/dotnet" ]]; th
   DOTNET="$HOME/.dotnet/dotnet"
 fi
 UAT=0
-[[ "${1:-}" == "--uat" ]] && UAT=1
+COVERAGE=0
+ENFORCE=0
+for arg in "$@"; do
+  case "$arg" in
+    --uat) UAT=1 ;;
+    --coverage) COVERAGE=1 ;;
+    --enforce-coverage) COVERAGE=1; ENFORCE=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
 
 echo "==> build"
 "$DOTNET" build EconData.slnx
 
 echo "==> test"
-"$DOTNET" test EconData.slnx
+if [[ "$COVERAGE" == "1" ]]; then
+  rm -rf output/coverage
+  "$DOTNET" test EconData.slnx --collect:"XPlat Code Coverage" --results-directory output/coverage
+  echo "==> coverage"
+  if [[ "$ENFORCE" == "1" ]]; then
+    python3 scripts/coverage.py --reports output/coverage --enforce
+  else
+    python3 scripts/coverage.py --reports output/coverage
+  fi
+else
+  "$DOTNET" test EconData.slnx
+fi
 
 echo "==> format"
 "$DOTNET" format EconData.slnx --verify-no-changes

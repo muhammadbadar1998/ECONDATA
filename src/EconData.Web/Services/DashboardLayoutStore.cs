@@ -9,7 +9,10 @@ public sealed class DashboardLayoutStore
     public const int GridColumns = 12;
 
     public static readonly IReadOnlySet<string> AllowedTypes =
-        new HashSet<string>(StringComparer.Ordinal) { "series", "coverage", "snapshot", "runs" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "series", "coverage", "snapshot", "runs", "growth", "ranking", "correlation", "freshness",
+        };
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -137,9 +140,40 @@ public sealed class DashboardLayoutStore
                 return $"Widget '{widget.Id}' is missing its config.";
             }
 
-            if (TooLong(widget.Config.Entity) || TooLong(widget.Config.Metric) || TooLong(widget.Config.Category))
+            if (TooLong(widget.Config.Entity) || TooLong(widget.Config.Metric) || TooLong(widget.Config.Category)
+                || TooLong(widget.Config.Kind) || TooLong(widget.Config.Period) || TooLong(widget.Config.Direction)
+                || TooLong(widget.Config.MetricA) || TooLong(widget.Config.MetricB))
             {
                 return $"Widget '{widget.Id}' has an invalid config value.";
+            }
+
+            if (widget.Type == "growth" && widget.Config.Periods is int periods && (periods < 1 || periods > 50))
+            {
+                return $"Widget '{widget.Id}' has an invalid periods value.";
+            }
+
+            var required = widget.Type switch
+            {
+                "series" => new[] { widget.Config.Entity, widget.Config.Metric },
+                "snapshot" => new[] { widget.Config.Entity },
+                "growth" => new[] { widget.Config.Entity, widget.Config.Metric },
+                "ranking" => new[] { widget.Config.Metric, widget.Config.Period },
+                "correlation" => new[] { widget.Config.MetricA, widget.Config.MetricB, widget.Config.Period },
+                _ => Array.Empty<string?>(),
+            };
+            if (required.Any(string.IsNullOrWhiteSpace))
+            {
+                return $"Widget '{widget.Id}' is missing required config.";
+            }
+
+            if (widget.Type == "growth" && widget.Config.Kind is not ("yoy" or "cagr"))
+            {
+                return $"Widget '{widget.Id}' has an invalid growth kind.";
+            }
+
+            if (widget.Type == "ranking" && widget.Config.Direction is not ("asc" or "desc"))
+            {
+                return $"Widget '{widget.Id}' has an invalid ranking direction.";
             }
         }
 

@@ -120,6 +120,50 @@ public class VectorizerGoldSourceTests : IDisposable
         Assert.Contains(docs, d => d.DocType == "entity");
     }
 
+    [Fact]
+    public async Task DegradedCoverage_DoesNotDeleteExistingEntityMetricEmbeddings()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+
+        await new PipelineRunner(
+            catalog,
+            seed,
+            _sqlite,
+            Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"),
+            new FakeSource(),
+            _logger,
+            lake: _lake)
+            .RunAsync(new[] { "gdp_usd" }, loadToDb: false, PipelineTiers.All);
+
+        var gold = new GoldTier(_lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
+        new SchemaInitializer(_sqlite, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql/sqlite/schema.sql"));
+        var store = new VectorStore(_sqlite, Path.Combine(TestPaths.RepoRoot, "native", "sqlite-vec", "linux-x64", "vec0.so"), _logger);
+        var healthy = new Vectorizer(catalog, seed, _sqlite, store, new StubEmbedder(), false, _logger, gold);
+        var first = await healthy.VectorizeAllAsync(recentPoints: 3);
+        Assert.Equal(0, first["cleanup_skipped"]);
+        Assert.Contains(("USA|gdp_usd", "entity_metric"), store.LoadExisting().Keys);
+
+        // A corrupt gold read is incomplete coverage, not evidence that the document
+        // was deleted. Cleanup must be skipped and the existing vector retained.
+        await File.WriteAllTextAsync(_lake.GoldPath, "not a duckdb database");
+        var degraded = new Vectorizer(catalog, seed, _sqlite, store, new StubEmbedder(), false, _logger, gold);
+        var second = await degraded.VectorizeAllAsync(recentPoints: 3);
+
+        Assert.Equal(1, second["cleanup_skipped"]);
+        Assert.Contains(("USA|gdp_usd", "entity_metric"), store.LoadExisting().Keys);
+    }
+
+    [Fact]
+    public void DocumentHash_ChangesWhenTheEmbeddingModelChanges()
+    {
+        var a = new Document("k", "metric", "same content", new Dictionary<string, object?>(), "model-a");
+        var b = new Document("k", "metric", "same content", new Dictionary<string, object?>(), "model-b");
+
+        Assert.NotEqual(a.DocHash, b.DocHash);
+        Assert.Equal("model-a", a.EmbeddingModel);
+    }
+
     private static bool HasObservations(SqliteConnectionFactory factory)
     {
         using var connection = factory.OpenReadOnly();

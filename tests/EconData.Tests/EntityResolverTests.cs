@@ -33,7 +33,7 @@ public class EntityResolverTests
     {
         var resolver = CreateResolver();
 
-        Assert.Equal("ANNUAL", resolver.RegisterUnknown("WB", "ANNUAL", "Annual"));
+        Assert.Null(resolver.RegisterUnknown("WB", "ANNUAL", "Annual"));
         Assert.False(resolver.IsKnownEntity("ANNUAL"));
     }
 }

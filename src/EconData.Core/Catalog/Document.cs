@@ -31,7 +31,16 @@ public sealed class Document
         Content = content;
         Metadata = metadata;
         EmbeddingModel = embeddingModel;
-        DocHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+        DocHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{embeddingModel}\n{content}")));
         MetadataJson = JsonSerializer.Serialize(metadata);
     }
 }
+
+/// <summary>
+/// The document set plus whether every source was read successfully. An incomplete set
+/// must never drive orphan deletion: missing documents would be treated as deleted.
+/// </summary>
+public sealed record DocumentBuildResult(
+    IReadOnlyList<Document> Documents,
+    bool Complete,
+    string? DegradedReason);

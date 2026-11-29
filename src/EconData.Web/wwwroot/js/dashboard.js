@@ -21,11 +21,16 @@ function emitLayout(layout) {
 export function initGrid(containerId, widgetsJson, ref) {
     dotNetRef = ref;
     const element = document.getElementById(containerId);
+    const existing = grids.get(containerId);
     if (!element || typeof GridStack === 'undefined') {
+        if (existing) {
+            existing.destroy(false);
+            grids.delete(containerId);
+        }
+
         return;
     }
 
-    const existing = grids.get(containerId);
     if (existing) {
         existing.destroy(false);
         grids.delete(containerId);

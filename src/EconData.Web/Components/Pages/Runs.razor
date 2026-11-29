@@ -6,6 +6,11 @@
 
 <h1>Pipeline Runs</h1>
 
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning">@_error</div>
+}
+
 @if (_runs is null)
 {
     <p class="empty-state">Loading runs...</p>
@@ -58,10 +63,26 @@ else
 @code {
     private int _limit = 50;
     private IReadOnlyList<RunSummary>? _runs;
+    private string? _error;
+    private bool _rendered;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _runs = await Http.GetFromJsonAsync<IReadOnlyList<RunSummary>>($"api/runs?limit={_limit}");
+        if (!_rendered)
+        {
+            _rendered = true;
+            try
+            {
+                _runs = await Http.GetFromJsonAsync<IReadOnlyList<RunSummary>>($"api/runs?limit={_limit}");
+                _error = null;
+            }
+            catch (Exception ex)
+            {
+                _error = $"Could not load pipeline runs: {ex.Message}";
+            }
+
+            StateHasChanged();
+        }
     }
 
     private static string GetStatusBadge(string status)

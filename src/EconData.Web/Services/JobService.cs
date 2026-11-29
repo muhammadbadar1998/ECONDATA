@@ -3,6 +3,7 @@ namespace EconData.Web.Services;
 public sealed class JobService
 {
     private readonly IJobExecutor _executor;
+    private readonly InMemoryLogSink? _sink;
     private readonly object _lock = new();
     private string? _jobId;
     private JobKind _kind;
@@ -19,9 +20,10 @@ public sealed class JobService
     private Task? _runningTask;
     private long _counter;
 
-    public JobService(IJobExecutor executor)
+    public JobService(IJobExecutor executor, InMemoryLogSink? sink = null)
     {
         _executor = executor;
+        _sink = sink;
     }
 
     public (bool started, string jobId) TryStart(JobRequest request)
@@ -45,10 +47,19 @@ public sealed class JobService
             _total = 0;
             _steps.Clear();
             _cts = new CancellationTokenSource();
-            var progress = new Progress<JobProgressUpdate>(update =>
+            _sink?.BeginJob(id);
+            var progress = new ActionProgress<JobProgressUpdate>(update =>
             {
                 lock (_lock)
                 {
+                    // Progress is asynchronous: a callback from an older job must not
+                    // mutate the current job's state. `Progress<T>` may also deliver the
+                    // final update after completion; that is still this job's data.
+                    if (_jobId != id)
+                    {
+                        return;
+                    }
+
                     _phase = update.Phase;
                     _message = update.Message;
                     _current = update.Current;
@@ -81,12 +92,29 @@ public sealed class JobService
                     var result = await _executor.ExecuteAsync(request, progress, _cts.Token).ConfigureAwait(false);
                     lock (_lock)
                     {
-                        if (_state == JobState.Running)
+                        if (_state != JobState.Running)
+                        {
+                            return;
+                        }
+
+                        if (_cts.IsCancellationRequested)
+                        {
+                            _state = JobState.Cancelled;
+                            _error = "Cancelled";
+                        }
+                        else if (result.Success)
                         {
                             _state = JobState.Succeeded;
-                            _finishedAt = DateTimeOffset.UtcNow;
                             _message = result.Message;
                         }
+                        else
+                        {
+                            _state = JobState.Failed;
+                            _error = result.Message;
+                            _message = result.Message;
+                        }
+
+                        _finishedAt = DateTimeOffset.UtcNow;
                     }
                 }
                 catch (OperationCanceledException)
@@ -105,9 +133,10 @@ public sealed class JobService
                         _state = JobState.Failed;
                         _finishedAt = DateTimeOffset.UtcNow;
                         _error = ex.Message;
+                        _message = ex.Message;
                     }
                 }
-            }, _cts.Token);
+            });
             return (true, id);
         }
     }
@@ -140,14 +169,27 @@ public sealed class JobService
             {
                 return false;
             }
+
             try
             {
                 _cts?.Cancel();
+                _message = "Cancelling";
             }
-            catch
+            catch (ObjectDisposedException)
             {
+                return false;
             }
+
             return true;
         }
     }
+}
+
+/// <summary>
+/// Invokes the handler inline. <see cref="Progress{T}"/> posts to the thread pool, which
+/// lets a job finish before its final step updates are recorded.
+/// </summary>
+internal sealed class ActionProgress<T>(Action<T> handler) : IProgress<T>
+{
+    public void Report(T value) => handler(value);
 }

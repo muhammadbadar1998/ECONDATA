@@ -39,9 +39,10 @@ public sealed class LakeStatusService
     public async Task<LakeStatus> GetAsync(CancellationToken cancellationToken = default)
     {
         var bronze = await BronzeAsync(cancellationToken).ConfigureAwait(false);
-        var silver = await SilverAsync(cancellationToken).ConfigureAwait(false);
+        var silverTier = new SilverTier(_paths, _logger);
+        var partitions = await silverTier.RowCountsAsync(cancellationToken).ConfigureAwait(false);
+        var silver = await SilverAsync(partitions).ConfigureAwait(false);
         var (gold, tables) = Gold();
-        var partitions = await new SilverTier(_paths, _logger).RowCountsAsync(cancellationToken).ConfigureAwait(false);
 
         return new LakeStatus(
             Directory: _paths.LakeDir,
@@ -77,22 +78,20 @@ public sealed class LakeStatusService
             Detail: rows > 0 ? $"{metrics} metrics" : "not built yet");
     }
 
-    private async Task<TierStatus> SilverAsync(CancellationToken cancellationToken)
+    private Task<TierStatus> SilverAsync(IReadOnlyDictionary<string, long> counts)
     {
-        var silver = new SilverTier(_paths, _logger);
-        var counts = await silver.RowCountsAsync(cancellationToken).ConfigureAwait(false);
         var files = Files(_paths.SilverDir);
         var bytes = files.Sum(f => new FileInfo(f).Length);
         var newest = files.Select(f => File.GetLastWriteTimeUtc(f)).DefaultIfEmpty().Max();
 
-        return new TierStatus(
+        return Task.FromResult(new TierStatus(
             Tier: "silver",
             Present: counts.Count > 0,
             Rows: counts.Values.Sum(),
             Files: files.Count,
             Bytes: bytes,
             Newest: files.Count > 0 ? newest.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) : null,
-            Detail: counts.Count > 0 ? $"{counts.Count} partitions" : "not built yet");
+            Detail: counts.Count > 0 ? $"{counts.Count} partitions" : "not built yet"));
     }
 
     private (TierStatus Status, IReadOnlyDictionary<string, long> Tables) Gold()

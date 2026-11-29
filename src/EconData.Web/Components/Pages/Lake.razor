@@ -7,11 +7,12 @@
 <h1>Medallion Lake</h1>
 <p class="text-muted">Bronze → Silver → Gold ingestion state. Counts come from the files on disk.</p>
 
-@if (_status is null)
+@if (!string.IsNullOrEmpty(_error))
 {
-    <p class="empty-state">Loading lake status...</p>
+    <div class="alert alert-warning">@_error</div>
 }
-else
+
+@if (_status is not null)
 {
     <p class="lake-directory"><code>@_status.DirectoryValue</code></p>
 
@@ -96,9 +97,14 @@ else
         </div>
     }
 }
+else if (string.IsNullOrEmpty(_error))
+{
+    <p class="empty-state">Loading lake status...</p>
+}
 
 @code {
     private LakeStatus? _status;
+    private string? _error;
 
     // Deferred to the first interactive render: during prerender the scoped HttpClient
     // has no base address, so a relative api/ call would fail.
@@ -109,7 +115,16 @@ else
             return;
         }
 
-        _status = await Http.GetFromJsonAsync<LakeStatus>("api/lake/status");
+        try
+        {
+            _status = await Http.GetFromJsonAsync<LakeStatus>("api/lake/status");
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load lake status: {ex.Message}";
+        }
+
         StateHasChanged();
     }
 

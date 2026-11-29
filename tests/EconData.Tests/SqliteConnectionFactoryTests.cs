@@ -51,6 +51,16 @@ public class SqliteConnectionFactoryTests : IDisposable
         Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
     }
 
+    [Fact]
+    public void OpenReadOnly_DoesNotCreateAMissingDatabase()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-missing-" + Guid.NewGuid().ToString("N") + ".db");
+        var factory = new SqliteConnectionFactory(path);
+
+        Assert.Throws<SqliteException>(() => factory.OpenReadOnly());
+        Assert.False(File.Exists(path));
+    }
+
     private static void Execute(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();

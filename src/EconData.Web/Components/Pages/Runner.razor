@@ -17,9 +17,9 @@
     </div>
 }
 
-@if (_softError is not null)
+@if (_softError is not null || _pollError is not null)
 {
-    <div class="alert alert-warning">@_softError</div>
+    <div class="alert alert-warning">@(_softError ?? _pollError)</div>
 }
 
 <div class="row g-3 mb-4">
@@ -235,6 +235,7 @@
     private bool _rendered;
     private bool _cancelPending;
     private string? _softError;
+    private string? _pollError;
     private long _lastSequence;
     private string? _logJobId;
     private CancellationTokenSource? _pollCts;
@@ -292,7 +293,7 @@
                         }
                     }
 
-                    _softError = null;
+                    _pollError = null;
                 }
 
                 await InvokeAsync(StateHasChanged);
@@ -303,7 +304,7 @@
             }
             catch (Exception ex)
             {
-                _softError = $"Live updates unavailable: {ex.Message}";
+                _pollError = $"Live updates unavailable: {ex.Message}";
                 await InvokeAsync(StateHasChanged);
             }
 

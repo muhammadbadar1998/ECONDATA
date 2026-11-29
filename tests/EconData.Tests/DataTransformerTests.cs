@@ -31,6 +31,32 @@ public class DataTransformerTests
     }
 
     [Fact]
+    public void DropsSeriesWhoseProviderCodeIsNotAnEntity()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var resolver = CreateResolver();
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["country"] = "ANNUAL" },
+                new[] { "2024" },
+                new[] { "10.0" },
+                "Annual"),
+            new(
+                new Dictionary<string, string> { ["country"] = "USA" },
+                new[] { "2024" },
+                new[] { "22.0" },
+                "United States"),
+        };
+
+        var records = DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, resolver);
+
+        var record = Assert.Single(records);
+        Assert.Equal("USA", record.EntityCode);
+        Assert.False(resolver.IsKnownEntity("ANNUAL"));
+    }
+
+    [Fact]
     public void SkipsNonNumericAndUnparseableRows()
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));

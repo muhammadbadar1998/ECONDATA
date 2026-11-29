@@ -1,4 +1,5 @@
 using EconData.Web.Services;
+using Serilog;
 
 namespace EconData.Web.Tests;
 
@@ -73,11 +74,95 @@ public class JobServiceTests
     }
 
     [Fact]
+    public async Task Cancel_ImmediatelyAfterStart_StillReachesCancelled()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.BlockUntilCancelled };
+        var service = new JobService(executor);
+
+        var (_, jobId) = service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        Assert.True(service.Cancel(jobId));
+
+        var status = await WaitForTerminalAsync(service);
+        Assert.Equal(JobState.Cancelled, status.State);
+    }
+
+    [Fact]
+    public async Task UnsuccessfulResult_TransitionsToFailed()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.ReturnFailure };
+        var service = new JobService(executor);
+
+        service.TryStart(new JobRequest(JobKind.Rebuild, null, true, false));
+
+        var status = await WaitForTerminalAsync(service);
+        Assert.Equal(JobState.Failed, status.State);
+        Assert.Equal("fake unsuccessful", status.Error);
+    }
+
+    [Fact]
     public void Cancel_UnknownJob_ReturnsFalse()
     {
         var service = new JobService(new FakeJobExecutor());
 
         Assert.False(service.Cancel("missing"));
+    }
+
+    [Fact]
+    public async Task ProgressSteps_AreUpsertedByIndex()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.EmitSteps };
+        var service = new JobService(executor);
+
+        service.TryStart(new JobRequest(JobKind.Extract, null, true, false));
+
+        var status = await WaitForTerminalAsync(service);
+        Assert.Equal(2, status.Steps.Count);
+        Assert.Equal("done", status.Steps[0].State);
+        Assert.Equal(3, status.Steps[0].Upserted);
+        Assert.Equal("cpi", status.Steps[1].MetricCode);
+    }
+
+    [Fact]
+    public async Task Logs_AreTaggedWithTheJobThatProducedThem()
+    {
+        var sink = new InMemoryLogSink();
+        using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var executor = new FakeJobExecutor(logger);
+        var service = new JobService(executor, sink);
+
+        var (_, first) = service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        await WaitForTerminalAsync(service);
+        var (_, second) = service.TryStart(new JobRequest(JobKind.Init, null, true, false));
+        await WaitForTerminalAsync(service);
+
+        Assert.Single(sink.Snapshot(first, 0));
+        Assert.Single(sink.Snapshot(second, 0));
+        Assert.Empty(sink.Snapshot("missing", 0));
+        Assert.Equal(2, sink.Snapshot(0).Count);
+    }
+
+    [Fact]
+    public async Task StaleProgressFromAPreviousJob_IsIgnored()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.CaptureProgress };
+        var service = new JobService(executor);
+
+        service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        await WaitForTerminalAsync(service);
+        var staleProgress = Assert.Single(executor.CapturedProgresses);
+
+        executor.Behavior = FakeBehavior.BlockUntilCancelled;
+        var (_, currentJobId) = service.TryStart(new JobRequest(JobKind.Init, null, true, false));
+
+        staleProgress.Report(new JobProgressUpdate("stale", "old job", 1, 2));
+
+        var current = service.Snapshot();
+        Assert.Equal(currentJobId, current.JobId);
+        Assert.NotEqual("stale", current.Phase);
+        Assert.Equal("starting", current.Phase);
+
+        Assert.True(service.Cancel(currentJobId));
+        Assert.Equal(JobState.Cancelled, (await WaitForTerminalAsync(service)).State);
     }
 
     private static async Task<JobStatus> WaitForTerminalAsync(JobService service)

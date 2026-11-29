@@ -2,7 +2,7 @@
 
 ## Project posture
 
-`ECONDATA` is a **C# / .NET 10** ETL, analytics, and chat service. The pipeline
+`ECONDATA` is a **C# 15 / .NET 11** ETL, analytics, and chat service. The pipeline
 extracts normalized macro-economic series from the DBnomics REST API, transforms
 them (entity resolution, typed dates, unit normalization, dedupe), and performs
 idempotent bulk UPSERTs into a **local SQLite** database (`dbe_*` schema) or a
@@ -15,7 +15,7 @@ removed. The SQLite database is a single file; there are no server credentials.
 
 ## Prerequisites
 
-- **.NET SDK 10** (`global.json` pins `10.0.4xx`).
+- **.NET SDK 11** (`global.json` pins `11.0.1xx`).
 - **Ollama** (only for `vectorize` + `chat`):
   ```bash
   ollama serve

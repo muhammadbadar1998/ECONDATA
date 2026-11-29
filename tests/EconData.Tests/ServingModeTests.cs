@@ -23,8 +23,19 @@ public class ServingModeTests : IDisposable
         _sqlite = new SqliteConnectionFactory(Path.Combine(_dir, "serving.db"));
         _gold = new GoldTier(Path.Combine(_lakeDir, "econdata.duckdb"), Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
         _gold.EnsureSchema();
+        SeedGoldObservation();
 
         new SchemaInitializer(_sqlite, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql/sqlite/schema.sql"));
+    }
+
+    private void SeedGoldObservation()
+    {
+        using var connection = _gold.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val) " +
+            "VALUES (1, 1, 1, '2024-01-01', '2024-12-31', 1.0)";
+        command.ExecuteNonQuery();
     }
 
     public void Dispose()

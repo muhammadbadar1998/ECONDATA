@@ -66,6 +66,14 @@ public class ImportFromSqliteTests : IDisposable
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private long SqliteScalar(string sql)
+    {
+        using var connection = _sqlite.OpenReadOnly();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     [Fact]
     public void ImportsRegistriesAndObservationsAndIsIdempotent()
     {
@@ -134,7 +142,39 @@ public class ImportFromSqliteTests : IDisposable
         Assert.Equal(26, summary.SourcesGold);
         Assert.Equal(3, summary.ObservationsSource);
         Assert.Equal(3, summary.ObservationsGold);
+        Assert.Equal(summary.AliasesSource, summary.AliasesGold);
+        Assert.Equal(summary.MembershipsSource, summary.MembershipsGold);
+        Assert.Equal(summary.SynonymsSource, summary.SynonymsGold);
+        Assert.Equal(summary.DerivedSource, summary.DerivedGold);
+        Assert.Equal(summary.RunsSource, summary.RunsGold);
+        Assert.NotEqual(0, summary.AliasesSource);
+        Assert.NotEqual(0, summary.MembershipsSource);
+        Assert.NotEqual(0, summary.SynonymsSource);
+        Assert.NotEqual(0, summary.DerivedSource);
+        Assert.NotEqual(0, summary.RunsSource);
+        Assert.Equal(
+            SqliteScalar("SELECT COUNT(*) FROM dbe_entities WHERE is_active = 1"),
+            Scalar("SELECT COUNT(*) FROM dbe_entities WHERE is_active = 1"));
         Assert.Empty(summary.MismatchKeys);
+    }
+
+    [Fact]
+    public void FailedImport_LeavesLiveGoldUntouched()
+    {
+        SeedSqlite();
+        Assert.True(_gold.ImportFromSqlite(_sqlite).IsMatch);
+        var before = Scalar("SELECT COUNT(*) FROM dbe_observations");
+
+        using (var connection = _sqlite.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP TABLE dbe_entity_aliases";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.ThrowsAny<Exception>(() => _gold.ImportFromSqlite(_sqlite));
+        Assert.True(_gold.IsReady);
+        Assert.Equal(before, Scalar("SELECT COUNT(*) FROM dbe_observations"));
     }
 
     [Fact]

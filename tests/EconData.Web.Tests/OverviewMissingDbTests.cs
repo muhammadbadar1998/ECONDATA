@@ -1,8 +1,10 @@
 using System.Net;
 using EconData.Core.Data;
+using EconData.Core.Lake;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Serilog;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -20,6 +22,11 @@ public class OverviewMissingDbTests
                 {
                     services.RemoveAll<SqliteConnectionFactory>();
                     services.AddSingleton(new SqliteConnectionFactory(path));
+                    services.RemoveAll<GoldTier>();
+                    services.AddSingleton(new GoldTier(
+                        Path.Combine(Path.GetTempPath(), "econdata-missing-gold-" + Guid.NewGuid().ToString("N"), "econdata.duckdb"),
+                        Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
+                        new LoggerConfiguration().CreateLogger()));
                 }));
 
             using var client = factory.CreateClient();

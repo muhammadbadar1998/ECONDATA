@@ -61,15 +61,25 @@ public static class LakeImportCommand
         {
             stdout.WriteLine($"entities      source {summary.EntitiesSource,-6} dry run: nothing written");
             stdout.WriteLine($"metrics       source {summary.MetricsSource,-6} dry run: nothing written");
+            stdout.WriteLine($"aliases       source {summary.AliasesSource,-6} dry run: nothing written");
+            stdout.WriteLine($"memberships   source {summary.MembershipsSource,-6} dry run: nothing written");
+            stdout.WriteLine($"synonyms      source {summary.SynonymsSource,-6} dry run: nothing written");
             stdout.WriteLine($"sources       source {summary.SourcesSource,-6} dry run: nothing written");
             stdout.WriteLine($"observations  source {summary.ObservationsSource,-6} dry run: nothing written");
+            stdout.WriteLine($"derived       source {summary.DerivedSource,-6} dry run: nothing written");
+            stdout.WriteLine($"runs          source {summary.RunsSource,-6} dry run: nothing written");
             return 0;
         }
 
         stdout.WriteLine($"entities      source {summary.EntitiesSource,-6} gold {summary.EntitiesGold,-6} {(summary.EntitiesMatch ? "ok" : "MISMATCH")}");
         stdout.WriteLine($"metrics       source {summary.MetricsSource,-6} gold {summary.MetricsGold,-6} {(summary.MetricsMatch ? "ok" : "MISMATCH")}");
+        stdout.WriteLine($"aliases       source {summary.AliasesSource,-6} gold {summary.AliasesGold,-6} {(summary.AliasesMatch ? "ok" : "MISMATCH")}");
+        stdout.WriteLine($"memberships   source {summary.MembershipsSource,-6} gold {summary.MembershipsGold,-6} {(summary.MembershipsMatch ? "ok" : "MISMATCH")}");
+        stdout.WriteLine($"synonyms      source {summary.SynonymsSource,-6} gold {summary.SynonymsGold,-6} {(summary.SynonymsMatch ? "ok" : "MISMATCH")}");
         stdout.WriteLine($"sources       source {summary.SourcesSource,-6} gold {summary.SourcesGold,-6} {(summary.SourcesMatch ? "ok" : "MISMATCH")}");
         stdout.WriteLine($"observations  source {summary.ObservationsSource,-6} gold {summary.ObservationsGold,-6} {(summary.ObservationsMatch ? "ok" : "MISMATCH")}");
+        stdout.WriteLine($"derived       source {summary.DerivedSource,-6} gold {summary.DerivedGold,-6} {(summary.DerivedMatch ? "ok" : "MISMATCH")}");
+        stdout.WriteLine($"runs          source {summary.RunsSource,-6} gold {summary.RunsGold,-6} {(summary.RunsMatch ? "ok" : "MISMATCH")}");
 
         if (!summary.IsMatch)
         {
