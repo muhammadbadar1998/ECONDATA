@@ -95,6 +95,20 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
   payloads (missing values, `.` marker, weekly dates).
 - Next: Slice 4 (Trading Economics calendar ingestion).
 
+## Commodities/inventories/calendar — Slice 4 calendar ingestion (complete locally)
+
+- `CalendarConfig` (country map/skip/windows), `TradingEconomicsParser`,
+  `TradingEconomicsCalendarSource` (keyed, skips without key), `EconomicEventStore`
+  (upsert on `(source, source_event_id)`, skips unseeded entities), `CalendarSyncService`
+  (30-day chunks, country mapping).
+- CLI `calendar sync [--from] [--to]` seeds entities, initializes the schema, and reports
+  fetched/mapped/stored/skipped; `TRADING_ECONOMICS_API_KEY` via `AppConfig`; `--from` flag
+  registered in the doc guard.
+- Evidence: 14 calendar tests pass; `verify.sh --enforce-coverage` -> 100% line/branch,
+  `verify: ok`; scratch CLI no-key run exit 0, `fetched=0 stored=0`, 0 event rows.
+- Live Trading Economics sync un-runnable (no key); parser/store/sync covered with fixtures.
+- Next: Slice 5 (calendar API, page, chat tool, runner job).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

@@ -394,7 +394,7 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 | D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | 29 tests pass; scratch DB: PCPS USD 82 series/32,440 obs/82 entities, index 110 series/43,656 obs, Eurostat total 37 series/4,892 obs (DEU monthly); 0 commodity codes registered as countries |
 | D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | Eurostat live 37 series/4,892 obs; EIA parse + weekly dates covered by canned tests; live EIA un-runnable (no `EIA_API_KEY`) |
 | D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | exit 0; WARN `FRED_API_KEY`/`EIA_API_KEY not set`; 0 observations stored |
-| D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | TODO |
+| D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | 14 tests pass; upsert idempotent + revisions update; 30-day chunking; CLI no-key exit 0 (`fetched=0 stored=0`, 0 rows); live TE un-runnable (no `TRADING_ECONOMICS_API_KEY`) |
 | D6 API/page/chat | Web tests + `curl /api/calendar` + page UAT | filters render, tool answers | TODO |
 | D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | TODO |
 | D7 lake parity | `lake status`, `lake rebuild` | monthly/weekly partitions reconcile | TODO |
