@@ -124,4 +124,113 @@ public class SchemaInitializerTests : IDisposable
     {
         Assert.False(new SchemaInitializer(_factory, _logger).Initialize(Path.Combine(_dbPath, "missing.sql")));
     }
+
+    private void CreateLegacyVocabularyTables()
+    {
+        using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE dbe_entities (
+                entity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_code TEXT NOT NULL UNIQUE,
+                entity_name TEXT NOT NULL,
+                entity_type TEXT NOT NULL DEFAULT 'country'
+                    CHECK (entity_type IN ('country', 'aggregate', 'region', 'custom')),
+                is_aggregate INTEGER NOT NULL DEFAULT 0,
+                parent_entity_id INTEGER REFERENCES dbe_entities(entity_id) ON DELETE SET NULL,
+                is_latest INTEGER NOT NULL DEFAULT 1,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            );
+            CREATE TABLE dbe_metrics (
+                metric_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                metric_code TEXT NOT NULL UNIQUE,
+                metric_name TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'historical' CHECK (category IN ('historical', 'forecast')),
+                frequency TEXT NOT NULL DEFAULT 'Annual' CHECK (frequency IN ('Annual', 'Quarterly', 'Monthly')),
+                base_unit TEXT NOT NULL,
+                unit_normalization TEXT,
+                description TEXT,
+                is_aggregatable INTEGER NOT NULL DEFAULT 0,
+                aggregation_method TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            );
+            INSERT INTO dbe_entities (entity_id, entity_code, entity_name, entity_type)
+                VALUES (7, 'USA', 'United States', 'country');
+            INSERT INTO dbe_metrics (metric_id, metric_code, metric_name, category, frequency, base_unit)
+                VALUES (5, 'gdp_usd', 'GDP', 'historical', 'Annual', 'Current US$');
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public void Initialize_MigratesLegacyVocabularyAndPreservesIds()
+    {
+        CreateLegacyVocabularyTables();
+
+        Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
+
+        using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+
+        using (var preserve = connection.CreateCommand())
+        {
+            preserve.CommandText =
+                "SELECT (SELECT metric_id FROM dbe_metrics WHERE metric_code = 'gdp_usd'), " +
+                "(SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA');";
+            using var reader = preserve.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal(5, reader.GetInt32(0));
+            Assert.Equal(7, reader.GetInt32(1));
+        }
+
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO dbe_entities (entity_code, entity_name, entity_type)
+                    VALUES ('COMM_TEST', 'Test Commodity', 'commodity');
+                INSERT INTO dbe_metrics (metric_code, metric_name, category, frequency, base_unit)
+                    VALUES ('test_daily', 'Test Daily', 'commodity', 'Daily', 'Index');
+                """;
+            Assert.Equal(2, insert.ExecuteNonQuery());
+        }
+
+        Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
+    }
+
+    [Fact]
+    public void Initialize_CreatesEconomicEventsWithUniquenessAndIndexes()
+    {
+        Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
+
+        using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        connection.Open();
+
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO dbe_entities (entity_code, entity_name, entity_type) VALUES ('USA', 'United States', 'country');
+                INSERT INTO dbe_economic_events (entity_id, source, source_event_id, event_name, release_ts)
+                    VALUES ((SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA'), 'TE', 'e1', 'CPI', '2026-01-01T13:30:00Z');
+                """;
+            insert.ExecuteNonQuery();
+        }
+
+        using (var duplicate = connection.CreateCommand())
+        {
+            duplicate.CommandText = """
+                INSERT INTO dbe_economic_events (entity_id, source, source_event_id, event_name, release_ts)
+                    VALUES ((SELECT entity_id FROM dbe_entities WHERE entity_code = 'USA'), 'TE', 'e1', 'CPI revised', '2026-01-01T13:30:00Z');
+                """;
+            Assert.Throws<SqliteException>(() => duplicate.ExecuteNonQuery());
+        }
+
+        using var indexes = connection.CreateCommand();
+        indexes.CommandText =
+            "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'dbe_economic_events' AND name LIKE 'idx_dbe_economic_events_%';";
+        Assert.Equal(3, Convert.ToInt32(indexes.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+    }
 }

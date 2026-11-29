@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS dbe_entities (
     entity_code TEXT NOT NULL UNIQUE,
     entity_name TEXT NOT NULL,
     entity_type TEXT NOT NULL DEFAULT 'country'
-        CHECK (entity_type IN ('country', 'aggregate', 'region', 'custom')),
+        CHECK (entity_type IN ('country', 'aggregate', 'region', 'custom', 'commodity')),
     is_aggregate INTEGER NOT NULL DEFAULT 0,
     parent_entity_id INTEGER REFERENCES dbe_entities(entity_id) ON DELETE SET NULL,
     is_latest INTEGER NOT NULL DEFAULT 1,
@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS dbe_metrics (
     metric_id INTEGER PRIMARY KEY AUTOINCREMENT,
     metric_code TEXT NOT NULL UNIQUE,
     metric_name TEXT NOT NULL,
-    category TEXT NOT NULL DEFAULT 'historical' CHECK (category IN ('historical', 'forecast')),
-    frequency TEXT NOT NULL DEFAULT 'Annual' CHECK (frequency IN ('Annual', 'Quarterly', 'Monthly')),
+    category TEXT NOT NULL DEFAULT 'historical' CHECK (category IN ('historical', 'forecast', 'commodity', 'inventory')),
+    frequency TEXT NOT NULL DEFAULT 'Annual' CHECK (frequency IN ('Annual', 'Quarterly', 'Monthly', 'Weekly', 'Daily')),
     base_unit TEXT NOT NULL,
     unit_normalization TEXT,
     description TEXT,
@@ -149,6 +149,45 @@ CREATE TABLE IF NOT EXISTS dbe_embeddings (
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_key ON dbe_embeddings(doc_key, doc_type);
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_hash ON dbe_embeddings(doc_hash);
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_model ON dbe_embeddings(embedding_model);
+
+-- dbe_economic_events: operational economic-calendar store (SQLite-only by design;
+-- deliberately excluded from bronze/silver/gold reconciliation).
+CREATE TABLE IF NOT EXISTS dbe_economic_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_id INTEGER NOT NULL REFERENCES dbe_entities(entity_id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    source_event_id TEXT NOT NULL,
+    event_name TEXT NOT NULL,
+    category TEXT,
+    release_ts TEXT NOT NULL,
+    reference_label TEXT,
+    reference_date TEXT,
+    importance INTEGER NOT NULL DEFAULT 0 CHECK (importance BETWEEN 0 AND 3),
+    actual_text TEXT,
+    previous_text TEXT,
+    revised_text TEXT,
+    forecast_text TEXT,
+    te_forecast_text TEXT,
+    actual_val REAL,
+    previous_val REAL,
+    revised_val REAL,
+    forecast_val REAL,
+    te_forecast_val REAL,
+    unit TEXT,
+    currency TEXT,
+    source_name TEXT,
+    source_url TEXT,
+    event_url TEXT,
+    ticker TEXT,
+    symbol TEXT,
+    date_span TEXT,
+    last_update TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    UNIQUE (source, source_event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_dbe_economic_events_entity_release ON dbe_economic_events(entity_id, release_ts);
+CREATE INDEX IF NOT EXISTS idx_dbe_economic_events_release ON dbe_economic_events(release_ts);
+CREATE INDEX IF NOT EXISTS idx_dbe_economic_events_importance ON dbe_economic_events(importance, release_ts);
 
 -- Latest metrics snapshot (long format)
 DROP VIEW IF EXISTS v_latest_metrics_snapshot;

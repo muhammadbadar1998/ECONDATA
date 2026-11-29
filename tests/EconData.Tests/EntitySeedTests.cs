@@ -18,9 +18,29 @@ public class EntitySeedTests
     {
         var seed = Load();
 
-        Assert.Equal(85, seed.Entities.Count);
-        Assert.Equal(113, seed.Aliases.Count);
+        Assert.Equal(219, seed.Entities.Count);
+        Assert.Equal(261, seed.Aliases.Count);
         Assert.Equal(96, seed.MembershipCount);
+    }
+
+    [Fact]
+    public void EveryAliasResolvesToASeededEntity()
+    {
+        var seed = Load();
+        var codes = seed.Entities.Select(entity => entity.EntityCode).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(seed.Aliases, alias => Assert.Contains(alias.EntityCode, codes));
+    }
+
+    [Fact]
+    public void SeedsCommodityEntitiesAndProviderAliases()
+    {
+        var seed = Load();
+
+        Assert.Contains(seed.Entities, entity => entity.EntityCode == "COMM_PALUM" && entity.EntityType == "commodity");
+        Assert.Contains(seed.Entities, entity => entity.EntityCode == "COMM_BRENT" && entity.EntityType == "commodity");
+        Assert.Contains(seed.Aliases, alias => alias is { Provider: "IMF", ProviderCode: "PALUM", EntityCode: "COMM_PALUM" });
+        Assert.Contains(seed.Aliases, alias => alias is { Provider: "Eurostat", ProviderCode: "DE", EntityCode: "DEU" });
     }
 
     [Fact]

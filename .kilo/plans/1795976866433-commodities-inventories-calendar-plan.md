@@ -1,9 +1,8 @@
 # Plan — Commodity prices, energy inventories, and global economic calendar
 
-Status: implementation-ready after Slice 0. **main is currently red**: CI run 46295217327
-(`Merge pull request #4`) failed in `EconData.Web.Tests.WebReadModelTests.ExpiresAfterTtl`.
-The local checkout may predate that merge, so pull `origin/main` first. Slice 0 restores a
-green baseline before any feature work.
+Status: Slice 0 (PR #5) merged into `main` (`72b5e52`); Slice 1 foundation landed locally
+on `feat/commodities-inventories-calendar`. Baseline restored: build 0 warnings, coverage
+100% line/branch.
 Tier: **T2** (T3 for the WebReadModel single-flight fix, the SQLite CHECK migration, and
 multi-provider dispatch).
 Escalation trigger: the WebReadModel fix still fails under repeated/concurrent runs, the
@@ -390,8 +389,8 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 |---|---|---|---|
 | D0 CI recovery | `dotnet test ... --filter "FullyQualifiedName~WebReadModelTests"` (20x) + `bash scripts/verify.sh --enforce-coverage` | regression fails before fix, passes after; no collector warning | build 0 warnings; 415 Core + 167 Web pass; `ExpiresAfterTtl` 20/20; mutation (old ordering) fails `ExpiredEntry_ReloadsWhenLoadCompletesSynchronously`/`FailedLoad_IsNotCached`; coverage 100%/100%; `verify: ok`; collector warning gone |
 | D0 main CI | `gh run list --branch main --workflow ci --limit 1` | latest `main` run is success | TODO (pending Slice 0 PR merge) |
-| D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | TODO (implementation) |
-| D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | TODO |
+| D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | 6 passed (legacy rebuild idempotent, ids preserved, events unique/indexed); mutation (disable rebuild) fails; scratch `init-db`/`check-db` -> `integrity_check=ok; dbe_tables=16` |
+| D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | 21 passed; 47 metrics / 219 entities / 261 aliases; source keys unique; every alias and fixed entity resolves |
 | D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | TODO |
 | D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | TODO |
 | D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | TODO |

@@ -45,6 +45,29 @@ Plan of record: `.kilo/plans/1795976866433-commodities-inventories-calendar-plan
   restored clean.
 - Next: land the Slice 0 PR; only then start Slice 1 (schema/catalog foundation).
 
+## Commodities/inventories/calendar — Slice 1 foundation (complete locally)
+
+Plan: `.kilo/plans/1795976866433-commodities-inventories-calendar-plan.md`.
+Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
+
+- `MetricDefinition`: `entity_dimension`, `fixed_entity_code`, `entity_type`,
+  `dimension_filters`; `MetricsCatalog` rejects invalid entity_type, fixed+dimension
+  conflicts, and dimension filters on FRED/EIA series sources.
+- SQLite: entity vocabulary adds `commodity`; metric vocabulary adds `commodity`/
+  `inventory` categories and `Weekly`/`Daily` frequencies; new `dbe_economic_events`
+  table with `(source, source_event_id)` uniqueness and three indexes.
+- `SchemaInitializer` now rebuilds legacy `dbe_entities`/`dbe_metrics` (foreign-keys-off,
+  id-preserving) before the DDL script, dropping dependent views first; tiers_written is
+  migrated independently.
+- Config: 111 IMF PCPS commodity entities + 6 FRED benchmark commodities + 23 Eurostat
+  countries, 148 aliases, 21 metrics; new `config/calendar.json` (TE country map, skip list,
+  730/90-day windows).
+- Evidence (observed): build 0 warnings; 425 Core + 167 Web tests pass;
+  `verify.sh --enforce-coverage` -> 100.0% lines and branches, `verify: ok`;
+  mutation (disable metrics rebuild) fails `Initialize_MigratesLegacyVocabularyAndPreservesIds`;
+  scratch `init-db`/`check-db` -> integrity ok, 16 dbe tables.
+- Next: Slice 2 (DBnomics commodities/inventories extraction).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

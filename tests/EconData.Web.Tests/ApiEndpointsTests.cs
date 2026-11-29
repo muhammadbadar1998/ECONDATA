@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using EconData.Core.Analytics;
+using EconData.Core.Configuration;
+using EconData.Core.Entities;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
@@ -42,7 +44,7 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
         var coverage = await _client.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("/api/coverage");
 
         Assert.NotNull(coverage);
-        Assert.Equal(26, coverage!.Count);
+        Assert.Equal(MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")).Codes.Count, coverage!.Count);
         var gdpUsd = coverage.FirstOrDefault(c => c.MetricCode == "gdp_usd");
         Assert.NotNull(gdpUsd);
         Assert.NotNull(gdpUsd!.MinPeriod);
@@ -100,12 +102,12 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
     {
         var all = await _client.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("/api/entities?limit=1000");
         Assert.NotNull(all);
-        Assert.Equal(85, all!.Count);
+        Assert.Equal(EntitySeed.Load(TestPaths.ConfigFile("entities.json")).Entities.Count, all!.Count);
 
-        var usa = await _client.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("/api/entities?q=USA&limit=10");
+        var usa = await _client.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("/api/entities?q=CHN&limit=10");
         Assert.NotNull(usa);
         Assert.Single(usa!);
-        Assert.Equal("USA", usa![0].EntityCode);
+        Assert.Equal("CHN", usa![0].EntityCode);
     }
 
     [Fact]

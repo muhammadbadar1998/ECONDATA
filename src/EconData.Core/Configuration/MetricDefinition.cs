@@ -23,6 +23,20 @@ public sealed class MetricDefinition
     [JsonPropertyName("entity_scope")] public string EntityScope { get; init; } = "country";
     [JsonPropertyName("aggregation")] public string Aggregation { get; init; } = "none";
 
+    /// <summary>Dimension name whose value selects the entity (e.g. <c>COMMODITY</c>, <c>geo</c>).</summary>
+    [JsonPropertyName("entity_dimension")] public string EntityDimension { get; init; } = string.Empty;
+
+    /// <summary>Fixed canonical entity code for series that do not carry an entity dimension.</summary>
+    [JsonPropertyName("fixed_entity_code")] public string FixedEntityCode { get; init; } = string.Empty;
+
+    /// <summary>Entity type seeded for this metric: <c>country</c> (default) or <c>commodity</c>.</summary>
+    [JsonPropertyName("entity_type")] public string EntityType { get; init; } = "country";
+
+    /// <summary>Fixed provider dimension filters (DBnomics-style) applied when fetching the metric.</summary>
+    [JsonPropertyName("dimension_filters")]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> DimensionFilters { get; init; }
+        = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
     /// <summary>Base unit, falling back to the display unit when unset (matches the Python loader).</summary>
     public string EffectiveBaseUnit => string.IsNullOrEmpty(BaseUnit) ? Unit : BaseUnit;
 }

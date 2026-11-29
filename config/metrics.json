@@ -571,6 +571,601 @@
       "start_year": 1990,
       "end_year": 2026,
       "aggregation": "mean"
+    },
+    {
+      "metric_code": "commodity_price_usd",
+      "metric_name": "IMF Primary Commodity Price (USD)",
+      "category": "commodity",
+      "provider": "IMF",
+      "dataset": "PCPS",
+      "indicator_code": "PCPS:USD",
+      "unit": "USD",
+      "base_unit": "USD",
+      "frequency": "Monthly",
+      "dimension_key": "COMMODITY",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "commodity price",
+        "world price",
+        "primary commodity"
+      ],
+      "description": "Monthly IMF Primary Commodity Price System price in US dollars per commodity.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "entity_dimension": "COMMODITY",
+      "dimension_filters": {
+        "FREQ": [
+          "M"
+        ],
+        "REF_AREA": [
+          "W00"
+        ],
+        "UNIT_MEASURE": [
+          "USD"
+        ]
+      }
+    },
+    {
+      "metric_code": "commodity_price_index",
+      "metric_name": "IMF Primary Commodity Price Index",
+      "category": "commodity",
+      "provider": "IMF",
+      "dataset": "PCPS",
+      "indicator_code": "PCPS:IX",
+      "unit": "Index",
+      "base_unit": "Index",
+      "frequency": "Monthly",
+      "dimension_key": "COMMODITY",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "commodity index",
+        "price index"
+      ],
+      "description": "Monthly IMF Primary Commodity Price System index per commodity.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "entity_dimension": "COMMODITY",
+      "dimension_filters": {
+        "FREQ": [
+          "M"
+        ],
+        "REF_AREA": [
+          "W00"
+        ],
+        "UNIT_MEASURE": [
+          "IX"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_total",
+      "metric_name": "EU Oil Stocks, Total",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4000:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Total on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4000"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_crude",
+      "metric_name": "EU Oil Stocks, Crude",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4100_TOT:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Crude on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4100_TOT"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_products",
+      "metric_name": "EU Oil Stocks, Products",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4600:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Products on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4600"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_gasoline",
+      "metric_name": "EU Oil Stocks, Gasoline",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4652:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Gasoline on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4652"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_diesel",
+      "metric_name": "EU Oil Stocks, Diesel/Gasoil",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4671:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Diesel/Gasoil on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4671"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_stocks_jet",
+      "metric_name": "EU Oil Stocks, Jet Fuel",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oilm",
+      "indicator_code": "nrg_stk_oilm:STKCL_NAT:O4661:THS_T",
+      "unit": "Thousand tonnes",
+      "base_unit": "Thousand tonnes",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "oil stock",
+        "petroleum stock",
+        "stocks"
+      ],
+      "description": "EU Oil Stocks, Jet Fuel on national territory (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STKCL_NAT"
+        ],
+        "siec": [
+          "O4661"
+        ],
+        "unit": [
+          "THS_T"
+        ]
+      }
+    },
+    {
+      "metric_code": "eu_oil_emergency_stocks_days",
+      "metric_name": "EU Emergency Oil Stocks (days equivalent)",
+      "category": "inventory",
+      "provider": "Eurostat",
+      "dataset": "nrg_stk_oem",
+      "indicator_code": "nrg_stk_oem:STK_EUE_DIR:NR",
+      "unit": "Days",
+      "base_unit": "Days",
+      "frequency": "Monthly",
+      "dimension_key": "geo",
+      "entity_scope": "country",
+      "synonyms": [
+        "emergency stock",
+        "strategic reserve"
+      ],
+      "description": "Emergency oil stocks in days of equivalent consumption (Eurostat).",
+      "start_year": 1960,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "entity_dimension": "geo",
+      "dimension_filters": {
+        "freq": [
+          "M"
+        ],
+        "stk_flow": [
+          "STK_EUE_DIR"
+        ],
+        "unit": [
+          "NR"
+        ]
+      }
+    },
+    {
+      "metric_code": "brent_crude_price_daily",
+      "metric_name": "Brent Crude Oil Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "DCOILBRENTEU",
+      "unit": "USD/barrel",
+      "base_unit": "USD/barrel",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "brent crude oil price"
+      ],
+      "description": "Brent Crude Oil Price (daily) from FRED series DCOILBRENTEU.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_BRENT"
+    },
+    {
+      "metric_code": "wti_crude_price_daily",
+      "metric_name": "WTI Crude Oil Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "DCOILWTICO",
+      "unit": "USD/barrel",
+      "base_unit": "USD/barrel",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "wti crude oil price"
+      ],
+      "description": "WTI Crude Oil Price (daily) from FRED series DCOILWTICO.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_WTI"
+    },
+    {
+      "metric_code": "henry_hub_gas_price_daily",
+      "metric_name": "Henry Hub Natural Gas Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "DHHNGSP",
+      "unit": "USD/MMBtu",
+      "base_unit": "USD/MMBtu",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "henry hub natural gas price"
+      ],
+      "description": "Henry Hub Natural Gas Price (daily) from FRED series DHHNGSP.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_HENRY_HUB"
+    },
+    {
+      "metric_code": "us_gulf_gasoline_price_daily",
+      "metric_name": "US Gulf Coast Gasoline Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "DGASUSGULF",
+      "unit": "USD/gallon",
+      "base_unit": "USD/gallon",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "us gulf coast gasoline price"
+      ],
+      "description": "US Gulf Coast Gasoline Price (daily) from FRED series DGASUSGULF.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_US_GASOLINE"
+    },
+    {
+      "metric_code": "ny_heating_oil_price_daily",
+      "metric_name": "New York Harbor Heating Oil Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "DHOILNYH",
+      "unit": "USD/gallon",
+      "base_unit": "USD/gallon",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "new york harbor heating oil price"
+      ],
+      "description": "New York Harbor Heating Oil Price (daily) from FRED series DHOILNYH.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_US_HEATING_OIL"
+    },
+    {
+      "metric_code": "gold_price_daily",
+      "metric_name": "Gold Price (daily)",
+      "category": "commodity",
+      "provider": "FRED",
+      "dataset": "series",
+      "indicator_code": "GOLDPMGBD228NLBM",
+      "unit": "USD/troy ounce",
+      "base_unit": "USD/troy ounce",
+      "frequency": "Daily",
+      "dimension_key": "entity",
+      "entity_scope": "commodity",
+      "synonyms": [
+        "gold price"
+      ],
+      "description": "Gold Price (daily) from FRED series GOLDPMGBD228NLBM.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "commodity",
+      "fixed_entity_code": "COMM_GOLD"
+    },
+    {
+      "metric_code": "us_crude_oil_stocks",
+      "metric_name": "US Crude Oil Inventories (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "PET.WCESTUS1.W",
+      "unit": "MBBL",
+      "base_unit": "MBBL",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us crude oil inventories"
+      ],
+      "description": "US Crude Oil Inventories (weekly) from EIA v2 series PET.WCESTUS1.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
+    },
+    {
+      "metric_code": "us_gasoline_stocks",
+      "metric_name": "US Gasoline Inventories (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "PET.WGTSTUS1.W",
+      "unit": "MBBL",
+      "base_unit": "MBBL",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us gasoline inventories"
+      ],
+      "description": "US Gasoline Inventories (weekly) from EIA v2 series PET.WGTSTUS1.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
+    },
+    {
+      "metric_code": "us_distillate_stocks",
+      "metric_name": "US Distillate Inventories (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "PET.WDISTUS1.W",
+      "unit": "MBBL",
+      "base_unit": "MBBL",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us distillate inventories"
+      ],
+      "description": "US Distillate Inventories (weekly) from EIA v2 series PET.WDISTUS1.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
+    },
+    {
+      "metric_code": "us_spr_stocks",
+      "metric_name": "US Strategic Petroleum Reserve (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "PET.WCSSTUS1.W",
+      "unit": "MBBL",
+      "base_unit": "MBBL",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us strategic petroleum reserve"
+      ],
+      "description": "US Strategic Petroleum Reserve (weekly) from EIA v2 series PET.WCSSTUS1.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
+    },
+    {
+      "metric_code": "us_cushing_stocks",
+      "metric_name": "US Cushing Crude Stocks (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "PET.W_EPC0_SAX_YCUOK_MBBL.W",
+      "unit": "MBBL",
+      "base_unit": "MBBL",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us cushing crude stocks"
+      ],
+      "description": "US Cushing Crude Stocks (weekly) from EIA v2 series PET.W_EPC0_SAX_YCUOK_MBBL.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
+    },
+    {
+      "metric_code": "us_lower48_gas_storage",
+      "metric_name": "US Lower-48 Natural Gas Storage (weekly)",
+      "category": "inventory",
+      "provider": "EIA",
+      "dataset": "seriesid",
+      "indicator_code": "NG.NW2_EPG0_SWO_R48_BCF.W",
+      "unit": "BCF",
+      "base_unit": "BCF",
+      "frequency": "Weekly",
+      "dimension_key": "entity",
+      "entity_scope": "country",
+      "synonyms": [
+        "us lower-48 natural gas storage"
+      ],
+      "description": "US Lower-48 Natural Gas Storage (weekly) from EIA v2 series NG.NW2_EPG0_SWO_R48_BCF.W.",
+      "start_year": 1990,
+      "end_year": 2060,
+      "aggregation": "none",
+      "entity_type": "country",
+      "fixed_entity_code": "USA"
     }
   ]
 }

@@ -60,7 +60,7 @@ public class AnalyticsServiceTests : IDisposable
     {
         var coverage = _analytics.GetMetricCoverage();
 
-        Assert.Equal(26, coverage.Count);
+        Assert.Equal(MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")).Codes.Count, coverage.Count);
         var gdpUsd = coverage.FirstOrDefault(c => c.MetricCode == "gdp_usd");
         Assert.NotNull(gdpUsd);
         Assert.NotNull(gdpUsd!.MinPeriod);
@@ -155,11 +155,11 @@ public class AnalyticsServiceTests : IDisposable
     public void GetEntities_ReturnsSeedEntitiesAndFilters()
     {
         var all = _analytics.GetEntities(null, null, 1000);
-        Assert.Equal(85, all.Count);
+        Assert.Equal(EntitySeed.Load(TestPaths.ConfigFile("entities.json")).Entities.Count, all.Count);
 
-        var usa = _analytics.GetEntities("USA", null, 10);
+        var usa = _analytics.GetEntities("CHN", null, 10);
         Assert.Single(usa);
-        Assert.Equal("USA", usa[0].EntityCode);
+        Assert.Equal("CHN", usa[0].EntityCode);
 
         var countryType = _analytics.GetEntities(null, "country", 1000);
         Assert.All(countryType, e => Assert.Equal("country", e.EntityType));
@@ -209,7 +209,7 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Equal(before.DerivedEntityCount + 1, after.DerivedEntityCount);
         Assert.Equal(before.DerivedObservationCount + 1, after.DerivedObservationCount);
 
-        var usa = Assert.Single(_analytics.GetEntities("USA", null, 10));
+        var usa = Assert.Single(_analytics.GetEntities("United States", null, 10));
         Assert.Equal(4, usa.ObservationCount);
     }
 
@@ -331,9 +331,9 @@ public class AnalyticsServiceTests : IDisposable
     [Fact]
     public void Entities_FilterByCodeAndName()
     {
-        var byCode = _analytics.GetEntities("USA", null, 10);
+        var byCode = _analytics.GetEntities("CHN", null, 10);
         Assert.Single(byCode);
-        Assert.Equal("USA", byCode[0].EntityCode);
+        Assert.Equal("CHN", byCode[0].EntityCode);
 
         var byName = _analytics.GetEntities("United States", null, 10);
         Assert.Single(byName);

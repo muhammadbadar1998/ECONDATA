@@ -15,9 +15,10 @@ public class VectorDocumentTests
     [Fact]
     public void BuildMetricDocumentsIncludesNameSynonymsAndMetadata()
     {
-        var documents = Vectorizer.BuildMetricDocuments(MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")));
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var documents = Vectorizer.BuildMetricDocuments(catalog);
 
-        Assert.Equal(26, documents.Count);
+        Assert.Equal(catalog.Codes.Count, documents.Count);
         var gdp = documents.Single(document => document.DocKey == "gdp_usd");
         Assert.Equal("metric", gdp.DocType);
         Assert.Contains("Gross Domestic Product", gdp.Content);
