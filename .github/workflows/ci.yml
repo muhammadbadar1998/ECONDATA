@@ -5,8 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  build-test:
+    name: build & test (coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,12 +22,50 @@ jobs:
       # global.json pins 11.0.100 with rollForward: latestFeature.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          global-json-file: global.json
 
       # Vendored sqlite-vec ships native/sqlite-vec/linux-x64, so the real
       # extension loads on this runner; no Ollama or network is required.
       - name: Build, test, format
         run: bash scripts/verify.sh --enforce-coverage
 
-      - name: Verification ledger
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -d output/coverage ]; then
+            {
+              echo "### Coverage by assembly"
+              echo '```'
+              python3 scripts/coverage.py --reports output/coverage || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: output/coverage
+          if-no-files-found: warn
+
+  ledger:
+    name: verification ledger
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check verification ledgers
         run: bash scripts/check-ledger.sh
+
+  ui:
+    name: browser tests (playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Browser tests
+        run: bash scripts/verify-ui.sh
