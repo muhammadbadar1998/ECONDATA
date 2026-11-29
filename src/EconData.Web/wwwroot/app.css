@@ -73,3 +73,16 @@ h1:focus {
 .mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+.virtual-scroll {
+    height: 60vh;
+    overflow-y: auto;
+}
+
+.runner-log {
+    max-height: 320px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+}

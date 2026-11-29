@@ -14,6 +14,7 @@ using EconData.Core.Rag;
 using EconData.Web.Components;
 using EconData.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NLog;
@@ -131,23 +132,34 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+        new[] { "text/csv", "image/svg+xml" });
+});
 
 var app = builder.Build();
 app.Lifetime.ApplicationStopped.Register(logging.Dispose);
 
 _ = app.Services.GetRequiredService<AnalyticsService>();
 
+app.UseResponseCompression();
+
 app.Use(async (context, next) =>
 {
     var started = System.Diagnostics.Stopwatch.GetTimestamp();
     await next(context).ConfigureAwait(false);
     var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-    logger.Info(
-        "HTTP {Method} {Path} -> {Status} in {Elapsed:0.0} ms",
-        context.Request.Method,
-        context.Request.Path,
-        context.Response.StatusCode,
-        elapsed);
+    if (HttpLogFilter.ShouldLog(context.Request.Path))
+    {
+        logger.Info(
+            "HTTP {Method} {Path} -> {Status} in {Elapsed:0.0} ms",
+            context.Request.Method,
+            context.Request.Path,
+            context.Response.StatusCode,
+            elapsed);
+    }
 });
 
 if (!app.Environment.IsDevelopment())

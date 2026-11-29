@@ -11,6 +11,11 @@
 
 <h1>Dashboard Builder</h1>
 
+<div id="dashboard-assets"
+     data-gridstack="@Assets["vendor/gridstack/gridstack-all.js"]"
+     data-echarts="@Assets["vendor/echarts/echarts.min.js"]"
+     data-dashboard="@Assets["js/dashboard.js"]"></div>
+
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button class="btn btn-primary" @onclick="RefreshDataAsync" disabled="@_loading">Refresh data</button>
     <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving)">
@@ -348,10 +353,11 @@ else
     {
         try
         {
-            _metrics = await Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics")
-                ?? Array.Empty<MetricItem>();
-            _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000")
-                ?? Array.Empty<EntitySummary>();
+            var metrics = Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics");
+            var entities = Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
+            await Task.WhenAll(metrics, entities);
+            _metrics = await metrics ?? Array.Empty<MetricItem>();
+            _entities = await entities ?? Array.Empty<EntitySummary>();
         }
         catch (Exception ex)
         {
@@ -778,7 +784,18 @@ else
     {
         try
         {
-            return await JS.InvokeAsync<IJSObjectReference>("import", "/js/dashboard.js");
+            var loader = await JS.InvokeAsync<IJSObjectReference>("import", Assets["js/asset-loader.js"]);
+            string dashboardUrl;
+            try
+            {
+                dashboardUrl = await loader.InvokeAsync<string>("loadDashboardFromPage", "dashboard-assets");
+            }
+            finally
+            {
+                await loader.DisposeAsync();
+            }
+
+            return await JS.InvokeAsync<IJSObjectReference>("import", dashboardUrl);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {

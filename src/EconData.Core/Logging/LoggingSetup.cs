@@ -61,7 +61,7 @@ public static class LoggingSetup
         {
             FileName = datedPath,
             Layout = LogTemplate,
-            KeepFileOpen = false,
+            KeepFileOpen = true,
         };
         config.AddRule(minimum, LogLevel.Fatal, dated);
 
@@ -71,7 +71,7 @@ public static class LoggingSetup
             Layout = LogTemplate,
             ArchiveAboveSize = MaxLatestBytes,
             MaxArchiveFiles = LatestBackupCount,
-            KeepFileOpen = false,
+            KeepFileOpen = true,
         };
         config.AddRule(minimum, LogLevel.Fatal, latest);
 
@@ -82,7 +82,7 @@ public static class LoggingSetup
             ArchiveEvery = FileArchivePeriod.Day,
             ArchiveAboveSize = MaxSolutionBytes,
             MaxArchiveFiles = SolutionBackupCount,
-            KeepFileOpen = false,
+            KeepFileOpen = true,
         };
         config.AddRule(minimum, LogLevel.Fatal, solution);
 

@@ -20,7 +20,10 @@
 
 @if (_softError is not null || _pollError is not null)
 {
-    <div class="alert alert-warning">@(_softError ?? _pollError)</div>
+    <div class="alert alert-warning d-flex justify-content-between align-items-center">
+        <span>@(_softError ?? _pollError)</span>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="StartPolling" disabled="@IsRunning">Retry live updates</button>
+    </div>
 }
 
 <div class="row g-3 mb-4">
@@ -166,10 +169,12 @@
         }
         else
         {
-            <pre class="bg-dark text-light p-3 rounded mb-0" style="max-height: 320px; overflow-y: auto;">@foreach (var entry in _logs)
+            <div class="runner-log bg-dark text-light p-3 rounded mb-0">
+                @foreach (var entry in _logs)
                 {
-                    @($"{entry.Timestamp.ToLocalTime():HH:mm:ss} [{entry.Level}] {entry.Message}\n")
-                }</pre>
+                    <div class="runner-log-line" @key="entry.Sequence">@($"{entry.Timestamp.ToLocalTime():HH:mm:ss} [{entry.Level}] {entry.Message}")</div>
+                }
+            </div>
         }
     </div>
 </div>
@@ -239,14 +244,15 @@
     private string? _pollError;
     private long _lastSequence;
     private string? _logJobId;
+    private string? _lastStatusSignature;
+    private bool _wasRunning;
     private CancellationTokenSource? _pollCts;
 
     private bool IsRunning => _status?.State == JobState.Running;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadMetricsAsync();
-        await LoadRunsAsync();
+        await Task.WhenAll(LoadMetricsAsync(), LoadRunsAsync());
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -257,68 +263,148 @@
         }
 
         _rendered = true;
-        _pollCts = new CancellationTokenSource();
-        _ = PollLoopAsync(_pollCts.Token);
+        StartPolling();
     }
 
-    private async Task PollLoopAsync(CancellationToken cancellationToken)
+    // Live updates only run while a job is active. The first tick adopts a job that
+    // was already running when the page loaded; after that the loop stops at the
+    // first non-running snapshot (so an idle Runner makes no requests).
+    private void StartPolling()
     {
-        while (!cancellationToken.IsCancellationRequested)
+        _pollCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _pollCts = cts;
+        _ = PollLoopAsync(cts);
+    }
+
+    private async Task PollLoopAsync(CancellationTokenSource cts)
+    {
+        var cancellationToken = cts.Token;
+        try
         {
-            try
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(750));
+            while (!cancellationToken.IsCancellationRequested)
             {
-                var status = await Http.GetFromJsonAsync<JobStatus>("api/jobs/current", cancellationToken);
-                if (status is not null)
+                var running = await RefreshAsync(cancellationToken);
+                if (!running || !await timer.WaitForNextTickAsync(cancellationToken))
                 {
-                    _status = status;
-                    if (!string.IsNullOrEmpty(status.JobId) && status.JobId != _logJobId)
-                    {
-                        _logJobId = status.JobId;
-                        _lastSequence = 0;
-                        _logs.Clear();
-                    }
-
-                    if (!string.IsNullOrEmpty(status.JobId))
-                    {
-                        var fresh = await Http.GetFromJsonAsync<List<LogEntry>>(
-                            $"api/jobs/{status.JobId}/log?since={_lastSequence}",
-                            cancellationToken) ?? new List<LogEntry>();
-                        if (fresh.Count > 0)
-                        {
-                            _logs.AddRange(fresh);
-                            _lastSequence = fresh[^1].Sequence;
-                            if (_logs.Count > MaxLogLines)
-                            {
-                                _logs.RemoveRange(0, _logs.Count - MaxLogLines);
-                            }
-                        }
-                    }
-
-                    _pollError = null;
+                    return;
                 }
-
-                await InvokeAsync(StateHasChanged);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "Runner page operation failed.");
-                _pollError = $"Live updates unavailable: {ex.Message}";
-                await InvokeAsync(StateHasChanged);
-            }
-
-            try
-            {
-                await Task.Delay(750, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Disposed or superseded by a newer poll loop.
+        }
+        finally
+        {
+            if (ReferenceEquals(_pollCts, cts))
+            {
+                _pollCts = null;
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private async Task<bool> RefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var statusTask = Http.GetFromJsonAsync<JobStatus>("api/jobs/current", cancellationToken);
+            var logTask = string.IsNullOrEmpty(_logJobId)
+                ? Task.FromResult<List<LogEntry>?>(null)
+                : Http.GetFromJsonAsync<List<LogEntry>>(
+                    $"api/jobs/{_logJobId}/log?since={_lastSequence}",
+                    cancellationToken);
+
+            var status = await statusTask;
+            if (status is null)
+            {
+                _pollError = null;
+                return false;
+            }
+
+            var fresh = await logTask;
+            if (!string.IsNullOrEmpty(status.JobId) && status.JobId != _logJobId)
+            {
+                _logJobId = status.JobId;
+                _lastSequence = 0;
+                _logs.Clear();
+                fresh = await Http.GetFromJsonAsync<List<LogEntry>>(
+                    $"api/jobs/{status.JobId}/log?since=0",
+                    cancellationToken);
+            }
+
+            var changed = ApplyStatus(status);
+            if (fresh is { Count: > 0 })
+            {
+                _logs.AddRange(fresh);
+                _lastSequence = fresh[^1].Sequence;
+                if (_logs.Count > MaxLogLines)
+                {
+                    _logs.RemoveRange(0, _logs.Count - MaxLogLines);
+                }
+
+                changed = true;
+            }
+
+            _pollError = null;
+            if (_wasRunning && status.State != JobState.Running)
+            {
+                _wasRunning = false;
+                await LoadRunsAsync();
+            }
+
+            _wasRunning = status.State == JobState.Running;
+            if (changed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+
+            return status.State == JobState.Running;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Runner page operation failed.");
+            _pollError = $"Live updates unavailable: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+            return false;
+        }
+    }
+
+    private bool ApplyStatus(JobStatus status)
+    {
+        var signature = StatusSignature(status);
+        if (string.Equals(signature, _lastStatusSignature, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _lastStatusSignature = signature;
+        _status = status;
+        return true;
+    }
+
+    private static string StatusSignature(JobStatus status)
+    {
+        var steps = string.Concat(status.Steps.Select(step => $"{step.Index}:{step.State}:{step.Upserted};"));
+        return string.Join(
+            '|',
+            status.JobId,
+            status.State,
+            status.Phase,
+            status.Message,
+            status.Error,
+            status.Current,
+            status.Total,
+            status.StartedAt,
+            status.FinishedAt,
+            steps);
     }
 
     private async Task LoadMetricsAsync()
@@ -373,6 +459,7 @@
             {
                 _softError = null;
                 response.EnsureSuccessStatusCode();
+                StartPolling();
             }
         }
         catch (Exception ex)
@@ -439,6 +526,5 @@
     public void Dispose()
     {
         _pollCts?.Cancel();
-        _pollCts?.Dispose();
     }
 }

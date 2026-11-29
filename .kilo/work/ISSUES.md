@@ -2,7 +2,13 @@
 
 ## Open
 
-None.
+- **UI latency budgets not yet met (planned P1).** Baseline on 1M observations: coverage
+  p95 251 ms (budget 150), entities 866 ms (budget 200), snapshot 855 ms (budget 50).
+  These require the query rewrites in P1 (deliverable 8) and the cached read model
+  (deliverable 7) from `.kilo/plans/1795969096587-ui-performance-strategy.md`.
+- **Runner idle-poll and bounded-DOM checks are manual.** No live-circuit/Playwright
+  harness (decision 1a), so those ledger rows are verified by code reading + the manual
+  UI checklist, not an automated test.
 
 ## Accepted gaps
 

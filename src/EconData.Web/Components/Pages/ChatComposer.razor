@@ -1,0 +1,60 @@
+﻿<div class="card">
+    <div class="card-body d-flex gap-2">
+        <input id="question" class="form-control flex-fill"
+               value="@_question"
+               placeholder="e.g. What is the latest US GDP? or What is GDP?"
+               @oninput="OnInput"
+               @onkeypress="HandleKeyPress" />
+        <button class="btn btn-primary" @onclick="AskAsync" disabled="@IsAsking">
+            @(IsAsking ? "Asking..." : "Ask")
+        </button>
+    </div>
+</div>
+
+@code {
+    private string _question = string.Empty;
+    private bool _skipNextRender;
+
+    [Parameter] public bool IsAsking { get; set; }
+
+    [Parameter] public EventCallback<string> OnAsk { get; set; }
+
+    private void OnInput(ChangeEventArgs args)
+    {
+        _question = args.Value?.ToString() ?? string.Empty;
+        // Keep the keystroke local: the value is already in the DOM, so skipping the
+        // render avoids diffing the transcript on every character.
+        _skipNextRender = true;
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !IsAsking && !string.IsNullOrWhiteSpace(_question))
+        {
+            await AskAsync();
+        }
+    }
+
+    private async Task AskAsync()
+    {
+        var question = _question.Trim();
+        if (IsAsking || question.Length == 0)
+        {
+            return;
+        }
+
+        _question = string.Empty;
+        await OnAsk.InvokeAsync(question);
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (_skipNextRender)
+        {
+            _skipNextRender = false;
+            return false;
+        }
+
+        return true;
+    }
+}

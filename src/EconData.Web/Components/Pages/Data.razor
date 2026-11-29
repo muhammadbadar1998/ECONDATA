@@ -50,9 +50,9 @@
     {
         <p class="empty-state">No observations found for this entity/metric combination.</p>
     }
-    else
+    else if (_series is { } series)
     {
-        <div class="table-responsive">
+        <div class="virtual-scroll table-responsive">
             <table class="table table-striped table-hover">
                 <thead>
                     <tr>
@@ -63,15 +63,14 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var point in _series)
-                    {
-                        <tr>
+                    <Virtualize Items="series" Context="point" SpacerElement="tr">
+                        <tr @key="point">
                             <td>@point.Period</td>
                             <td>@point.Value</td>
                             <td>@(point.Unit ?? "")</td>
                             <td class="mono">@(point.PeriodStr ?? "")</td>
                         </tr>
-                    }
+                    </Virtualize>
                 </tbody>
             </table>
         </div>
@@ -130,7 +129,7 @@
     private IReadOnlyList<MetricCoverage>? _coverage;
     private string? _selectedEntity;
     private string? _selectedMetric;
-    private IReadOnlyList<SeriesPoint>? _series;
+    private List<SeriesPoint>? _series;
     private IReadOnlyList<LatestSnapshotRow>? _snapshot;
     private string? _error;
 
@@ -153,8 +152,11 @@
     {
         try
         {
-            _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
-            _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+            var entities = Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
+            var coverage = Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+            await Task.WhenAll(entities, coverage);
+            _entities = await entities;
+            _coverage = await coverage;
             _error = null;
             Logger.Info("Catalog loaded: {Entities} entities, {Metrics} metrics.", _entities?.Count, _coverage?.Count);
         }
@@ -177,8 +179,11 @@
         _error = null;
         try
         {
-            _series = await Http.GetFromJsonAsync<IReadOnlyList<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}");
-            _snapshot = await Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}&limit=10");
+            var series = Http.GetFromJsonAsync<List<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}");
+            var snapshot = Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}&limit=10");
+            await Task.WhenAll(series, snapshot);
+            _series = await series;
+            _snapshot = await snapshot;
             Logger.Info("Loaded data for {Entity}/{Metric}: {Series} series points, {Snapshot} snapshot rows.", _selectedEntity, _selectedMetric, _series?.Count, _snapshot?.Count);
         }
         catch (Exception ex)

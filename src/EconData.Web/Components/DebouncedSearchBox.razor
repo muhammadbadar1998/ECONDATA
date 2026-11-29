@@ -1,0 +1,49 @@
+<input type="text" class="form-control" placeholder="@Placeholder"
+       value="@_value" @oninput="OnInputAsync" />
+
+@implements IDisposable
+
+@code {
+    private string _value = string.Empty;
+    private CancellationTokenSource? _debounceCts;
+
+    [Parameter] public string Value { get; set; } = string.Empty;
+
+    [Parameter] public string Placeholder { get; set; } = string.Empty;
+
+    [Parameter] public int DebounceMilliseconds { get; set; } = 300;
+
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(_value, Value, StringComparison.Ordinal))
+        {
+            _value = Value;
+        }
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs args)
+    {
+        _value = args.Value?.ToString() ?? string.Empty;
+        _debounceCts?.Cancel();
+        _debounceCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _debounceCts = cts;
+        try
+        {
+            await Task.Delay(DebounceMilliseconds, cts.Token);
+            await ValueChanged.InvokeAsync(_value);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke.
+        }
+    }
+
+    public void Dispose()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts?.Dispose();
+    }
+}

@@ -52,23 +52,12 @@
     </div>
 </div>
 
-<div class="card">
-    <div class="card-body d-flex gap-2">
-        <input id="question" class="form-control flex-fill"
-               @bind="_question" @bind:event="oninput"
-               placeholder="e.g. What is the latest US GDP? or What is GDP?"
-               @onkeypress="HandleKeyPress" />
-        <button class="btn btn-primary" @onclick="AskAsync" disabled="@(_isAsking || string.IsNullOrWhiteSpace(_question))">
-            @(_isAsking ? "Asking..." : "Ask")
-        </button>
-    </div>
-</div>
+<ChatComposer IsAsking="@_isAsking" OnAsk="@AskAsync" />
 
 @code {
     private enum ChatStatus { Idle, Loading }
 
     private ChatStatus _status = ChatStatus.Idle;
-    private string _question = string.Empty;
     private string? _error;
     private bool _isAsking;
     private readonly List<TranscriptTurn> _transcript = new();
@@ -78,20 +67,13 @@
         _transcript.Add(new TranscriptTurn("assistant", "Ask me about the catalog — e.g. \"What is the latest US GDP?\" or \"What is GDP?\"", "subjective", Array.Empty<string>()));
     }
 
-    private async Task HandleKeyPress(KeyboardEventArgs args)
+    private async Task AskAsync(string question)
     {
-        if (args.Key == "Enter" && !_isAsking && !string.IsNullOrWhiteSpace(_question))
+        if (_isAsking || string.IsNullOrWhiteSpace(question))
         {
-            await AskAsync();
+            return;
         }
-    }
 
-    private async Task AskAsync()
-    {
-        if (_isAsking || string.IsNullOrWhiteSpace(_question)) return;
-
-        var question = _question.Trim();
-        _question = string.Empty;
         _isAsking = true;
         _status = ChatStatus.Loading;
         _error = null;

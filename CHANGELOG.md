@@ -6,6 +6,13 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **UI responsiveness.** Dashboard Builder now lazy-loads GridStack/ECharts (they are no
+  longer served on every page); the Runner polls only while a job is running and renders
+  only when status/log changes; large Data/Entities tables virtualize; Chat input and
+  entity search are isolated/debounced; independent page sections load in parallel.
+- **Compression and logging noise.** Responses are Brotli/Gzip compressed; HTTP logging
+  skips static assets and Runner job-poll routes; NLog file targets keep files open
+  instead of reopening per record.
 - Migrated to **C# 15 / .NET 11** (`net11.0`, SDK `11.0.100`). Target framework,
   language version, nullable, and analyzer settings now live only in
   `Directory.Build.props`; Microsoft runtime packages are on 11.0.0.
@@ -13,6 +20,9 @@ All notable changes to this project are documented here. Format loosely follows
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
 ### Added
+- `scripts/perf/seed.py` + `scripts/perf/measure.sh`: a reproducible UI/API performance
+  harness (≥1M synthetic observations, p50/p95 per endpoint, HTML bytes, dashboard-script
+  count).
 - **NLog** replaces Serilog. Every component appends to `logs/econdata.txt` in the
   solution root (day/size rolling) in addition to `output/logs/`; the CLI logs each
   command's success or exit code, the Web pipeline logs every HTTP request with status
