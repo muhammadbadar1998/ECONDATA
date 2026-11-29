@@ -180,6 +180,25 @@ public class JobServiceTests
         Assert.Equal(JobState.Cancelled, (await WaitForTerminalAsync(service)).State);
     }
 
+    [Fact]
+    public async Task Completion_InvokesInvalidationCallback()
+    {
+        var completed = 0;
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.Succeed };
+        var service = new JobService(executor, onCompleted: () => Interlocked.Increment(ref completed));
+
+        service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        await WaitForTerminalAsync(service);
+
+        var deadline = DateTimeOffset.UtcNow + Timeout;
+        while (Volatile.Read(ref completed) == 0 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(1, Volatile.Read(ref completed));
+    }
+
     private static async Task<JobStatus> WaitForTerminalAsync(JobService service)
     {
         var deadline = DateTimeOffset.UtcNow + Timeout;

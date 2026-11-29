@@ -1,6 +1,7 @@
 @page "/entities"
 @rendermode InteractiveServer
-@inject HttpClient Http
+@attribute [StreamRendering]
+@inject WebReadModel ReadModel
 @inject NLog.ILogger Logger
 @implements IDisposable
 
@@ -78,17 +79,11 @@ else if (_entities is { } entities)
     private int _limit = 500;
     private List<EntitySummary>? _entities;
     private string? _error;
-    private bool _rendered;
     private CancellationTokenSource? _loadCts;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!_rendered)
-        {
-            _rendered = true;
-            await LoadEntities();
-            StateHasChanged();
-        }
+        await LoadEntities();
     }
 
     private async Task OnSearchChanged(string value)
@@ -104,9 +99,7 @@ else if (_entities is { } entities)
         _loadCts = cts;
         try
         {
-            _entities = await Http.GetFromJsonAsync<List<EntitySummary>>(
-                $"api/entities?q={Uri.EscapeDataString(_searchQuery)}&type={Uri.EscapeDataString(_entityType)}&limit={_limit}",
-                cts.Token);
+            _entities = (await ReadModel.GetEntitiesAsync(_searchQuery, _entityType, _limit, cts.Token)).ToList();
             _error = null;
         }
         catch (OperationCanceledException)

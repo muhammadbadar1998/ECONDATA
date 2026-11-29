@@ -1,9 +1,9 @@
 @page "/"
 @rendermode InteractiveServer
-@inject HttpClient Http
+@attribute [StreamRendering]
+@inject WebReadModel ReadModel
 @inject NLog.ILogger Logger
 
-@using System.Text.Json
 @using EconData.Web.Services
 
 <PageTitle>Overview</PageTitle>
@@ -98,16 +98,11 @@ else
     private OverviewStats? _stats;
     private LakeStatus? _lake;
     private List<Tile> _tiles = new();
-    private IReadOnlyList<FreshnessDto>? _freshness;
+    private IReadOnlyList<FreshnessRecord>? _freshness;
     private string? _error;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!firstRender || _stats is not null)
-        {
-            return;
-        }
-
         await Task.WhenAll(LoadOverviewAsync(), LoadLakeAsync(), LoadFreshnessAsync());
     }
 
@@ -115,9 +110,9 @@ else
     {
         try
         {
-            _stats = await Http.GetFromJsonAsync<OverviewStats>("api/overview");
+            _stats = await ReadModel.GetOverviewAsync();
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        catch (Exception ex)
         {
             Logger.Warn(ex, "Overview page operation failed.");
             _error = $"Could not load the overview: {ex.Message}";
@@ -145,9 +140,9 @@ else
     {
         try
         {
-            _lake = await Http.GetFromJsonAsync<LakeStatus>("api/lake/status");
+            _lake = await ReadModel.GetLakeStatusAsync();
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        catch (Exception ex)
         {
             Logger.Warn(ex, "Overview page operation failed.");
         }
@@ -157,9 +152,9 @@ else
     {
         try
         {
-            _freshness = await Http.GetFromJsonAsync<IReadOnlyList<FreshnessDto>>("api/analytics/freshness");
+            _freshness = await ReadModel.GetFreshnessAsync();
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        catch (Exception ex)
         {
             Logger.Warn(ex, "Overview page operation failed.");
             _freshness = null;

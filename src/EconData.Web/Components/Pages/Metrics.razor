@@ -1,6 +1,7 @@
 @page "/metrics"
 @rendermode InteractiveServer
-@inject HttpClient Http
+@attribute [StreamRendering]
+@inject WebReadModel ReadModel
 @inject NLog.ILogger Logger
 
 <PageTitle>Metrics</PageTitle>
@@ -69,25 +70,18 @@ else
 @code {
     private IReadOnlyList<MetricCoverage>? _coverage;
     private string? _error;
-    private bool _rendered;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!_rendered)
+        try
         {
-            _rendered = true;
-            try
-            {
-                _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
-                _error = null;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "Metrics page operation failed.");
-                _error = $"Could not load metric coverage: {ex.Message}";
-            }
-
-            StateHasChanged();
+            _coverage = await ReadModel.GetCoverageAsync();
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Metrics page operation failed.");
+            _error = $"Could not load metric coverage: {ex.Message}";
         }
     }
 }

@@ -4,6 +4,7 @@ public sealed class JobService
 {
     private readonly IJobExecutor _executor;
     private readonly InMemoryLogSink? _sink;
+    private readonly Action? _onCompleted;
     private readonly object _lock = new();
     private string? _jobId;
     private JobKind _kind;
@@ -20,10 +21,11 @@ public sealed class JobService
     private Task? _runningTask;
     private long _counter;
 
-    public JobService(IJobExecutor executor, InMemoryLogSink? sink = null)
+    public JobService(IJobExecutor executor, InMemoryLogSink? sink = null, Action? onCompleted = null)
     {
         _executor = executor;
         _sink = sink;
+        _onCompleted = onCompleted;
     }
 
     public (bool started, string jobId) TryStart(JobRequest request)
@@ -135,6 +137,10 @@ public sealed class JobService
                         _error = ex.Message;
                         _message = ex.Message;
                     }
+                }
+                finally
+                {
+                    _onCompleted?.Invoke();
                 }
             });
             return (true, id);

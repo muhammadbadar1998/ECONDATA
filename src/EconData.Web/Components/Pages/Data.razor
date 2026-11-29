@@ -1,6 +1,7 @@
 @page "/data"
 @rendermode InteractiveServer
-@inject HttpClient Http
+@attribute [StreamRendering]
+@inject WebReadModel ReadModel
 @inject NLog.ILogger Logger
 
 <PageTitle>Data</PageTitle>
@@ -133,27 +134,20 @@
     private IReadOnlyList<LatestSnapshotRow>? _snapshot;
     private string? _error;
 
-    private bool _rendered;
-
     private bool CanLoad => !string.IsNullOrWhiteSpace(_selectedEntity)
         && !string.IsNullOrWhiteSpace(_selectedMetric);
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!_rendered)
-        {
-            _rendered = true;
-            await LoadDropdownData();
-            StateHasChanged();
-        }
+        await LoadDropdownData();
     }
 
     private async Task LoadDropdownData()
     {
         try
         {
-            var entities = Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
-            var coverage = Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+            var entities = ReadModel.GetEntitiesAsync(null, null, 1000);
+            var coverage = ReadModel.GetCoverageAsync();
             await Task.WhenAll(entities, coverage);
             _entities = await entities;
             _coverage = await coverage;
@@ -179,10 +173,10 @@
         _error = null;
         try
         {
-            var series = Http.GetFromJsonAsync<List<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}");
-            var snapshot = Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}&limit=10");
+            var series = ReadModel.GetSeriesAsync(_selectedEntity!, _selectedMetric!);
+            var snapshot = ReadModel.GetSnapshotAsync(_selectedEntity, _selectedMetric, null, 10);
             await Task.WhenAll(series, snapshot);
-            _series = await series;
+            _series = (await series).ToList();
             _snapshot = await snapshot;
             Logger.Info("Loaded data for {Entity}/{Metric}: {Series} series points, {Snapshot} snapshot rows.", _selectedEntity, _selectedMetric, _series?.Count, _snapshot?.Count);
         }

@@ -54,7 +54,7 @@ public class LoopbackHttpClientTests
     }
 
     [Fact]
-    public async Task HttpsBaseUriBuildsTheInternalClientAndServesDataPage()
+    public async Task HttpsBaseUriBuildsTheInternalClientForPagesThatUseIt()
     {
         using var factory = new WebApplicationFactory<Program>();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -62,9 +62,13 @@ public class LoopbackHttpClientTests
             BaseAddress = new Uri("https://localhost"),
         });
 
-        var response = await client.GetAsync("/data");
+        // Data reads in-process now; Chat still injects the scoped loopback HttpClient,
+        // so rendering it exercises the HTTPS branch of the client registration.
+        var data = await client.GetAsync("/data");
+        Assert.Equal(HttpStatusCode.OK, data.StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var chat = await client.GetAsync("/chat");
+        Assert.Equal(HttpStatusCode.OK, chat.StatusCode);
     }
 
     private static X509Certificate2 CreateSelfSignedCertificate()

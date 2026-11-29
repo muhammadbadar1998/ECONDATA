@@ -42,6 +42,6 @@ src/EconData.Web/Services/MetricDtos.cs
 # reached through the public API; reachable behavior around it is covered.
 src/EconData.Core/Diagnostics/DiagnosticsService.cs:126-129
 src/EconData.Core/Lake/GoldTier.Import.cs:38-42
-src/EconData.Web/Services/JobService.cs:96-97
-src/EconData.Web/Services/JobService.cs:178-180
+src/EconData.Web/Services/JobService.cs:98-99
+src/EconData.Web/Services/JobService.cs:184-186
 src/EconData.Web/Services/PipelineJobExecutor.cs:91-93
