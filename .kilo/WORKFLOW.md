@@ -5,18 +5,20 @@ Project-level behavior management for EconData. This file governs **how** work i
 `AGENTS.md` wins on repository facts (layout, commands, conventions) and this file wins on
 process.
 
-Every change — feature, fix, refactor, doc — goes through the loop below, in this order.
+## Chat & Visibility Discipline
+
+- Execute silently: do not narrate individual file reads, grep searches, or routine shell commands in chat.
+- Surface only: (1) the Step 0 plan when approval is required, (2) blockers or open questions, and (3) the final verification ledger and Draft PR link.
 
 ## Tiered Model Orchestration
 
-Match model capability to task complexity. The cheapest model that can do the job correctly
-does the job.
+Match model capability to task complexity. Do not override the user's selected session/global model unless configured in `kilo.jsonc` or escalating to T3 reasoning.
 
 | Tier | Task types | Model guidance | Cost discipline |
 |---|---|---|---|
-| T1 — Mechanical | Scaffolding, boilerplate, docs, `CHANGELOG.md` text, renaming, formatting, test fixtures, mechanical edits across many files | `kilo/google/gemini-3.5-flash-lite` | Default tier. Never escalate just for speed. |
-| T2 — Standard | Feature implementation to an approved plan, test writing, Blazor UI wiring, `config/metrics.json` entries, small refactors, bug fixes with a known cause | `kilo/anthropic/claude-sonnet-5.5` (session default) | Escalate to T3 on the second failed attempt at the same problem. |
-| T3 — Deep | Hard reasoning: schema design, SQLite/`sqlite-vec` integration, data-access race conditions, Blazor concurrency, root-causing failures with no reproduction, cross-project architecture | `kilo/deepseek/deepseek-v4.1-flash` with `variant: high` | Use deliberately and briefly; hand results back to T2 for execution. |
+| T1 — Mechanical | Scaffolding, boilerplate, docs, `CHANGELOG.md` text, renaming, formatting, test fixtures, mechanical edits across many files | Active session/global model (or `small_model` if configured in `kilo.jsonc`) | Fast-path: skip `.kilo/work/` ceremony and execute directly after classifying. |
+| T2 — Standard | Feature implementation to an approved plan, test writing, Blazor UI wiring, `config/metrics.json` entries, small refactors, bug fixes with a known cause | Active session/global model (default) | Escalate to T3 on the second failed attempt at the same problem. |
+| T3 — Deep | Hard reasoning: schema design, SQLite/`sqlite-vec` integration, data-access race conditions, Blazor concurrency, root-causing failures with no reproduction, cross-project architecture | `kilo/deepseek/deepseek-v4.1-flash` (`variant: high`) or active reasoning model | Use deliberately and briefly; hand results back to T2 for execution. |
 
 Rules:
 
@@ -28,12 +30,11 @@ Rules:
 - **Never downgrade verification.** A T1 edit is still built, formatted, and tested.
 - **Escalation is one-way within a task.** Do not bounce between tiers; go up on evidence
   (failed builds, failing tests, unresolved repro), not on vibes.
-- **Record the tier** in the plan and in the commit summary so the model split is auditable.
+- **Record the tier** in the plan and in the commit/PR summary so the model split is auditable.
 
 ### Agent routing
 
-Subagent models are chosen per call: pass `model` (and `variant`) on the `Task` tool call, or
-change the session model. There is no per-agent config file — do not rely on one.
+Subagents inherit the active session model unless overridden in `kilo.jsonc` under `"agent"` (`explore`, `code`, `debug`). Do not pass hardcoded third-party model strings on `Task` calls unless escalating to T3.
 
 | Agent | Suggested tier | Use for |
 |---|---|---|
@@ -55,12 +56,12 @@ Keep provider prompt caches warm so long sessions stay cheap and consistent.
 - Start a fresh session per phase when the loop changes tier or when the prior conversation
   is only background; the working documents carry the state instead of the transcript.
 
-## Plan Requirements
+## Plan Requirements (T2 / T3 Tasks)
 
-Every plan MUST include, before it is considered approved:
+Every T2 or T3 plan MUST include, before it is considered approved:
 
 - **Deliverables** — numbered list, each with a "done when" criterion.
-- **Target files** — table of `path` → change.
+- **Target files** — table of `path` -> change.
 - **Definition of Done** — checklist of verifiable outcomes (build/test/format/UAT).
 - **UAT** — executable commands and the UI states to check.
 - **Tier** — T1/T2/T3 plus the escalation trigger.
@@ -69,26 +70,23 @@ Every plan MUST include, before it is considered approved:
 - **Out of scope** — what is deliberately not being built.
 - **Open questions** — decisions needed, with a recommended default each.
 
-Plans missing any of these are incomplete and must not be executed.
+## Persistent Working Documents (Multi-Step T2 / T3 Tasks)
 
-## Persistent Working Documents
-
-Three files are the compact source of truth. Together they let any session resume with
-minimal context instead of re-reading the codebase. All live in `.kilo/work/` and are
-committed with the repo, as are phase plans in `.kilo/plans/`.
+Three files are the compact source of truth for multi-step or multi-session work. All live in
+`.kilo/work/` and are committed with the repo, as are phase plans in `.kilo/plans/`. (Skip
+`.kilo/work/` updates on single-shot T1 mechanical edits.)
 
 | File | Purpose | Updated |
 |---|---|---|
 | `.kilo/work/PLAN.md` | Active plan: requirements, architecture, tests, UAT criteria, tier | Step 0; amended when scope is approved |
-| `.kilo/work/PROGRESS.md` | Execution progress: phase, checklist, current step, next action | Every step boundary |
+| `.kilo/work/PROGRESS.md` | Execution progress: phase, checklist, current step, next action | Phase boundaries and blockers |
 | `.kilo/work/ISSUES.md` | Issue tracker: blockers, discovered bugs, follow-ups, broken links | Whenever an issue appears or closes |
 
 Rules:
 
 - **Resume from the docs, not the repo.** New session: read `PROGRESS.md`, then `ISSUES.md`,
   then only the files named as the current step's targets.
-- **Write before you act.** Mark the next step in `PROGRESS.md` before editing code so a
-  session cut can be recovered.
+- **Checkpoint before major edits.** Record the active phase and target files in `PROGRESS.md` before starting implementation so an interrupted session can resume cleanly.
 - **Be terse.** Bullet points, file paths, decisions, commit SHAs. No narration, no diffs.
 - **Archive on completion.** When a plan ships, move its summary to the bottom of `PLAN.md`
   under "Done" and reset `PROGRESS.md` for the next task.
@@ -97,18 +95,17 @@ Rules:
 
 ## The Six-Phase Loop
 
-Every change runs all six phases. No phase may be skipped; if a phase is genuinely
-inapplicable (e.g. no UAT surface for a pure refactor), say so in the plan.
+T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 -> 2 -> 4 -> 5).
 
 ### 0. Plan
 
 - Classify tier (T1/T2/T3) and name the escalation trigger.
-- Write requirements, architecture, test strategy, and UAT criteria into `.kilo/work/PLAN.md`.
+- For T1 mechanical edits, state a 3-bullet summary and proceed directly to Phase 1.
+- For T2/T3 work, write requirements, architecture, test strategy, and UAT criteria into `.kilo/work/PLAN.md`.
 - Keep scope minimal; state what is explicitly out of scope.
-- Check the invariants in `AGENTS.md` → Conventions that the change can violate (idempotent
+- Check the invariants in `AGENTS.md` -> Conventions that the change can violate (idempotent
   upserts, chunked writes, typed dates, declarative unit normalization, 768-dim cosine).
-- **Pause for explicit approval.** Do not write production code before the user approves the
-  plan. Approval of the plan is the starting gun for Step 1.
+- **Pause for explicit approval on T2/T3 plans.** Do not write production code before the user approves the plan.
 
 ### 1. Test first
 
@@ -117,20 +114,18 @@ inapplicable (e.g. no UAT surface for a pure refactor), say so in the plan.
   the Web API) and as a written checklist otherwise.
 - Tests must exercise real implementation — hermetic temp SQLite, fake HTTP handlers for
   DBnomics, no mocks of Core logic, real `sqlite-vec` for vector paths.
-- Confirm the new tests fail for the right reason, and record that in `PROGRESS.md`.
+- Confirm the new tests fail for the right reason, and record that in `PROGRESS.md` (for T2/T3).
 
 ### 2. Implement
 
 - Write the minimum production code needed to make the tests pass.
 - Add metrics as `config/metrics.json` entries before considering extractor changes.
-- Follow the style guide: single-word names, no `else` after return, no empty `catch`, no
-  nullable suppression, `const` and expression-bodied members, `IReadOnly*` in public
-  signatures, `CancellationToken` through every async path.
+- Follow the `AGENTS.md` Style Guide: `record` data models, plain `static` methods, readable named LINQ stages, clear names, no `else` after return, no empty `catch`, no nullable suppression, `const` and expression-bodied members, `IReadOnly*` in public signatures, `CancellationToken` through every async path.
 
 ### 3. Shrink
 
 - Re-read the full diff and reduce complexity and footprint: delete dead code, collapse
-  helpers, drop speculative options, shorten identifiers, remove duplicated logic.
+  unnecessary helpers, drop speculative options, and remove duplicated logic while keeping identifiers and pipeline stages clear and readable.
 - Re-run tests after shrinking; behavior must not change.
 
 ### 4. Verify
@@ -147,37 +142,11 @@ inapplicable (e.g. no UAT surface for a pure refactor), say so in the plan.
   verification ledger and in `PROGRESS.md`. If a check cannot run here (no SDK, no Ollama),
   say so explicitly and mark it un-runnable.
 
-### 5. Commit & push
+### 5. Commit & Draft PR
 
-- Conventional commit: `type(scope): summary` (types: `feat`, `fix`, `docs`, `chore`,
+- Conventional commit and PR title: `type(scope): summary` (types: `feat`, `fix`, `docs`, `chore`,
   `refactor`, `test`; scopes `core`, `cli`, `web`, `tests`, `config`, `sql`, `docs`).
 - Update `CHANGELOG.md` for user-facing changes.
-- Commit and push only when the user asked for it; otherwise stop after Verify and report.
-- Summarize in `PROGRESS.md`/`ISSUES.md`: what changed, UAT results, tier used, and the
-  commit SHA.
-- Report back to the user with the same summary and SHA.
-
-## Model and Phase Matrix
-
-| Phase | Default tier | Notes |
-|---|---|---|
-| 0 Plan | T3 for architecture-heavy work, else T2 | Cheap models can draft the plan; T3 approves hard designs |
-| 1 Test first | T2 | T1 for fixtures and boilerplate |
-| 2 Implement | T2, T1 for mechanical bulk | T3 only for the hard core (schema, `sqlite-vec`, concurrency) |
-| 3 Shrink | T2/T3 | A T3 pass here is often the highest-value single use |
-| 4 Verify | T1 | Run commands, triage failures, escalate on surprises |
-| 5 Commit & push | T1 | Commit message quality matters more than model tier |
-
-## Definition of Done
-
-A change is done when: the plan is approved and implemented, tests and UAT pass, all quality
-gates for touched projects are green (or the un-runnable ones are named), `PROGRESS.md` and
-`ISSUES.md` are current, and the user has the summary — plus the SHA when a commit was
-requested.
-
-Two guards, added after a close-out claimed 12/12 while only one deliverable existed:
-
-- **No item is complete until its verification-ledger cell holds observed output.** If the
-  command could not run, name it and leave the cell `TODO` / `not run`.
-- **Never report a file, test, or behavior as existing without a command that shows it.**
-  A green suite says nothing about work that was skipped.
+- Commit, push, and open PRs only when requested (or when running in an automated branch/worktree task). Work on a `type/slug` branch, push to origin, and open a **Draft PR** via `gh pr create --draft` so diffs and verification output can be reviewed in Rider before merging.
+- Summarize in `PROGRESS.md`/`ISSUES.md` (for T2/T3): what changed, UAT results, tier used, commit SHA, and Draft PR URL.
+- Report back

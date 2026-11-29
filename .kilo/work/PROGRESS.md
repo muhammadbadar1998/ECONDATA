@@ -1,5 +1,28 @@
 # Progress
 
+## .NET 11 / C# 15 migration + UI verification (complete; pending push)
+
+Plan of record: `.kilo/plans/1794957729968-fix-defects-and-100-coverage-plan.md` (in progress).
+
+Done:
+- Migrated to SDK `11.0.100`, `net11.0`, C# 15; centralised build settings and upgraded
+  Microsoft runtime packages to 11.0.0.
+- Fixed the .NET 11 `BL0016` Blazor analyzer by guarding dashboard JS interop; script
+  failures now render an inline warning.
+- Data/Entities/Metrics/Runs/Lake pages: guarded loaders + deferred initial loads; Data
+  page rejects placeholder selections; Builder edit preserves growth config; grid JS
+  disposes the GridStack instance when the last widget is removed.
+- Added tests for chat intent badges, log-sink capacity/filtering, layout-store validation,
+  stale job progress, and the widget edit path.
+- Coverage gate now measures branches over included files, not generated Razor code.
+
+Evidence (observed):
+- `dotnet build EconData.slnx` → 0 warnings / 0 errors.
+- `dotnet test EconData.slnx` → **391 passed** (275 Core + 116 Web).
+- `dotnet format EconData.slnx --verify-no-changes` → clean.
+- `bash scripts/verify.sh --coverage` → `verify: ok`; baseline lines Core 92.5%, CLI
+  71.6%, Web 91.0%. 100% line coverage is **not** met yet.
+
 ## Sprint 3 close-out (complete)
 
 Plan of record: `.kilo/plans/1792630353409-sprint3-open-items-serving-store-and-runbook.md` (closed).
@@ -24,7 +47,7 @@ Done:
 - Intermittent Core test failure closed: `SqliteConnection.ClearAllPools()` removed
   from `Dispose()` in 8 test classes; full suite green 3 consecutive runs.
 
-## Verification hardening (implemented; CI unverified)
+## Verification hardening (complete; CI green on push `9ad44eb`)
 
 Plan of record: `.kilo/plans/1792946522875-sprint3-closeout-plan.md`.
 
@@ -39,21 +62,22 @@ Done, with observed evidence recorded in that plan's ledger:
   parity `ok`. Empty source DB → exit `1` with `not run:` (never green).
 - `scripts/check-ledger.sh`: skips in-progress plans; a seeded complete plan with `TODO`
   exits `1`.
-- `.github/workflows/ci.yml` added; YAML parses.
+- `.github/workflows/ci.yml` added; CI green on push `9ad44eb` (vec0.so fix), 276 tests.
 - `CHANGELOG.md` drift (`lake build-gold --rebuild`) fixed; `LakeCommands` +
   `DocCommandTests` guard (mutation-proven with `lake frobnicate`).
 - Verification Protocol (tiers 0–4, mutation and dry-run recipes) added to `AGENTS.md` and
   `.kilo/WORKFLOW.md`; `.kilo/agent` fiction removed.
 
-Not run: CI execution — needs a push, which was not requested (ledger row 16).
+All CI-verified: `bash scripts/verify.sh` → `verify: ok`; `git push origin main` → CI green.
 
 ## Current state
 
-- Gate: build 0 warnings/0 errors; **276 tests** (227 Core + 49 Web);
+- Gate: build 0 warnings/0 errors; **391 tests** (275 Core + 116 Web);
   `dotnet format --verify-no-changes` clean. `bash scripts/verify.sh` → `verify: ok`.
 - SQLite stays required for `sqlite-vec` and chat; gold serves structured analytics.
-- Deferred: broad decomposition of `GoldTier`, `Builder.razor`, `AnalyticsService` and the
-  CLI switch (next plan, after CI is verified).
+- Coverage baseline: Core 92.5%, CLI 71.6%, Web 91.0% lines; the 100% gate is not met.
+- Deferred: decomposition of `GoldTier`, `Builder.razor`, `AnalyticsService` and the
+  CLI switch; browser-level click-through of every button (page/route smoke only).
 
 ## History (archived)
 
@@ -63,4 +87,5 @@ Not run: CI execution — needs a push, which was not requested (ledger row 16).
 - Verification fixes: `4b7a85f`, `6aa2976`.
 - Docs: `ae3e8f5`, `2b2d40f`.
 - Sprint 3 close-out: `1792946522875-sprint3-closeout-plan.md`, `1792630353409-sprint3-open-items-serving-store-and-runbook.md`.
-- Verification hardening: uncommitted working tree (no push requested).
+- Verification hardening: `9ad44eb` (CI green).
+- .NET 11 migration + UI verification: pending push.

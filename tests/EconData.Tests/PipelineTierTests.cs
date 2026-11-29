@@ -119,6 +119,14 @@ public class PipelineTierTests : IDisposable
         Assert.Empty(new BronzeTier(_lake, _logger).BronzeFiles("gdp_usd"));
         Assert.False(new SilverTier(_lake, _logger).HasPartition("gdp_usd"));
         Assert.True(File.Exists(_lake.GoldPath));
+
+        var gold = new GoldTier(_lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
+        using var connection = gold.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM dbe_observations";
+        Assert.Equal(3, Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(3, summary.GoldUpserted);
+        Assert.Equal(0, summary.SqliteUpserted);
     }
 
     [Fact]
@@ -126,7 +134,7 @@ public class PipelineTierTests : IDisposable
     {
         var runner = Runner(new FakeSource(), new ThrowingAggregator());
 
-        var summary = await runner.RunAsync(new[] { "gdp_usd" }, loadToDb: false, PipelineTiers.All);
+        var summary = await runner.RunAsync(new[] { "gdp_usd" }, loadToDb: true, PipelineTiers.All);
 
         Assert.Contains("aggregate:gdp_usd", summary.FailedMetrics);
         Assert.False(summary.Succeeded);

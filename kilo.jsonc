@@ -1,0 +1,63 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  // AGENTS.md is loaded automatically by Kilo; list only supplementary files here.
+  "instructions": [
+    ".kilo/WORKFLOW.md"
+  ],
+  // Leave "model" and "small_model" unset so Kilo uses your UI session picker
+  // or global ~/.config/kilo/kilo.jsonc default. Uncomment to pin specific IDs:
+  // "model": "deepseek/deepseek-v4.1-flash",
+  // "small_model": "deepseek/deepseek-v4.1-flash",
+  "agent": {
+    "code": {
+      "steps": 30,
+      "permission": {
+        "read": {
+          "*": "allow",
+          "*.env*": "deny",
+          "**/*secrets*": "deny"
+        },
+        "edit": {
+          "*": "allow",
+          ".kilo/work/**": "allow",
+          ".kilo/plans/**": "allow",
+          "AGENTS.md": "ask",
+          "kilo.jsonc": "ask",
+          ".kilo/WORKFLOW.md": "ask",
+          "*.env*": "deny",
+          "*.db": "deny",
+          "*.sqlite": "deny",
+          "*.duckdb": "deny"
+        },
+        "bash": {
+          "*": "ask",
+          "dotnet build*": "allow",
+          "dotnet test*": "allow",
+          "dotnet format*": "allow",
+          "dotnet run --project src/EconData.Cli*": "allow",
+          "git status*": "allow",
+          "git diff*": "allow",
+          "git log*": "allow",
+          "git branch*": "allow",
+          "git checkout -b *": "allow",
+          "git switch -c *": "allow",
+          "git add *": "allow",
+          "git commit *": "allow",
+          "git push -u origin *": "allow",
+          "git push origin feat/*": "allow",
+          "git push origin fix/*": "allow",
+          "git push origin docs/*": "allow",
+          "git push origin chore/*": "allow",
+          "git push origin refactor/*": "allow",
+          "git push origin test/*": "allow",
+          "gh pr create *": "allow",
+          "gh pr view *": "allow",
+          "gh pr checks *": "allow",
+          "git push origin main*": "deny",
+          "git push --force*": "deny",
+          "rm -rf *": "deny"
+        }
+      }
+    }
+  }
+}

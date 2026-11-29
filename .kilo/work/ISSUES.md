@@ -6,9 +6,26 @@
 - **Silver `RowCountsAsync` scans every partition.** Fine at current volumes; revisit if the metric count grows substantially.
 - **Doctor bootstraps the gold schema implicitly.** `extract --gold` calls `EnsureSchema`, which is what makes `doctor` read gold successfully after only a gold write. Running `doctor` on a lake with bronze/silver but no gold reports a warn, by design.
 - **No automated coverage of startup wiring.** The strict-`gold` rule is asserted at `AnalyticsService` (unit) and verified manually by starting the Web host; there is no host-level test because driving `Program`'s configuration requires process environment variables, which leak across parallel test classes.
-- **CI workflow is unverified.** `.github/workflows/ci.yml` exists and its YAML parses, but it has never run because pushing was not requested. Confirm on the first push (ledger row 16 of the active plan).
+- **Coverage contract is not met.** Current included-line coverage is Core 92.5%, CLI 71.6%,
+  Web 91.0%; `scripts/verify.sh --enforce-coverage` still fails. CI runs the non-enforcing
+  gate.
+- **No browser-level button click-through.** Page routes and endpoints are covered by
+  `WebApplicationFactory` tests and a static handler audit, but no Playwright/bUnit run
+  exercises the real Blazor circuit.
 
 ## Resolved
+
+- **UI pages faulted or hung on failed fetches.** Data/Entities/Metrics/Runs/Lake now defer
+  initial loads and render an inline warning instead of an unhandled exception; the Data
+  page treats placeholder selections as unselected. Covered by page/route smoke tests.
+- **Builder edit wiped growth configuration.** Editing a growth widget nulled its entity
+  and metric. Extracted `DashboardWidgetFactory.ApplyEdit`, which preserves fields the
+  editor does not show; covered by factory tests.
+- **Dashboard JS interop could fault the circuit.** .NET 11 `BL0016` forced guarded
+  import/render/dispose calls; failures now surface as a warning. Removing the last widget
+  also destroys the GridStack instance.
+- **CI workflow was unverified.** Confirmed green on `9ad44eb` (276 tests); this push
+  re-verifies the 367-test tree.
 
 - **CLI import path was untestable.** `Program` is `internal` with a `private Main`, so the
   `import-from-sqlite` wiring had no tests. Extracted to `LakeImportCommand.ExecuteAsync`

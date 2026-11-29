@@ -6,6 +6,11 @@
 
 <h1>Entities</h1>
 
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning">@_error</div>
+}
+
 <div class="row mb-3">
     <div class="col-md-4">
         <input type="text" class="form-control" placeholder="Search by code or name" @bind="_searchQuery" @bind:event="oninput" />
@@ -72,14 +77,29 @@ else
     private string _entityType = "";
     private int _limit = 500;
     private IReadOnlyList<EntitySummary>? _entities;
+    private string? _error;
+    private bool _rendered;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await LoadEntities();
+        if (!_rendered)
+        {
+            _rendered = true;
+            await LoadEntities();
+            StateHasChanged();
+        }
     }
 
     private async Task LoadEntities()
     {
-        _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>($"api/entities?q={Uri.EscapeDataString(_searchQuery)}&type={Uri.EscapeDataString(_entityType)}&limit={_limit}");
+        try
+        {
+            _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>($"api/entities?q={Uri.EscapeDataString(_searchQuery)}&type={Uri.EscapeDataString(_entityType)}&limit={_limit}");
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load entities: {ex.Message}";
+        }
     }
 }

@@ -23,15 +23,16 @@ public sealed class AnalyticsService
         _gold = gold;
         _servingStore = ServingStores.Parse(servingStore.ToString());
 
-        if (_servingStore == ServingStore.Gold && (_gold is null || !_gold.Exists))
+        if (_servingStore == ServingStore.Gold && (_gold is null || !_gold.IsReady))
             throw new InvalidOperationException(
-                $"ECONDATA_SERVING_STORE=gold but no gold database at {_gold?.DatabasePath ?? "(none)"}. " +
-                "Run `lake build-gold` or `lake import-from-sqlite`, or set ECONDATA_SERVING_STORE=auto/sqlite.");
+                $"ECONDATA_SERVING_STORE=gold but no gold database is ready at {_gold?.DatabasePath ?? "(none)"}. " +
+                "Gold needs the schema and at least one observation: run `lake build-gold` or `lake import-from-sqlite`, " +
+                "or set ECONDATA_SERVING_STORE=auto/sqlite.");
     }
 
     /// <summary>True when analytics read the DuckDB gold tier rather than SQLite.</summary>
     public bool UsesGold => _servingStore == ServingStore.Gold
-        || (_servingStore == ServingStore.Auto && _gold is not null && _gold.Exists);
+        || (_servingStore == ServingStore.Auto && _gold is not null && _gold.IsReady);
 
     /// <summary>The configured serving mode.</summary>
     public ServingStore ServingStore => _servingStore;
@@ -40,12 +41,12 @@ public sealed class AnalyticsService
     {
         var mode = _servingStore;
         if (mode == ServingStore.Auto)
-            mode = _gold is not null && _gold.Exists ? ServingStore.Gold : ServingStore.Sqlite;
+            mode = _gold is not null && _gold.IsReady ? ServingStore.Gold : ServingStore.Sqlite;
 
         if (mode == ServingStore.Gold)
         {
-            if (_gold is null || !_gold.Exists)
-                throw new InvalidOperationException($"Gold database not available at {_gold?.DatabasePath ?? "(none)"}.");
+            if (_gold is null || !_gold.IsReady)
+                throw new InvalidOperationException($"Gold database is not ready at {_gold?.DatabasePath ?? "(none)"}.");
             return AnalyticsConnection.Gold(_gold.OpenReadOnly());
         }
 
@@ -360,6 +361,13 @@ public sealed class AnalyticsService
     public IReadOnlyList<GrowthPoint> GetGrowth(string metricCode, string entityCode, string kind, int periods)
     {
         periods = Math.Clamp(periods, 1, 50);
+        var yoy = string.Equals(kind, "yoy", StringComparison.OrdinalIgnoreCase);
+        var cagr = string.Equals(kind, "cagr", StringComparison.OrdinalIgnoreCase);
+        if (!yoy && !cagr)
+        {
+            throw new ArgumentException("kind must be 'yoy' or 'cagr'.", nameof(kind));
+        }
+
         using var connection = Open();
         using var command = connection.CreateCommand();
 
@@ -373,51 +381,67 @@ public sealed class AnalyticsService
         command.Bind("@metric", metricCode);
         command.Bind("@entity", entityCode);
 
-        var points = new List<(string StartDate, double Val)>();
+        var points = new List<(DateOnly StartDate, double Val)>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            points.Add((reader.GetString(0), reader.GetDouble(1)));
+            points.Add((
+                DateOnly.ParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                reader.GetDouble(1)));
         }
 
         var results = new List<GrowthPoint>();
-        for (int i = 1; i < points.Count; i++)
+        if (yoy)
         {
-            var prev = points[i - 1];
-            var curr = points[i];
-
-            if (string.Equals(kind, "yoy", StringComparison.OrdinalIgnoreCase))
+            // Same calendar period one year earlier. Matching month/day keeps annual,
+            // quarterly (Jan/Apr/Jul/Oct 1) and monthly rows aligned; an adjacent row
+            // (Q4 -> Q1, Dec -> Jan) is not a year-over-year comparison.
+            var byPeriod = new Dictionary<(int Year, int Month, int Day), double>();
+            foreach (var point in points)
             {
-                // Year-over-year: compare same period year-over-year
-                if (curr.StartDate.StartsWith(prev.StartDate.Substring(0, 4))) continue; // same year
-                var prevYear = int.Parse(prev.StartDate.Substring(0, 4));
-                var currYear = int.Parse(curr.StartDate.Substring(0, 4));
-                if (currYear != prevYear + 1) continue; // not consecutive years
+                byPeriod[(point.StartDate.Year, point.StartDate.Month, point.StartDate.Day)] = point.Val;
+            }
 
-                var growth = (curr.Val - prev.Val) / Math.Abs(prev.Val) * 100.0;
-                results.Add(new GrowthPoint(curr.StartDate, curr.Val, growth));
-            }
-            else
+            foreach (var current in points)
             {
-                // CAGR over the whole period
-                break;
+                var key = (current.StartDate.Year - 1, current.StartDate.Month, current.StartDate.Day);
+                if (!byPeriod.TryGetValue(key, out var previous) || previous == 0)
+                {
+                    continue;
+                }
+
+                var growth = (current.Val - previous) / Math.Abs(previous) * 100.0;
+                if (!double.IsFinite(growth))
+                {
+                    continue;
+                }
+
+                results.Add(new GrowthPoint(
+                    current.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    current.Val,
+                    growth));
             }
+
+            return results.TakeLast(periods).ToList();
         }
 
-        // For YoY: return only the most recent growth computation
-        if (string.Equals(kind, "yoy", StringComparison.OrdinalIgnoreCase) && results.Count > 0)
-            results = results.TakeLast(1).ToList();
-
-        // For CAGR: compute over the full range
-        if (string.Equals(kind, "cagr", StringComparison.OrdinalIgnoreCase) && points.Count >= 2)
+        // CAGR over the full range, using actual elapsed years rather than the year-string
+        // difference, and only for strictly positive endpoints.
+        if (points.Count >= 2)
         {
-            var first = points.First();
-            var last = points.Last();
-            var years = double.Parse(last.StartDate.Substring(0, 4)) - double.Parse(first.StartDate.Substring(0, 4));
-            if (years > 0 && first.Val != 0)
+            var first = points[0];
+            var last = points[^1];
+            var years = (last.StartDate.DayNumber - first.StartDate.DayNumber) / 365.25;
+            if (years >= 1 && first.Val > 0 && last.Val > 0)
             {
-                var cagr = (Math.Pow(last.Val / first.Val, 1.0 / years) - 1.0) * 100.0;
-                results.Add(new GrowthPoint(last.StartDate, last.Val, cagr));
+                var rate = (Math.Pow(last.Val / first.Val, 1.0 / years) - 1.0) * 100.0;
+                if (double.IsFinite(rate))
+                {
+                    results.Add(new GrowthPoint(
+                        last.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        last.Val,
+                        rate));
+                }
             }
         }
 

@@ -175,7 +175,7 @@ public sealed class ChatOrchestrator
                 messages.Add(new ChatTurn("assistant", ExtractContent(message), ToolCalls: rawCalls.Clone()));
             }
 
-            foreach (var call in toolCalls.Take(1))
+            foreach (var call in toolCalls)
             {
                 toolsUsed.Add(call.Name);
                 var validation = ChatToolValidator.Validate(call.Name, call.Arguments);

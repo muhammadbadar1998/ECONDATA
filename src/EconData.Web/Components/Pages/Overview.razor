@@ -9,7 +9,11 @@
 
 <h1>EconData Overview</h1>
 
-@if (_stats is null)
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning">@_error</div>
+}
+else if (_stats is null)
 {
     <p class="empty-state">Loading overview...</p>
 }
@@ -90,6 +94,7 @@ else
     private LakeStatus? _lake;
     private List<Tile> _tiles = new();
     private IReadOnlyList<FreshnessDto>? _freshness;
+    private string? _error;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -98,8 +103,16 @@ else
             return;
         }
 
-        _stats = await Http.GetFromJsonAsync<OverviewStats>("api/overview");
-        _lake = await Http.GetFromJsonAsync<LakeStatus>("api/lake/status");
+        try
+        {
+            _stats = await Http.GetFromJsonAsync<OverviewStats>("api/overview");
+            _lake = await Http.GetFromJsonAsync<LakeStatus>("api/lake/status");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            _error = $"Could not load the overview: {ex.Message}";
+            return;
+        }
 
         if (_stats is not null)
         {

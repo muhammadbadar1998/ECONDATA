@@ -4,6 +4,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Extraction;
+using EconData.Core.Lake;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,6 +52,11 @@ public class WebAppFixture : IAsyncLifetime
                 {
                     services.RemoveAll<SqliteConnectionFactory>();
                     services.AddSingleton(new SqliteConnectionFactory(_dbPath));
+                    services.RemoveAll<GoldTier>();
+                    services.AddSingleton(new GoldTier(
+                        Path.Combine(Path.GetTempPath(), "econdata-web-gold-" + Guid.NewGuid().ToString("N"), "econdata.duckdb"),
+                        Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
+                        _logger));
                 });
             });
 

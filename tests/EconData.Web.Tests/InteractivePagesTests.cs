@@ -1,3 +1,4 @@
+using System.Net;
 using Xunit;
 
 namespace EconData.Web.Tests;
@@ -29,5 +30,23 @@ public class InteractivePagesTests : IClassFixture<WebAppFixture>
         var html = await _client.GetStringAsync(route);
 
         Assert.Contains(InteractiveServerMarker, html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/runner")]
+    [InlineData("/data")]
+    [InlineData("/metrics")]
+    [InlineData("/entities")]
+    [InlineData("/chat")]
+    [InlineData("/lake")]
+    [InlineData("/runs")]
+    [InlineData("/builder")]
+    [InlineData("/not-found")]
+    public async Task EveryPage_RendersOk(string route)
+    {
+        var response = await _client.GetAsync(route);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

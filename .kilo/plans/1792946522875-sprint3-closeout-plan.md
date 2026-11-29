@@ -1,8 +1,7 @@
 # Plan — Verification hardening, CI close-out & complexity reduction
 
-**Status:** Part 1 (verification hardening) is implemented and verified locally; ledger row 16
-(CI) is `not run` pending a push. Part 2 (complexity reduction) is ready to start only after
-Part 1's close-out is observed.
+**Status:** Part 1 (verification hardening) complete — CI green on push `9ad44eb`
+(vec0.so fix), ledger row 16 observed. Part 2 (complexity reduction) is ready to start.
 
 ## Validation snapshot (before this implementation)
 
@@ -271,7 +270,7 @@ Rows 1–7 were observed during validation; they are recorded here so the work i
 | 13 | `.kilo/agent` fiction gone | `grep -c ".kilo/agent" .kilo/WORKFLOW.md` | `0` | `0` |
 | 14 | Gate script | `bash scripts/verify.sh` | exit `0` | `verify: ok` (build 0/0, 276 tests, format clean) |
 | 15 | Ledger check | `bash scripts/check-ledger.sh` | skips `in progress`, fails blank cell | `ledger: ok` on this plan; seeded complete plan with `TODO` → exit `1` |
-| 16 | CI | push broken commit | red, then green | **not run: requires a push (not requested); YAML parses** |
+| 16 | CI | push broken commit | red, then green | `verify: ok` on push `9ad44eb` (vec0.so fix); all 276 tests pass |
 | 17 | Doc-drift test | add `lake frobnicate` to a doc | test fails | `DocumentedLakeSubcommands_AllExist [FAIL]`; README restored, `git diff` empty |
 
 ## Definition of Done

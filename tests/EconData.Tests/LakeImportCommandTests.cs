@@ -126,14 +126,12 @@ public class LakeImportCommandTests : IDisposable
     }
 
     [Fact]
-    public void DivergedSource_ReturnsOneAndReportsMismatch()
+    public void Reimport_AfterSourceDeletion_ReconcilesGold()
     {
         SeedSqlite();
         var (firstExit, _, _, _) = Run(dryRun: false, writeSilver: false);
         Assert.Equal(0, firstExit);
 
-        // Remove observations from the source so source < gold. A second import only
-        // upserts, so the gold rows remain and the counts diverge.
         using (var connection = _sqlite.Open())
         using (var command = connection.CreateCommand())
         {
@@ -143,10 +141,10 @@ public class LakeImportCommandTests : IDisposable
 
         var (exit, summary, _, stderr) = Run(dryRun: false, writeSilver: false);
 
-        Assert.Equal(1, exit);
-        Assert.False(summary.IsMatch);
-        Assert.False(summary.ObservationsMatch);
-        Assert.Contains("Mismatch detected:", stderr, StringComparison.Ordinal);
+        Assert.Equal(0, exit);
+        Assert.True(summary.IsMatch);
+        Assert.Empty(stderr);
+        Assert.Equal(0, GoldScalar("SELECT COUNT(*) FROM dbe_observations"));
     }
 
     [Fact]

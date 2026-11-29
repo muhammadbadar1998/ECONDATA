@@ -60,7 +60,7 @@ public sealed class Vectorizer : IDocumentSearcher
     }
 
     // ---- Document builders (pure, testable) ----
-    public static IReadOnlyList<Document> BuildMetricDocuments(MetricsCatalog catalog)
+    public static IReadOnlyList<Document> BuildMetricDocuments(MetricsCatalog catalog, string embeddingModel = "nomic-embed-text")
     {
         ArgumentNullException.ThrowIfNull(catalog);
         var documents = new List<Document>(catalog.ByCode.Count);
@@ -82,13 +82,13 @@ public sealed class Vectorizer : IDocumentSearcher
                 ["provider"] = info.Provider,
                 ["dataset"] = info.Dataset,
                 ["indicator_code"] = info.IndicatorCode,
-            }));
+            }, embeddingModel));
         }
 
         return documents;
     }
 
-    public static IReadOnlyList<Document> BuildEntityDocuments(IReadOnlyList<EntitySeedRow> entities)
+    public static IReadOnlyList<Document> BuildEntityDocuments(IReadOnlyList<EntitySeedRow> entities, string embeddingModel = "nomic-embed-text")
     {
         ArgumentNullException.ThrowIfNull(entities);
         var documents = new List<Document>(entities.Count);
@@ -105,13 +105,13 @@ public sealed class Vectorizer : IDocumentSearcher
                 ["entity_code"] = entity.EntityCode,
                 ["entity_type"] = entity.EntityType,
                 ["is_aggregate"] = entity.IsAggregate,
-            }));
+            }, embeddingModel));
         }
 
         return documents;
     }
 
-    public static IReadOnlyList<Document> BuildEntityMetricDocuments(IEnumerable<IReadOnlyDictionary<string, object?>> coverageRows)
+    public static IReadOnlyList<Document> BuildEntityMetricDocuments(IEnumerable<IReadOnlyDictionary<string, object?>> coverageRows, string embeddingModel = "nomic-embed-text")
     {
         ArgumentNullException.ThrowIfNull(coverageRows);
         var documents = new List<Document>();
@@ -170,7 +170,8 @@ public sealed class Vectorizer : IDocumentSearcher
                 $"{GetString(row, "entity_code")}|{GetString(row, "metric_code")}",
                 "entity_metric",
                 string.Join("\n", lines).Trim(),
-                metadata));
+                metadata,
+                embeddingModel));
         }
 
         return documents;
@@ -178,16 +179,26 @@ public sealed class Vectorizer : IDocumentSearcher
 
     // ---- Public API ----
     public IReadOnlyList<Document> BuildAllDocuments(int recentPoints = DefaultRecentPoints)
+        => BuildAllDocumentsWithStatus(recentPoints).Documents;
+
+    /// <summary>
+    /// Builds all catalog documents and reports whether coverage reading was complete.
+    /// Orphan cleanup is only safe when <see cref="DocumentBuildResult.Complete"/> is true:
+    /// a failed coverage read looks like "documents disappeared".
+    /// </summary>
+    public DocumentBuildResult BuildAllDocumentsWithStatus(int recentPoints = DefaultRecentPoints)
     {
-        var metricDocuments = BuildMetricDocuments(_catalog);
-        var entityDocuments = BuildEntityDocuments(_seed.Entities);
+        var metricDocuments = BuildMetricDocuments(_catalog, _embedder.Model);
+        var entityDocuments = BuildEntityDocuments(_seed.Entities, _embedder.Model);
         var coverageDocuments = new List<Document>();
+        string? degraded = null;
         try
         {
-            coverageDocuments = BuildEntityMetricDocuments(FetchCoverage(recentPoints)).ToList();
+            coverageDocuments = BuildEntityMetricDocuments(FetchCoverage(recentPoints), _embedder.Model).ToList();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            degraded = ex.Message;
             _logger.Warning("Skipping entity_metric documents: {Message}", ex.Message);
         }
 
@@ -202,7 +213,7 @@ public sealed class Vectorizer : IDocumentSearcher
             metricDocuments.Count,
             entityDocuments.Count,
             coverageDocuments.Count);
-        return documents;
+        return new DocumentBuildResult(documents, degraded is null, degraded);
     }
 
     public async Task<Dictionary<string, int>> VectorizeAllAsync(int recentPoints = DefaultRecentPoints, IProgress<VectorizeProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -214,7 +225,8 @@ public sealed class Vectorizer : IDocumentSearcher
                 "Run `ollama serve` and `ollama pull nomic-embed-text`.");
         }
 
-        var documents = BuildAllDocuments(recentPoints);
+        var build = BuildAllDocumentsWithStatus(recentPoints);
+        var documents = build.Documents;
         if (documents.Count == 0)
         {
             return Stats(0, 0, 0, 0);
@@ -286,10 +298,20 @@ public sealed class Vectorizer : IDocumentSearcher
         }
 
         var currentKeys = documents.Select(document => (document.DocKey, document.DocType)).ToHashSet();
-        var orphans = existing
-            .Where(entry => !currentKeys.Contains(entry.Key))
-            .Select(entry => (entry.Key.DocKey, entry.Key.DocType, entry.Value.DocId))
-            .ToList();
+        var cleanupSkipped = !build.Complete;
+        if (cleanupSkipped)
+        {
+            _logger.Warning(
+                "Orphan cleanup skipped because document building was incomplete: {Reason}",
+                build.DegradedReason ?? "unknown reason");
+        }
+
+        var orphans = cleanupSkipped
+            ? new List<(string DocKey, string DocType, long DocId)>()
+            : existing
+                .Where(entry => !currentKeys.Contains(entry.Key))
+                .Select(entry => (entry.Key.DocKey, entry.Key.DocType, entry.Value.DocId))
+                .ToList();
         if (orphans.Count > 0)
         {
             _store.DeleteOrphans(orphans);
@@ -304,7 +326,9 @@ public sealed class Vectorizer : IDocumentSearcher
             totalBatches,
             orphans.Count));
 
-        return Stats(embedded, embedded, orphans.Count, 0);
+        var stats = Stats(embedded, embedded, orphans.Count, 0);
+        stats["cleanup_skipped"] = cleanupSkipped ? 1 : 0;
+        return stats;
     }
 
     public async Task<IReadOnlyList<SearchHit>> SearchDocumentsAsync(string query, int k = 10, CancellationToken cancellationToken = default)
@@ -323,9 +347,17 @@ public sealed class Vectorizer : IDocumentSearcher
     private List<Dictionary<string, object?>> FetchCoverage(int recentPoints)
     {
         // Gold (DuckDB) is the data store once a lake exists; SQLite still holds vectors
-        // and remains the source for pre-lake databases.
-        var useGold = _gold is not null && _gold.Exists;
+        // and remains the source for pre-lake databases. A gold file that exists but is
+        // not ready (schema-only, empty, corrupt) is not a license to read an empty
+        // SQLite catalog: that would look like every entity_metric document was deleted.
+        var useGold = _gold is not null && _gold.IsReady;
         var (metrics, entities, baseRows) = useGold ? ReadGoldCoverage() : ReadSqliteCoverage();
+        if (!useGold && baseRows.Count == 0 && _gold is not null && _gold.Exists)
+        {
+            throw new InvalidOperationException(
+                "Gold exists but is not ready, and SQLite has no observations. " +
+                "Run `lake build-gold` or `lake import-from-sqlite` before rebuilding the vector catalog.");
+        }
 
         var take = Math.Max(1, recentPoints);
         var rows = new List<Dictionary<string, object?>>();

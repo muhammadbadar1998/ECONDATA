@@ -197,6 +197,63 @@ public class LakeTierTests : IDisposable
     }
 
     [Fact]
+    public async Task GoldRebuilder_RemovesStaleRowsAndSwapsAtomically()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
+
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2021, 20), Obs("FRA", 2020, 30) });
+        var first = await rebuilder.RebuildAsync(seed, _catalog, silver);
+        Assert.Equal(3, first.Total);
+        Assert.True(new GoldTier(_paths.GoldPath, SchemaPath, _logger).IsReady);
+
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2021, 20) });
+        var second = await rebuilder.RebuildAsync(seed, _catalog, silver);
+
+        Assert.Equal(2, second.Total);
+        using var connection = new DuckDBConnection($"Data Source={_paths.GoldPath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM dbe_observations";
+        Assert.Equal(2, Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.False(File.Exists(Path.Combine(_paths.GoldDir, "econdata.rebuild.duckdb")));
+    }
+
+    [Fact]
+    public async Task GoldRebuilder_NoSilverThrowsAndLeavesExistingGoldUntouched()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
+
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10) });
+        await rebuilder.RebuildAsync(seed, _catalog, silver);
+
+        var parquet = _paths.SilverFile("gdp_usd");
+        File.Delete(parquet);
+        File.Delete(Path.ChangeExtension(parquet, ".count"));
+        Assert.Empty(silver.Partitions());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rebuilder.RebuildAsync(seed, _catalog, silver));
+        Assert.True(new GoldTier(_paths.GoldPath, SchemaPath, _logger).IsReady);
+    }
+
+    [Fact]
+    public async Task GoldRebuilder_UnknownPartitionFailsValidationWithoutSwapping()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
+
+        await silver.WriteAsync("not_in_catalog", new[] { Obs("USA", 2020, 10) });
+
+        var error = await Assert.ThrowsAsync<GoldRebuildException>(() => rebuilder.RebuildAsync(seed, _catalog, silver));
+        Assert.Contains(error.Mismatches, mismatch => mismatch.StartsWith("not_in_catalog", StringComparison.Ordinal));
+        Assert.False(File.Exists(_paths.GoldPath));
+    }
+
+    [Fact]
     public void Gold_BootstrapIsIdempotentAndCreatesAllTablesAndViews()
     {
         using var gold = new GoldFixture(_paths, _logger);
@@ -303,6 +360,18 @@ public class LakeTierTests : IDisposable
         Assert.Equal("2021-01-01", r.GetString(0));
         Assert.Equal(12.0, r.GetDouble(1));
         Assert.Equal(2, r.GetInt32(4));
+        r.Close();
+
+        // Engine parity: SQLite constrains aggregation_method to sum/mean, so gold must
+        // store "mean" too (the SQL function is avg, but the persisted method is mean).
+        Assert.Equal(2, g.Aggregate("gdp_usd", "mean", "USD", ids));
+        using var meanCmd = db2.CreateCommand();
+        meanCmd.CommandText =
+            "SELECT val, aggregation_method FROM dbe_derived_observations WHERE start_date = '2020-01-01'";
+        using var meanReader = meanCmd.ExecuteReader();
+        Assert.True(meanReader.Read());
+        Assert.Equal(25.0, meanReader.GetDouble(0));
+        Assert.Equal("mean", meanReader.GetString(1));
     }
 
     [Fact]

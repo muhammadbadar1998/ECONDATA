@@ -6,6 +6,11 @@
 
 <h1>Data Explorer</h1>
 
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning">@_error</div>
+}
+
 <div class="row mb-3">
     <div class="col-md-4">
         <label class="form-label">Entity</label>
@@ -28,11 +33,11 @@
         </select>
     </div>
     <div class="col-md-2 d-flex align-items-end">
-        <button class="btn btn-primary w-100" @onclick="LoadData" disabled="@(_selectedEntity == null || _selectedMetric == null)">Load</button>
+        <button class="btn btn-primary w-100" @onclick="LoadData" disabled="@(!CanLoad)">Load</button>
     </div>
 </div>
 
-@if (_selectedEntity != null && _selectedMetric != null)
+@if (CanLoad)
 {
     <h2 class="mt-4">Time Series: @_selectedEntity / @_selectedMetric</h2>
 
@@ -126,15 +131,12 @@
     private string? _selectedMetric;
     private IReadOnlyList<SeriesPoint>? _series;
     private IReadOnlyList<LatestSnapshotRow>? _snapshot;
+    private string? _error;
 
     private bool _rendered;
 
-    protected override async Task OnInitializedAsync()
-    {
-        // Defer the catalog fetches until the client circuit is connected so server-side
-        // prerender never issues an outbound HTTP call to an address it can't reach.
-        await Task.CompletedTask;
-    }
+    private bool CanLoad => !string.IsNullOrWhiteSpace(_selectedEntity)
+        && !string.IsNullOrWhiteSpace(_selectedMetric);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -148,15 +150,36 @@
 
     private async Task LoadDropdownData()
     {
-        _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
-        _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+        try
+        {
+            _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
+            _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load the catalog: {ex.Message}";
+        }
     }
 
     private async Task LoadData()
     {
-        if (_selectedEntity == null || _selectedMetric == null) return;
+        if (!CanLoad)
+        {
+            return;
+        }
 
-        _series = await Http.GetFromJsonAsync<IReadOnlyList<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity)}&metric={Uri.EscapeDataString(_selectedMetric)}");
-        _snapshot = await Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity)}&metric={Uri.EscapeDataString(_selectedMetric)}&limit=10");
+        _series = null;
+        _snapshot = null;
+        _error = null;
+        try
+        {
+            _series = await Http.GetFromJsonAsync<IReadOnlyList<SeriesPoint>>($"api/series?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}");
+            _snapshot = await Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>($"api/snapshot?entity={Uri.EscapeDataString(_selectedEntity!)}&metric={Uri.EscapeDataString(_selectedMetric!)}&limit=10");
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load data: {ex.Message}";
+        }
     }
 }

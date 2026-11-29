@@ -5,6 +5,40 @@ All notable changes to this project are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+- Migrated to **C# 15 / .NET 11** (`net11.0`, SDK `11.0.100`). Target framework,
+  language version, nullable, and analyzer settings now live only in
+  `Directory.Build.props`; Microsoft runtime packages are on 11.0.0.
+- Hardened dashboard JS interop: script import/render failures surface as an inline
+  warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
+
+### Fixed
+- Gold readiness now requires the schema *and* at least one observation. A schema-only,
+  empty, zero-byte, or corrupt gold file is no longer selected by `auto`, accepted by
+  strict `gold`, or used by the vectorizer.
+- `extract --db` means SQLite only; `--gold` writes gold directly and no longer depends
+  on `--silver`. Pipeline summaries report per-store upserts.
+- `lake build-gold` and `lake rebuild` share a staged reconcile that prunes stale raw and
+  derived rows, validates per-metric counts, and never replaces the live gold on failure.
+- `lake import-from-sqlite` is a complete staged migration (aliases, memberships,
+  synonyms, derived rows, active/parent flags, run history) and compares observation
+  natural keys, not just counts.
+- Vector orphan cleanup is skipped when coverage building is incomplete or gold is
+  unready; the embedding model is part of the document hash and metadata.
+- Year-over-year growth compares the same calendar period a year earlier, `periods` is
+  honored, CAGR uses elapsed years, and undefined (zero-base/infinite) growth is omitted.
+- Refused non-entity provider codes are dropped instead of being registered as countries.
+- Gold stores `mean` (not `avg`) in `aggregation_method`, matching SQLite.
+- Web jobs report failure for failed init/vectorize/rebuild and no-valid-metrics runs;
+  cancellation is honored by rebuild; log lines are tagged per job.
+- Analytics read-only connections no longer create a missing SQLite file; endpoints that
+  need data return 503 when neither store is ready.
+- Builder widget mapping and validation cover growth, ranking, correlation, and freshness;
+  saves no longer fail on duplicate layout updates and concurrent edits are coalesced.
+- Data, Entities, Metrics, Runs, and Lake pages degrade to an inline warning instead of
+  faulting when a fetch fails; the Data page no longer lets the placeholder selection
+  submit an empty entity/metric, and Builder edits preserve growth widget configuration.
+
 ### Added
 - Medallion ingestion: bronze (append-only raw Parquet), silver (typed Parquet, one
   partition per metric, overwritten per run) and gold (DuckDB `dbe_*` tables + views)

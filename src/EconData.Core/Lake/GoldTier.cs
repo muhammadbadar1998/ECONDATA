@@ -17,7 +17,7 @@ namespace EconData.Core.Lake;
 /// derived-aggregation SQL, and the run audit log. Read-only access goes through
 /// <see cref="OpenReadOnly"/> so analytics and the vector catalog share one read path.
 /// </summary>
-public sealed class GoldTier
+public sealed partial class GoldTier
 {
     // DuckDB caps bound parameters per statement; stay well under it.
     private const int MaxParametersPerStatement = 900;
@@ -25,6 +25,12 @@ public sealed class GoldTier
     private readonly string _dbPath;
     private readonly string _schemaPath;
     private readonly ILogger _logger;
+    private readonly object _readyGate = new();
+    private long _readyLength = -1;
+    private DateTime _readyWriteUtc = DateTime.MinValue;
+    private long _readyWalLength = -1;
+    private DateTime _readyWalWriteUtc = DateTime.MinValue;
+    private bool _ready;
 
     public GoldTier(string dbPath, string schemaPath, ILogger logger)
     {
@@ -39,6 +45,61 @@ public sealed class GoldTier
     public string DatabasePath => _dbPath;
 
     public bool Exists => File.Exists(_dbPath);
+
+    /// <summary>
+    /// True when this file can serve analytics: the schema is readable and at least one
+    /// observation exists. A schema-only, empty, zero-byte, or corrupt file is not ready.
+    /// The result is cached against the file's length and write time so a later build
+    /// invalidates it.
+    /// </summary>
+    public bool IsReady
+    {
+        get
+        {
+            if (!Exists)
+            {
+                return false;
+            }
+
+            var info = new FileInfo(_dbPath);
+            var wal = new FileInfo(_dbPath + ".wal");
+            var walLength = wal.Exists ? wal.Length : -1;
+            var walWrite = wal.Exists ? wal.LastWriteTimeUtc : DateTime.MinValue;
+            lock (_readyGate)
+            {
+                if (info.Length == _readyLength
+                    && info.LastWriteTimeUtc == _readyWriteUtc
+                    && walLength == _readyWalLength
+                    && walWrite == _readyWalWriteUtc)
+                {
+                    return _ready;
+                }
+
+                _ready = ProbeReady();
+                _readyLength = info.Length;
+                _readyWriteUtc = info.LastWriteTimeUtc;
+                _readyWalLength = walLength;
+                _readyWalWriteUtc = walWrite;
+                return _ready;
+            }
+        }
+    }
+
+    private bool ProbeReady()
+    {
+        try
+        {
+            using var connection = OpenReadOnly();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1 FROM dbe_observations LIMIT 1";
+            return command.ExecuteScalar() is not null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.Debug(ex, "Gold database at {Path} is not ready.", _dbPath);
+            return false;
+        }
+    }
 
     public DuckDBConnection Open()
     {
@@ -316,26 +377,56 @@ public sealed class GoldTier
     private void ImportEntities(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT entity_code, entity_name, entity_type, is_aggregate FROM dbe_entities";
+        command.CommandText =
+            "SELECT e.entity_code, e.entity_name, e.entity_type, e.is_aggregate, p.entity_code, " +
+            "e.is_latest, e.is_active " +
+            "FROM dbe_entities e LEFT JOIN dbe_entities p ON p.entity_id = e.parent_entity_id";
         using var reader = command.ExecuteReader();
 
         var rows = new List<object?[]>();
+        var parents = new List<(string Code, string? Parent)>();
         while (reader.Read())
         {
+            var code = reader.GetString(0);
             rows.Add(new object?[]
             {
-                reader.GetString(0),
+                code,
                 reader.GetString(1),
                 reader.GetString(2),
                 reader.GetInt32(3),
+                null,
+                reader.GetInt32(5),
+                reader.GetInt32(6),
             });
+            parents.Add((code, reader.IsDBNull(4) ? null : reader.GetString(4)));
         }
 
-        Upsert("dbe_entities",
-            new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
-            rows,
-            new[] { "entity_code" },
-            new[] { "entity_name", "entity_type", "is_aggregate" });
+        var names = new[] { "entity_code", "entity_name", "entity_type", "is_aggregate", "parent_entity_id", "is_latest", "is_active" };
+        var update = new[] { "entity_name", "entity_type", "is_aggregate", "parent_entity_id", "is_latest", "is_active" };
+        Upsert("dbe_entities", names, rows, new[] { "entity_code" }, update);
+
+        var ids = LoadEntityCodeToId();
+        var resolved = new List<object?[]>();
+        foreach (var (code, parent) in parents)
+        {
+            if (!ids.TryGetValue(code, out var id)) continue;
+            var parentId = parent is not null && ids.TryGetValue(parent, out var value) ? value : (int?)null;
+            resolved.Add(new object?[] { code, parentId });
+        }
+
+        using var updateConnection = Open();
+        using var transaction = updateConnection.BeginTransaction();
+        foreach (var row in resolved)
+        {
+            using var cmd = updateConnection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = "UPDATE dbe_entities SET parent_entity_id = ? WHERE entity_code = ?";
+            Bind(cmd, row[1]);
+            Bind(cmd, row[0]);
+            cmd.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     private Dictionary<string, int> ImportMetrics(SqliteConnection connection)
@@ -528,7 +619,9 @@ public sealed class GoldTier
             return 0;
         }
 
-        var function = string.Equals(method, "mean", StringComparison.OrdinalIgnoreCase) ? "avg" : "sum";
+        var mean = string.Equals(method, "mean", StringComparison.OrdinalIgnoreCase);
+        var sqlFunction = mean ? "avg" : "sum";
+        var storedMethod = mean ? "mean" : "sum";
 
         using var connection = Open();
 
@@ -563,7 +656,7 @@ public sealed class GoldTier
                 SELECT p.agg_id AS agg_id,
                        p.start_date AS start_date,
                        p.end_date AS end_date,
-                       {function}(p.val) AS val,
+                       {sqlFunction}(p.val) AS val,
                        COUNT(DISTINCT p.member_id) AS covered
                 FROM pairs p
                 GROUP BY p.agg_id, p.start_date, p.end_date
@@ -585,14 +678,14 @@ public sealed class GoldTier
                 reader.GetString(2),
                 reader.GetDouble(3),
                 unit,
-                function,
+                storedMethod,
                 reader.GetInt32(5),
                 reader.GetInt32(4),
             });
         }
 
         var written = UpsertDerivedObservations(metricId, rows);
-        _logger.Information("Derived aggregation for '{Metric}' ({Method}): {Rows} rows.", metricCode, function, written);
+        _logger.Information("Derived aggregation for '{Metric}' ({Method}): {Rows} rows.", metricCode, storedMethod, written);
         return written;
     }
 
@@ -662,68 +755,6 @@ public sealed class GoldTier
         return counts;
     }
 
-    // ---- Import from SQLite (one-way backfill into gold) ----
-
-    public ImportSummary ImportFromSqlite(SqliteConnectionFactory sqliteFactory, bool dryRun = false)
-    {
-        ArgumentNullException.ThrowIfNull(sqliteFactory);
-
-        using var connection = sqliteFactory.OpenReadOnly();
-
-        if (dryRun)
-        {
-            var dry = new ImportSummary(
-                (int)CountEntities(connection),
-                Exists ? (int)CountGold("dbe_entities") : 0,
-                (int)CountMetrics(connection),
-                Exists ? (int)CountGold("dbe_metrics") : 0,
-                (int)CountSources(connection),
-                Exists ? (int)CountGold("dbe_sources") : 0,
-                (int)CountObservations(connection),
-                Exists ? (int)CountGold("dbe_observations") : 0,
-                Array.Empty<string>(),
-                DryRun: true);
-
-            _logger.Information(
-                "dry run: nothing written. source entities {E}, metrics {M}, sources {S}, observations {O}",
-                dry.EntitiesSource, dry.MetricsSource, dry.SourcesSource, dry.ObservationsSource);
-            return dry;
-        }
-
-        // Natural-key maps: SQLite surrogate ids are never copied into gold.
-        var sqliteMetricCodes = ReadIdMap(connection, "SELECT metric_id, metric_code FROM dbe_metrics");
-        var sqliteEntityCodes = ReadIdMap(connection, "SELECT entity_id, entity_code FROM dbe_entities");
-        var sqliteSourceKeys = ReadSourceKeyMap(connection);
-
-        ImportEntities(connection);
-        ImportMetrics(connection);
-
-        var goldMetricIds = LoadMetricCodeToId();
-        ImportSources(connection, sqliteMetricCodes, goldMetricIds);
-
-        var goldEntityIds = LoadEntityCodeToId();
-        var goldSourceIds = LoadSourceKeyToId();
-        ImportObservations(connection, sqliteMetricCodes, goldMetricIds, sqliteEntityCodes, goldEntityIds, sqliteSourceKeys, goldSourceIds);
-
-        var summary = new ImportSummary(
-            (int)CountEntities(connection),
-            (int)CountGold("dbe_entities"),
-            (int)CountMetrics(connection),
-            (int)CountGold("dbe_metrics"),
-            (int)CountSources(connection),
-            (int)CountGold("dbe_sources"),
-            (int)CountObservations(connection),
-            (int)CountGold("dbe_observations"),
-            Mismatches(connection));
-
-        _logger.Information(
-            "Import from SQLite complete: {MetricCount} metrics, {ObservationCount} observations. " +
-            "Derived aggregates are recomputed by the normal pipeline (extract --gold / lake build-gold).",
-            summary.MetricsGold, summary.ObservationsGold);
-
-        return summary;
-    }
-
     private int CountGold(string table)
     {
         if (!Exists) return 0;
@@ -737,16 +768,36 @@ public sealed class GoldTier
     private IReadOnlyList<string> Mismatches(SqliteConnection sqlite)
     {
         var keys = new List<string>();
-        var entities = Missing(Keys(sqlite, "SELECT entity_code FROM dbe_entities"), Keys("SELECT entity_code FROM dbe_entities"));
-        var metrics = Missing(Keys(sqlite, "SELECT metric_code FROM dbe_metrics"), Keys("SELECT metric_code FROM dbe_metrics"));
-        var sources = Missing(
+        Add("entity", Keys(sqlite, "SELECT entity_code FROM dbe_entities"), Keys("SELECT entity_code FROM dbe_entities"));
+        Add("metric", Keys(sqlite, "SELECT metric_code FROM dbe_metrics"), Keys("SELECT metric_code FROM dbe_metrics"));
+        Add("alias",
+            Keys(sqlite, "SELECT provider || '\u001f' || provider_code FROM dbe_entity_aliases"),
+            Keys("SELECT provider || '\u001f' || provider_code FROM dbe_entity_aliases"));
+        Add("synonym",
+            Keys(sqlite, "SELECT m.metric_code || '\u001f' || s.synonym FROM dbe_metric_synonyms s JOIN dbe_metrics m ON m.metric_id = s.metric_id"),
+            Keys("SELECT m.metric_code || '\u001f' || s.synonym FROM dbe_metric_synonyms s JOIN dbe_metrics m ON m.metric_id = s.metric_id"));
+        Add("source",
             Keys(sqlite, "SELECT provider || '\u001f' || dataset || '\u001f' || indicator_code FROM dbe_sources"),
             Keys("SELECT provider || '\u001f' || dataset || '\u001f' || indicator_code FROM dbe_sources"));
-
-        keys.AddRange(entities.Select(key => $"entity missing in gold: {key}"));
-        keys.AddRange(metrics.Select(key => $"metric missing in gold: {key}"));
-        keys.AddRange(sources.Select(key => $"source missing in gold: {key}"));
+        Add("membership",
+            Keys(sqlite, "SELECT a.entity_code || '\u001f' || m.entity_code || '\u001f' || x.start_date FROM dbe_entity_membership x JOIN dbe_entities a ON a.entity_id = x.aggregate_entity_id JOIN dbe_entities m ON m.entity_id = x.member_entity_id"),
+            Keys("SELECT a.entity_code || '\u001f' || m.entity_code || '\u001f' || x.start_date FROM dbe_entity_membership x JOIN dbe_entities a ON a.entity_id = x.aggregate_entity_id JOIN dbe_entities m ON m.entity_id = x.member_entity_id"));
+        Add("observation",
+            Keys(sqlite, "SELECT m.metric_code || '\u001f' || e.entity_code || '\u001f' || o.start_date || '\u001f' || o.end_date FROM dbe_observations o JOIN dbe_metrics m ON m.metric_id = o.metric_id JOIN dbe_entities e ON e.entity_id = o.entity_id"),
+            Keys("SELECT m.metric_code || '\u001f' || e.entity_code || '\u001f' || o.start_date || '\u001f' || o.end_date FROM dbe_observations o JOIN dbe_metrics m ON m.metric_id = o.metric_id JOIN dbe_entities e ON e.entity_id = o.entity_id"));
+        Add("derived",
+            Keys(sqlite, "SELECT m.metric_code || '\u001f' || e.entity_code || '\u001f' || d.start_date || '\u001f' || d.end_date FROM dbe_derived_observations d JOIN dbe_metrics m ON m.metric_id = d.metric_id JOIN dbe_entities e ON e.entity_id = d.entity_id"),
+            Keys("SELECT m.metric_code || '\u001f' || e.entity_code || '\u001f' || d.start_date || '\u001f' || d.end_date FROM dbe_derived_observations d JOIN dbe_metrics m ON m.metric_id = d.metric_id JOIN dbe_entities e ON e.entity_id = d.entity_id"));
+        Add("run",
+            Keys(sqlite, "SELECT run_timestamp || '\u001f' || COALESCE(dag_id, '') || '\u001f' || COALESCE(task_id, '') || '\u001f' || status FROM dbe_pipeline_runs"),
+            Keys("SELECT run_timestamp || '\u001f' || COALESCE(dag_id, '') || '\u001f' || COALESCE(task_id, '') || '\u001f' || status FROM dbe_pipeline_runs"));
         return keys;
+
+        void Add(string label, IReadOnlySet<string> source, IReadOnlySet<string> gold)
+        {
+            keys.AddRange(Missing(source, gold).Select(key => $"{label} missing in gold: {key}"));
+            keys.AddRange(Missing(gold, source).Select(key => $"{label} missing in sqlite: {key}"));
+        }
     }
 
     private static IReadOnlyList<string> Missing(IReadOnlySet<string> source, IReadOnlySet<string> gold)

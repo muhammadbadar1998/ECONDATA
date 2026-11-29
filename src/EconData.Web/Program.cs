@@ -38,6 +38,7 @@ var configuredUrls = builder.Configuration["urls"] ?? builder.Configuration["ASP
 builder.WebHost.UseUrls(configuredUrls);
 
 var schemaPath = CliPaths.Resolve(root, "sql/sqlite/schema.sql");
+var goldSchemaPath = CliPaths.Resolve(root, "sql/duckdb/schema.sql");
 var vecPath = CliPaths.Resolve(root, config.SqliteVecExtensionPath);
 
 builder.Services.AddSingleton(config);
@@ -78,7 +79,8 @@ builder.Services.AddSingleton<IJobExecutor>(sp => new PipelineJobExecutor(
     schemaPath,
     logger,
     sp.GetRequiredService<LakePaths>(),
-    sp.GetRequiredService<GoldTier>()));
+    sp.GetRequiredService<GoldTier>(),
+    goldSchemaPath));
 builder.Services.AddSingleton<JobService>();
 builder.Services.AddSingleton(_ => new DashboardLayoutStore(
     Path.Combine(CliPaths.Resolve(root, config.OutputDir), "dashboards.json")));
@@ -127,22 +129,61 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapGet("/api/overview", (AnalyticsService analytics, SqliteConnectionFactory db) =>
 {
-    if (!File.Exists(db.DatabasePath) && !analytics.UsesGold)
+    if (!StoreAvailable(analytics, db))
     {
         return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
     return Results.Ok(analytics.GetOverview());
 });
-app.MapGet("/api/coverage", (AnalyticsService analytics) => Results.Ok(analytics.GetMetricCoverage()));
-app.MapGet("/api/series", (AnalyticsService analytics, string entity, string metric) => Results.Ok(analytics.GetSeries(entity, metric)));
-app.MapGet("/api/snapshot", (AnalyticsService analytics, string? entity, string? metric, string? category, int limit = 200) => Results.Ok(analytics.GetLatestSnapshot(entity, metric, category, limit)));
-app.MapGet("/api/entities", (AnalyticsService analytics, string? q, string? type, int limit = 500) => Results.Ok(analytics.GetEntities(q, type, limit)));
-app.MapGet("/api/runs", (AnalyticsService analytics, int limit = 50) => Results.Ok(analytics.GetRuns(limit)));
-app.MapGet("/api/analytics/growth", (AnalyticsService analytics, string metric, string entity, string kind = "yoy", int periods = 10) => Results.Ok(analytics.GetGrowth(metric, entity, kind, periods)));
-app.MapGet("/api/analytics/ranking", (AnalyticsService analytics, string metric, string period, string direction = "desc", int limit = 10) => Results.Ok(analytics.GetRanking(metric, period, direction, limit)));
-app.MapGet("/api/analytics/correlation", (AnalyticsService analytics, string metricA, string metricB, string period) => Results.Ok(analytics.GetCorrelation(metricA, metricB, period)));
-app.MapGet("/api/analytics/freshness", (AnalyticsService analytics) => Results.Ok(analytics.GetFreshness()));
+app.MapGet("/api/coverage", (AnalyticsService analytics, SqliteConnectionFactory db) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetMetricCoverage())
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/series", (AnalyticsService analytics, SqliteConnectionFactory db, string entity, string metric) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetSeries(entity, metric))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/snapshot", (AnalyticsService analytics, SqliteConnectionFactory db, string? entity, string? metric, string? category, int limit = 200) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetLatestSnapshot(entity, metric, category, limit))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/entities", (AnalyticsService analytics, SqliteConnectionFactory db, string? q, string? type, int limit = 500) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetEntities(q, type, limit))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/runs", (AnalyticsService analytics, SqliteConnectionFactory db, int limit = 50) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetRuns(limit))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/analytics/growth", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string entity, string kind = "yoy", int periods = 10) =>
+{
+    if (!StoreAvailable(analytics, db))
+    {
+        return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    try
+    {
+        return Results.Ok(analytics.GetGrowth(metric, entity, kind, periods));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+app.MapGet("/api/analytics/ranking", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string period, string direction = "desc", int limit = 10) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetRanking(metric, period, direction, limit))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/analytics/correlation", (AnalyticsService analytics, SqliteConnectionFactory db, string metricA, string metricB, string period) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetCorrelation(metricA, metricB, period))
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/api/analytics/freshness", (AnalyticsService analytics, SqliteConnectionFactory db) =>
+    StoreAvailable(analytics, db)
+        ? Results.Ok(analytics.GetFreshness())
+        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
 app.MapGet("/api/lake/status", async (LakeStatusService lake) => Results.Ok(await lake.GetAsync()));
 
 app.MapGet("/api/catalog/metrics", (MetricsCatalog catalog) => Results.Ok(catalog.ByCode
@@ -172,8 +213,8 @@ app.MapPost("/api/jobs/{id}/cancel", (string id, JobService jobs) =>
 
 app.MapGet("/api/jobs/{id}/log", (string id, long since, JobService jobs, InMemoryLogSink sink) =>
 {
-    var current = jobs.Snapshot().JobId;
-    return Results.Ok(string.Equals(current, id, StringComparison.Ordinal) ? sink.Snapshot(since) : Array.Empty<LogEntry>());
+    var exists = string.Equals(jobs.Snapshot().JobId, id, StringComparison.Ordinal);
+    return Results.Ok(exists ? sink.Snapshot(id, since) : Array.Empty<LogEntry>());
 });
 
 app.MapGet("/api/dashboard/layout", (DashboardLayoutStore store) => Results.Ok(store.Load()));
@@ -215,6 +256,9 @@ app.MapPost("/api/chat", async (ChatRequest request, ChatOrchestrator orchestrat
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+static bool StoreAvailable(AnalyticsService analytics, SqliteConnectionFactory db)
+    => analytics.UsesGold || File.Exists(db.DatabasePath);
 
 app.Run();
 

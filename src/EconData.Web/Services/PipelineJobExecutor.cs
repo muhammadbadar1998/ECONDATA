@@ -24,6 +24,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
     private readonly Serilog.ILogger _logger;
     private readonly LakePaths? _lake;
     private readonly GoldTier? _gold;
+    private readonly string? _goldSchemaPath;
 
     public PipelineJobExecutor(
         SqliteConnectionFactory factory,
@@ -36,7 +37,8 @@ public sealed class PipelineJobExecutor : IJobExecutor
         string schemaPath,
         Serilog.ILogger logger,
         LakePaths? lake = null,
-        GoldTier? gold = null)
+        GoldTier? gold = null,
+        string? duckDbSchemaPath = null)
     {
         _factory = factory;
         _schemaInitializer = schemaInitializer;
@@ -49,6 +51,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         _logger = logger;
         _lake = lake;
         _gold = gold;
+        _goldSchemaPath = duckDbSchemaPath;
     }
 
     public async Task<JobResult> ExecuteAsync(
@@ -56,6 +59,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         IProgress<JobProgressUpdate> progress,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         return request.Kind switch
         {
             JobKind.Check => await CheckAsync(progress, cancellationToken).ConfigureAwait(false),
@@ -64,7 +68,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
             JobKind.Vectorize => await VectorizeAsync(request, progress, cancellationToken).ConfigureAwait(false),
             JobKind.RunAll => await RunAllAsync(request, progress, cancellationToken).ConfigureAwait(false),
             JobKind.Rebuild => await RebuildAsync(progress, cancellationToken).ConfigureAwait(false),
-            _ => new JobResult("Unknown job kind")
+            _ => new JobResult("Unknown job kind", Success: false)
         };
     }
 
@@ -93,7 +97,10 @@ public sealed class PipelineJobExecutor : IJobExecutor
     private async Task<JobResult> InitAsync(IProgress<JobProgressUpdate> progress, CancellationToken cancellationToken)
     {
         progress.Report(new JobProgressUpdate("init", "Initializing database", 0, 2));
-        _schemaInitializer.Initialize(_schemaPath);
+        if (!_schemaInitializer.Initialize(_schemaPath))
+        {
+            throw new InvalidOperationException("Database schema initialization failed.");
+        }
         progress.Report(new JobProgressUpdate("init", "Database schema initialized", 1, 2));
         try
         {
@@ -124,7 +131,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         var metrics = ResolveMetrics(request);
         if (metrics.Count == 0)
         {
-            return new JobResult("No valid metrics requested");
+            return new JobResult("No valid metrics requested", Success: false);
         }
         var runner = new PipelineRunner(
             _catalog,
@@ -180,12 +187,15 @@ public sealed class PipelineJobExecutor : IJobExecutor
     private async Task<JobResult> RunAllAsync(JobRequest request, IProgress<JobProgressUpdate> progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await InitAsync(progress, cancellationToken).ConfigureAwait(false);
+        var init = await InitAsync(progress, cancellationToken).ConfigureAwait(false);
+        if (!init.Success) return init;
         cancellationToken.ThrowIfCancellationRequested();
         var extractRequest = request with { Kind = JobKind.Extract, Metrics = null, LoadToDb = true };
-        await ExtractAsyncWithAdapter(extractRequest, progress, cancellationToken).ConfigureAwait(false);
+        var extract = await ExtractAsyncWithAdapter(extractRequest, progress, cancellationToken).ConfigureAwait(false);
+        if (!extract.Success) return extract;
         cancellationToken.ThrowIfCancellationRequested();
-        await VectorizeAsync(request, progress, cancellationToken).ConfigureAwait(false);
+        var vectorize = await VectorizeAsync(request, progress, cancellationToken).ConfigureAwait(false);
+        if (!vectorize.Success) return vectorize;
         return new JobResult("Run all completed");
     }
 
@@ -195,40 +205,42 @@ public sealed class PipelineJobExecutor : IJobExecutor
         if (_lake is null)
         {
             progress.Report(new JobProgressUpdate("rebuild", "Lake not configured", 1, 1));
-            return new JobResult("Lake not configured");
+            return new JobResult("Lake not configured", Success: false);
         }
 
         var silver = new SilverTier(_lake, _logger);
-        var partitions = silver.Partitions();
-        if (partitions.Count == 0)
+        if (silver.Partitions().Count == 0)
         {
             progress.Report(new JobProgressUpdate("rebuild", "No silver partitions to rebuild", 1, 1));
-            return new JobResult("No silver partitions to rebuild");
+            return new JobResult("No silver partitions to rebuild", Success: false);
         }
 
-        var rebuildPath = Path.Combine(_lake.GoldDir, "econdata.rebuild.duckdb");
-        if (File.Exists(rebuildPath)) File.Delete(rebuildPath);
-        var rebuild = new GoldTier(rebuildPath, DuckDbSchemaPath(_schemaPath), _logger);
-
-        var counts = await rebuild.RebuildFromSilverAsync(_seed, _catalog, silver, partitions).ConfigureAwait(false);
-
-        var silverCounts = await silver.RowCountsAsync().ConfigureAwait(false);
-        var ok = counts.Keys.All(k => silverCounts.TryGetValue(k, out var s) && s == counts[k])
-            && partitions.All(p => counts.ContainsKey(p));
-        if (!ok)
+        var schemaPath = _goldSchemaPath ?? DuckDbSchemaPath(_schemaPath);
+        var rebuilder = new GoldRebuilder(_lake, schemaPath, _logger);
+        try
+        {
+            var result = await rebuilder.RebuildAsync(_seed, _catalog, silver, cancellationToken).ConfigureAwait(false);
+            progress.Report(new JobProgressUpdate("rebuild", "Gold rebuilt and swapped", 1, 1));
+            return new JobResult($"Gold rebuilt from {result.Partitions} partitions");
+        }
+        catch (GoldRebuildException ex)
         {
             progress.Report(new JobProgressUpdate("rebuild", "Rebuild validation failed; not swapped", 1, 1));
-            return new JobResult("Rebuild validation failed; not swapped");
+            return new JobResult(ex.Message, Success: false);
         }
-
-        File.Move(rebuildPath, _lake.GoldPath, overwrite: true);
-        progress.Report(new JobProgressUpdate("rebuild", "Gold rebuilt and swapped", 1, 1));
-        return new JobResult($"Gold rebuilt from {counts.Count} partitions");
+        catch (InvalidOperationException ex)
+        {
+            progress.Report(new JobProgressUpdate("rebuild", ex.Message, 1, 1));
+            return new JobResult(ex.Message, Success: false);
+        }
     }
 
     private static string DuckDbSchemaPath(string sqliteSchemaPath)
     {
-        var sqlDir = Path.GetDirectoryName(Path.GetDirectoryName(sqliteSchemaPath));
-        return Path.Combine(sqlDir ?? "sql", "duckdb", "schema.sql");
+        var dir = Path.GetDirectoryName(Path.GetFullPath(sqliteSchemaPath)) ?? "sql";
+        var root = string.Equals(Path.GetFileName(dir), "sqlite", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(dir) ?? dir
+            : dir;
+        return Path.Combine(root, "duckdb", "schema.sql");
     }
 }

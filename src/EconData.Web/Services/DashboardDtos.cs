@@ -10,7 +10,8 @@ public sealed record DashboardWidgetConfig(
     [property: JsonPropertyName("period")] string? Period,
     [property: JsonPropertyName("direction")] string? Direction,
     [property: JsonPropertyName("metric_a")] string? MetricA,
-    [property: JsonPropertyName("metric_b")] string? MetricB);
+    [property: JsonPropertyName("metric_b")] string? MetricB,
+    [property: JsonPropertyName("periods")] int? Periods = null);
 
 public sealed record DashboardWidget(
     [property: JsonPropertyName("id")] string Id,

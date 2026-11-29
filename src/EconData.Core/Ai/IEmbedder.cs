@@ -10,4 +10,7 @@ public interface IEmbedder
     Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default);
 
     int BatchSize { get; }
+
+    /// <summary>The embedding model identity recorded with every vector.</summary>
+    string Model => "nomic-embed-text";
 }

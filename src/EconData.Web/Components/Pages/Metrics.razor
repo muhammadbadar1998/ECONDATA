@@ -6,6 +6,11 @@
 
 <h1>Metrics Coverage</h1>
 
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning">@_error</div>
+}
+
 @if (_coverage is null)
 {
     <p class="empty-state">Loading metric coverage...</p>
@@ -62,9 +67,25 @@ else
 
 @code {
     private IReadOnlyList<MetricCoverage>? _coverage;
+    private string? _error;
+    private bool _rendered;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+        if (!_rendered)
+        {
+            _rendered = true;
+            try
+            {
+                _coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage");
+                _error = null;
+            }
+            catch (Exception ex)
+            {
+                _error = $"Could not load metric coverage: {ex.Message}";
+            }
+
+            StateHasChanged();
+        }
     }
 }

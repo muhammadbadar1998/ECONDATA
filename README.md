@@ -1,6 +1,6 @@
 # EconData
 
-A **C# / .NET 10** pipeline for macroeconomic data: it pulls indicators from
+A **C# 15 / .NET 11** pipeline for macroeconomic data: it pulls indicators from
 [DBnomics](https://db.nomics.world/), resolves entities and units, and loads them
 idempotently into a **local SQLite** database or a **DuckDB gold tier** via an
 optional bronze → silver → gold lake. On top of that it provides a **tool-calling
@@ -183,7 +183,7 @@ The initial build — planning, implementation, tests, and documentation — cos
 
 ## Requirements
 
-- **.NET SDK 10** (`10.0.4xx`).
+- **.NET SDK 11** (`11.0.1xx`).
 - **Ollama** (only for `vectorize` and `chat`):
   ```bash
   ollama serve
@@ -210,10 +210,11 @@ dotnet run --project src/EconData.Cli -- chat --question "What is the latest US 
 ```
 
 Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
-`--vec PATH`, `--output-dir DIR`. `extract` also accepts
-`--metrics all|gdp_usd,population`, `--db`, and the lake tier flags
-`--bronze --silver --gold`; `vectorize` accepts `--reembed` and
-`--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
+`--vec PATH`, `--output-dir DIR`, `--lake-dir DIR`. `extract` also accepts
+`--metrics all|gdp_usd,population`, `--db` (load SQLite), and the lake tier flags
+`--bronze --silver --gold` (each tier is independent; `--gold` writes gold directly
+from transformed records and does not require `--silver`); `vectorize` accepts
+`--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
 
 ### Medallion lake
 

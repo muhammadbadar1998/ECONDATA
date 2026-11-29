@@ -1,6 +1,6 @@
 # EconData — Deployment Runbook (SQLite)
 
-Operational guide to run the .NET 10 pipeline against a **local SQLite** store.
+Operational guide to run the .NET 11 pipeline against a **local SQLite** store.
 There is no database server, no connection string, and no credential to rotate —
 the store is a single file.
 
@@ -8,7 +8,7 @@ the store is a single file.
 
 ## Prerequisites
 
-- **.NET SDK 10**.
+- **.NET SDK 11**.
 - (For `vectorize`/`chat`) **Ollama** with `nomic-embed-text` and a chat model.
 
 ```bash
@@ -101,32 +101,32 @@ The lake stages data through `output/lake/` (set `ECONDATA_LAKE_DIR` to relocate
 | Gold | `gold/econdata.duckdb` | DuckDB | `dbe_*` tables + views; idempotent upserts from silver |
 
 Bronze → Silver → Gold is optional and additive — the **default serving store is `auto`**
-( gold when a gold database exists, otherwise SQLite ). See the serving mode decision
-in `README.md` and `docs/DEV_GUIDE.md`.
+(gold when the gold database is *ready*: schema plus at least one observation; otherwise
+SQLite). See the serving mode decision in `README.md` and `docs/DEV_GUIDE.md`.
 
 ```bash
 # Step 6 — Import from existing SQLite (one-way backfill into gold)
-dotnet run --project src/EconData.Cli -- import-from-sqlite
+dotnet run --project src/EconData.Cli -- lake import-from-sqlite
 
 # After import, optionally materialise silver partitions
-dotnet run --project src/EconData.Cli -- import-from-sqlite --write-silver
+dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
 
 # Verify parity and switch serving mode
 ECONDATA_SERVING_STORE=gold dotnet run --project src/EconData.Cli -- doctor
-# Exits non-zero with actionable message if no gold exists.
-
-# Full migration runbook (see below)
+# `doctor` reports gold readiness; the Web host exits non-zero at startup when
+# gold is not ready.
 ```
 
 ```bash
 # Migration runbook: backup → init → import → verify → switch → rollback
 1. Backup: cp output/econdata.db output/econdata.db.bak
 2. Init:   dotnet run --project src/EconData.Cli -- init-db
-3. Import: dotnet run --project src/EconData.Cli -- import-from-sqlite --dry-run
-   (prints source/gold counts, exits 0, nothing written)
-4. Apply:  dotnet run --project src/EconData.Cli -- import-from-sqlite --write-silver
+3. Import: dotnet run --project src/EconData.Cli -- lake import-from-sqlite --dry-run
+   (prints source counts, exits 0, nothing written)
+4. Apply:  dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
+   (staged import; exits 1 and leaves the live gold untouched on any mismatch)
 5. Verify: dotnet run --project src/EconData.Cli -- lake status
-   (compare source vs gold counts; exit 1 on mismatch)
+   (compare source vs gold counts)
 6. Switch: set ECONDATA_SERVING_STORE=gold and run the app;
    strict gold fails fast with an actionable message
 7. Rollback: cp output/econdata.db.bak output/econdata.db,

@@ -21,17 +21,29 @@ internal static class Program
 {
     private const string DefaultSchemaPath = "sql/sqlite/schema.sql";
 
-    private static async Task<int> Main(string[] args)
+    internal static Task<int> Main(string[] args) => RunAsync(args);
+
+    internal static async Task<int> RunAsync(
+        string[] args,
+        string? rootDir = null,
+        TextWriter? stdout = null,
+        TextWriter? stderr = null,
+        TextReader? stdin = null,
+        CliOverrides? overrides = null)
     {
+        var output = stdout ?? Console.Out;
+        var error = stderr ?? Console.Error;
+        var input = stdin ?? Console.In;
+
         if (args.Length == 0)
         {
-            PrintUsage();
+            PrintUsage(output);
             return 1;
         }
 
         var command = args[0].ToLowerInvariant();
         var options = Arguments.Parse(args, 1);
-        var root = CliPaths.Root();
+        var root = rootDir ?? CliPaths.Root();
         var config = BuildConfig(root, options);
         var basename = command == "chat" ? "chat" : "pipeline";
         var logger = LoggingSetup.Configure(config, basename: basename, console: true, consoleToStderr: command == "chat");
@@ -40,15 +52,15 @@ internal static class Program
         {
             return command switch
             {
-                "init-db" => InitDb(config, root, options, logger),
-                "check-db" => CheckDb(config, root, logger),
-                "backup" => BackupDb(config, root, options, logger),
-                "doctor" => await DoctorAsync(config, root, logger).ConfigureAwait(false),
-                "extract" => await ExtractAsync(config, root, options, logger).ConfigureAwait(false),
-                "lake" => await LakeAsync(config, root, options, logger).ConfigureAwait(false),
-                "vectorize" => await VectorizeAsync(config, root, options, logger).ConfigureAwait(false),
-                "chat" => await ChatAsync(config, root, options, logger).ConfigureAwait(false),
-                _ => UnknownCommand(command),
+                "init-db" => InitDb(config, root, options, logger, output),
+                "check-db" => CheckDb(config, root, logger, output),
+                "backup" => BackupDb(config, root, options, logger, output, error),
+                "doctor" => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
+                "extract" => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
+                "lake" => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
+                "vectorize" => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
+                "chat" => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
+                _ => UnknownCommand(command, output, error),
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -58,7 +70,7 @@ internal static class Program
         }
     }
 
-    private static int InitDb(AppConfig config, string root, Arguments options, ILogger logger)
+    private static int InitDb(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output)
     {
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
         var initializer = new SchemaInitializer(factory, logger);
@@ -68,25 +80,27 @@ internal static class Program
             TryCreateVectorTable(factory, config, root, logger);
         }
 
-        Console.WriteLine(ok ? "Database schema initialized." : "Database schema initialization failed.");
+        output.WriteLine(ok ? "Database schema initialized." : "Database schema initialization failed.");
         return ok ? 0 : 1;
     }
 
-    private static int BackupDb(AppConfig config, string root, Arguments options, ILogger logger)
+    private static int BackupDb(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error)
     {
         var sourcePath = CliPaths.Resolve(root, config.SqlitePath);
         if (!File.Exists(sourcePath))
         {
-            Console.Error.WriteLine($"Database not found: {sourcePath}");
+            error.WriteLine($"Database not found: {sourcePath}");
             return 1;
         }
 
-        var destination = CliPaths.Resolve(root, options.Value("to", null) ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(destination))
+        var to = options.Value("to");
+        if (string.IsNullOrWhiteSpace(to))
         {
-            Console.Error.WriteLine("Usage: backup --to <path>");
+            error.WriteLine("Usage: backup --to <path>");
             return 1;
         }
+
+        var destination = CliPaths.Resolve(root, to);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(destination));
         if (!string.IsNullOrEmpty(directory))
@@ -110,26 +124,26 @@ internal static class Program
         command.ExecuteNonQuery();
 
         logger.Information("Backup written to {Destination}.", destination);
-        Console.WriteLine($"Backup written to {destination}.");
+        output.WriteLine($"Backup written to {destination}.");
         return 0;
     }
 
-    private static int CheckDb(AppConfig config, string root, ILogger logger)
+    private static int CheckDb(AppConfig config, string root, ILogger logger, TextWriter output)
     {
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
         var initializer = new SchemaInitializer(factory, logger);
         var ok = initializer.Verify(out var message);
-        Console.WriteLine(ok ? $"Database OK ({message})." : $"Database check failed: {message}");
+        output.WriteLine(ok ? $"Database OK ({message})." : $"Database check failed: {message}");
         return ok ? 0 : 1;
     }
 
-    private static async Task<int> DoctorAsync(AppConfig config, string root, ILogger logger)
+    private static async Task<int> DoctorAsync(AppConfig config, string root, ILogger logger, TextWriter output, CliOverrides? overrides)
     {
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
 
-        using var http = new HttpClient();
-        var embedder = new OllamaEmbedder(config, http, logger);
-        var llm = new LLMClient(config, http, logger);
+        using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
+        var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
+        var llm = overrides?.Llm ?? new LLMClient(config, http, logger);
 
         var service = new DiagnosticsService(
             config,
@@ -142,13 +156,13 @@ internal static class Program
 
         foreach (var check in report.Checks)
         {
-            Console.WriteLine($"{check.Diagnosis.ToString().ToUpperInvariant(),-7} {check.Name,-10} {check.Detail}");
+            output.WriteLine($"{check.Diagnosis.ToString().ToUpperInvariant(),-7} {check.Name,-10} {check.Detail}");
         }
 
         var pass = report.Checks.Count(c => c.Diagnosis == Diagnosis.Pass);
         var warn = report.Checks.Count(c => c.Diagnosis == Diagnosis.Warn);
         var block = report.Checks.Count(c => c.Diagnosis == Diagnosis.Blocker);
-        Console.WriteLine($"Summary: {pass} pass, {warn} warn, {block} blocker.");
+        output.WriteLine($"Summary: {pass} pass, {warn} warn, {block} blocker.");
 
         return report.HasBlockers ? 1 : 0;
     }
@@ -158,11 +172,11 @@ internal static class Program
     {
         var bronze = options.Has("bronze");
         var silver = options.Has("silver");
-        var gold = options.Has("gold") || options.Has("db");
+        var gold = options.Has("gold");
         return bronze || silver || gold ? new PipelineTiers(bronze, silver, gold) : null;
     }
 
-    private static async Task<int> LakeAsync(AppConfig config, string root, Arguments options, ILogger logger)
+    private static async Task<int> LakeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error)
     {
         var action = options.Positional.FirstOrDefault()?.ToLowerInvariant() ?? "status";
         var lake = LakePaths.Resolve(root, config.LakeDir);
@@ -176,21 +190,21 @@ internal static class Program
                     initLake.EnsureDirectories();
                     var initGold = new GoldTier(initLake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
                     initGold.EnsureSchema();
-                    Console.WriteLine($"Lake initialized at {initLake.LakeDir}.");
+                    output.WriteLine($"Lake initialized at {initLake.LakeDir}.");
                     return 0;
                 }
 
             case "status":
                 {
                     var status = await new LakeStatusService(lake, gold, logger).GetAsync().ConfigureAwait(false);
-                    Console.WriteLine($"Lake: {status.Directory}");
+                    output.WriteLine($"Lake: {status.Directory}");
                     foreach (var tier in new[] { status.Bronze, status.Silver, status.Gold })
                     {
-                        Console.WriteLine(
+                        output.WriteLine(
                             $"  {tier.Tier,-7} present={tier.Present,-5} rows={tier.Rows,-8} files={tier.Files,-4} bytes={tier.Bytes,-10} newest={tier.Newest ?? "-"} detail={tier.Detail}");
-                        foreach (var (name, rows) in tier.Tier == "gold" ? status.Tables : status.Partitions)
+                        foreach (var (name, rows) in tier.Tier == "gold" ? status.Tables : tier.Tier == "silver" ? status.Partitions : new Dictionary<string, long>())
                         {
-                            Console.WriteLine($"          {name} = {rows}");
+                            output.WriteLine($"          {name} = {rows}");
                         }
                     }
 
@@ -198,90 +212,32 @@ internal static class Program
                 }
 
             case "build-gold":
-                {
-                    var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
-                    var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
-                    gold.EnsureSchema();
-                    var silver = new SilverTier(lake, logger);
-                    var partitions = silver.Partitions();
-                    if (partitions.Count == 0)
-                    {
-                        Console.WriteLine("No silver partitions found. Run `extract --silver` first.");
-                        return 1;
-                    }
-
-                    gold.SeedEntities(seed.Entities, seed.Aliases);
-                    gold.SeedMemberships(seed.Memberships);
-                    var records = EconData.Core.Transform.DataTransformer.CreateMetricsRecords(catalog);
-                    gold.UpsertMetrics(records);
-                    var (metricIdsBeforeSources, _) = gold.GetMetricAndSourceIds();
-                    gold.UpsertSources(records, metricIdsBeforeSources);
-                    var (metricIds, sourceIds) = gold.GetMetricAndSourceIds();
-
-                    var total = 0;
-                    foreach (var code in partitions.Where(metricIds.ContainsKey))
-                    {
-                        var rows = await silver.ReadAsync(code).ConfigureAwait(false);
-                        total += gold.UpsertObservations(code, rows, metricIds[code], sourceIds[code]);
-                    }
-
-                    foreach (var code in partitions.Where(metricIds.ContainsKey))
-                    {
-                        var metric = catalog.Get(code);
-                        if (metric is not null && metric.Aggregation is "sum" or "mean")
-                        {
-                            gold.Aggregate(code, metric.Aggregation, metric.EffectiveBaseUnit, metricIds);
-                        }
-                    }
-
-                    gold.RecordRun("econdata_manual", "build_gold", partitions.Count, total, 0, new List<string>(), sourceIds.Values.ToList(), "SUCCESS", 0, "G");
-                    Console.WriteLine($"Gold rebuilt from {partitions.Count} silver partitions: {total} observations.");
-                    return 0;
-                }
-
             case "rebuild":
                 {
                     var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
                     var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
-                    var rebuildPath = Path.Combine(lake.GoldDir, "econdata.rebuild.duckdb");
-                    if (File.Exists(rebuildPath)) File.Delete(rebuildPath);
-                    var rebuild = new GoldTier(rebuildPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
                     var silver = new SilverTier(lake, logger);
-                    var partitions = silver.Partitions();
-                    if (partitions.Count == 0)
+                    var rebuilder = new GoldRebuilder(
+                        lake,
+                        CliPaths.Resolve(root, "sql/duckdb/schema.sql"),
+                        logger);
+                    try
                     {
-                        Console.WriteLine("No silver partitions found. Run `extract --silver` first.");
+                        var result = await rebuilder.RebuildAsync(seed, catalog, silver).ConfigureAwait(false);
+                        output.WriteLine(
+                            $"Gold reconciled from {result.Partitions} silver partitions: {result.Total} observations.");
+                        return 0;
+                    }
+                    catch (GoldRebuildException ex)
+                    {
+                        error.WriteLine(ex.Message);
                         return 1;
                     }
-
-                    var counts = await rebuild.RebuildFromSilverAsync(seed, catalog, silver, partitions).ConfigureAwait(false);
-
-                    // Validate: per-metric gold rows must match silver rows before we swap.
-                    var silverCounts = await silver.RowCountsAsync().ConfigureAwait(false);
-                    var mismatches = new List<string>();
-                    foreach (var (code, goldRows) in counts)
+                    catch (InvalidOperationException ex)
                     {
-                        if (!silverCounts.TryGetValue(code, out var silverRows) || silverRows != goldRows)
-                        {
-                            mismatches.Add(code);
-                        }
-                    }
-                    foreach (var code in partitions.Where(c => !counts.ContainsKey(c)))
-                    {
-                        mismatches.Add(code);
-                    }
-
-                    if (mismatches.Count > 0)
-                    {
-                        Console.Error.WriteLine("Rebuild validation failed; not swapping. Mismatched metrics: "
-                            + string.Join(", ", mismatches));
+                        error.WriteLine(ex.Message);
                         return 1;
                     }
-
-                    var total = counts.Values.Sum(v => (int)v);
-                    File.Move(rebuildPath, lake.GoldPath, overwrite: true);
-                    Console.WriteLine($"Gold rebuilt from {counts.Count} silver partitions: {total} observations, swapped atomically.");
-                    return 0;
                 }
 
             case "import-from-sqlite":
@@ -296,33 +252,40 @@ internal static class Program
                         gold,
                         factory,
                         silver,
-                        Console.Out,
-                        Console.Error).ConfigureAwait(false);
+                        output,
+                        error).ConfigureAwait(false);
 
                     return exit;
                 }
 
             default:
-                Console.WriteLine($"Usage: lake [{LakeCommands.Usage}]");
+                output.WriteLine($"Usage: lake [{LakeCommands.Usage}]");
                 return 1;
         }
     }
 
-    private static async Task<int> ExtractAsync(AppConfig config, string root, Arguments options, ILogger logger)
+    private static async Task<int> ExtractAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error, CliOverrides? overrides)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
 
-        var metrics = ResolveMetrics(options.Value("metrics", "all")!, catalog);
+        var metricsOption = options.Value("metrics");
+        if (options.Has("metrics") && string.IsNullOrWhiteSpace(metricsOption))
+        {
+            error.WriteLine("--metrics requires a value (use 'all' or a comma-separated list).");
+            return 2;
+        }
+
+        var metrics = ResolveMetrics(metricsOption ?? "all", catalog);
         if (metrics.Count == 0)
         {
-            Console.WriteLine($"No valid metric codes specified. Available: {string.Join(", ", catalog.Codes)}");
+            output.WriteLine($"No valid metric codes specified. Available: {string.Join(", ", catalog.Codes)}");
             return 1;
         }
 
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
-        using var http = new HttpClient();
-        var source = new DBnomicsExtractor(http, config.DbNomicsBaseUrl, logger: logger);
+        using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
+        var source = overrides?.Source ?? new DBnomicsExtractor(http, config.DbNomicsBaseUrl, logger: logger);
         var lake = LakePaths.Resolve(root, config.LakeDir);
         lake.EnsureDirectories();
         var runner = new PipelineRunner(
@@ -338,17 +301,17 @@ internal static class Program
         var summary = tiers is null
             ? await runner.RunAsync(metrics, options.Has("db")).ConfigureAwait(false)
             : await runner.RunAsync(metrics, options.Has("db"), tiers).ConfigureAwait(false);
-        Console.WriteLine(
+        output.WriteLine(
             $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         if (summary.FailedMetrics.Count > 0)
         {
-            Console.Error.WriteLine($"Failed metrics: {string.Join(", ", summary.FailedMetrics)}");
+            error.WriteLine($"Failed metrics: {string.Join(", ", summary.FailedMetrics)}");
             return 1;
         }
         return 0;
     }
 
-    private static async Task<int> VectorizeAsync(AppConfig config, string root, Arguments options, ILogger logger)
+    private static async Task<int> VectorizeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, CliOverrides? overrides)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
@@ -361,19 +324,19 @@ internal static class Program
         lake.EnsureDirectories();
         var gold = new GoldTier(lake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
 
-        using var http = new HttpClient();
-        var embedder = new OllamaEmbedder(config, http, logger);
+        using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
+        var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
         var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, options.Has("reembed"), logger,
             gold);
         var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", Vectorizer.DefaultRecentPoints)).ConfigureAwait(false);
 
-        Console.WriteLine(
+        output.WriteLine(
             $"Vectorization complete: embedded={stats["embedded"]} updated={stats["updated"]} " +
             $"orphans_removed={stats["orphans_removed"]} errors={stats["errors"]}.");
         return stats["errors"] > 0 ? 1 : 0;
     }
 
-    private static async Task<int> ChatAsync(AppConfig config, string root, Arguments options, ILogger logger)
+    private static async Task<int> ChatAsync(AppConfig config, string root, Arguments options, ILogger logger, TextReader input, TextWriter output, TextWriter error, CliOverrides? overrides)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
@@ -384,9 +347,9 @@ internal static class Program
         lake.EnsureDirectories();
         var gold = new GoldTier(lake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
 
-        using var http = new HttpClient();
-        var embedder = new OllamaEmbedder(config, http, logger);
-        var llm = new LLMClient(config, http, logger);
+        using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
+        var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
+        var llm = overrides?.Llm ?? new LLMClient(config, http, logger);
         var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, forceReembed: false, logger,
             gold);
         var k = options.IntValue("k", config.RagTopK);
@@ -403,9 +366,9 @@ internal static class Program
             chatOptions,
             AnswererFactory,
             (_, cancellationToken) => ChatCommand.PreflightAsync(embedder, llm, cancellationToken),
-            Console.In,
-            Console.Out,
-            Console.Error).ConfigureAwait(false);
+            input,
+            output,
+            error).ConfigureAwait(false);
     }
 
     private static void TryCreateVectorTable(SqliteConnectionFactory factory, AppConfig config, string root, ILogger logger)
@@ -441,6 +404,7 @@ internal static class Program
         SetOverride(overrides, "ECONDATA_SQLITE_PATH", root, options.Value("db-path"));
         SetOverride(overrides, "ECONDATA_ENTITIES_PATH", root, options.Value("entities"));
         SetOverride(overrides, "ECONDATA_SQLITE_VEC_PATH", root, options.Value("vec"));
+        SetOverride(overrides, "ECONDATA_LAKE_DIR", root, options.Value("lake-dir"));
 
         var configuration = new ConfigurationBuilder()
             .SetBasePath(root)
@@ -459,28 +423,38 @@ internal static class Program
         }
     }
 
-    private static int UnknownCommand(string command)
+    private static int UnknownCommand(string command, TextWriter output, TextWriter error)
     {
-        Console.Error.WriteLine($"Unknown command: {command}");
-        PrintUsage();
+        error.WriteLine($"Unknown command: {command}");
+        PrintUsage(output);
         return 1;
     }
 
-    private static void PrintUsage()
+    private static void PrintUsage(TextWriter output)
     {
-        Console.WriteLine("econdata <command> [options]");
-        Console.WriteLine();
-        Console.WriteLine("  init-db                          Create the SQLite dbe_* schema and exit");
-        Console.WriteLine("  check-db                         Verify the SQLite schema integrity and exit");
-        Console.WriteLine("  doctor                           Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)");
-        Console.WriteLine("  lake init                        Idempotently initialize the lake (gold schema + directories)");
-        Console.WriteLine("  lake status                      Show bronze/silver/gold tier state");
-        Console.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
-        Console.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
-        Console.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
-        Console.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
-        Console.WriteLine();
-        Console.WriteLine("Common options: --config PATH --db-path PATH --entities PATH --vec PATH --output-dir DIR --schema PATH");
-        Console.WriteLine($"Defaults: config={AppConfig.DefaultMetricsConfigPath}, db={AppConfig.DefaultSqlitePath}, output={AppConfig.DefaultOutputDir}");
+        output.WriteLine("econdata <command> [options]");
+        output.WriteLine();
+        output.WriteLine("  init-db                          Create the SQLite dbe_* schema and exit");
+        output.WriteLine("  check-db                         Verify the SQLite schema integrity and exit");
+        output.WriteLine("  doctor                           Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)");
+        output.WriteLine("  lake init                        Idempotently initialize the lake (gold schema + directories)");
+        output.WriteLine("  lake status                      Show bronze/silver/gold tier state");
+        output.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
+        output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
+        output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
+        output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
+        output.WriteLine();
+        output.WriteLine("Common options: --config PATH --db-path PATH --entities PATH --vec PATH --output-dir DIR --lake-dir DIR --schema PATH");
+        output.WriteLine($"Defaults: config={AppConfig.DefaultMetricsConfigPath}, db={AppConfig.DefaultSqlitePath}, output={AppConfig.DefaultOutputDir}");
     }
 }
+
+/// <summary>
+/// Test seams for the CLI. Production passes null and uses the real HTTP/Ollama
+/// implementations; tests inject fakes and hermetic writers.
+/// </summary>
+internal sealed record CliOverrides(
+    ISeriesSource? Source = null,
+    IEmbedder? Embedder = null,
+    IChatModel? Llm = null,
+    HttpMessageHandler? Handler = null);

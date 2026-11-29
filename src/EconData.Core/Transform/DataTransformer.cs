@@ -78,10 +78,21 @@ public static class DataTransformer
             if (entityResolver is not null)
             {
                 var resolved = entityResolver.ResolveCode(provider, providerCode);
-                entityCode = resolved ?? entityResolver.RegisterUnknown(
+                var code = resolved ?? entityResolver.RegisterUnknown(
                     provider,
                     providerCode,
                     string.IsNullOrEmpty(series.SeriesName) ? null : series.SeriesName);
+                if (code is null)
+                {
+                    log.Warning(
+                        "Skipping series for '{Metric}': {Provider} code '{Code}' is not an entity.",
+                        metricCode,
+                        provider,
+                        providerCode);
+                    continue;
+                }
+
+                entityCode = code;
                 entityName = entityResolver.EntityName(entityCode);
             }
             else

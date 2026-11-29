@@ -1,6 +1,6 @@
 # EconData — Architecture & Codebase Explainer
 
-Developer/architecture manual for the .NET 10 + SQLite/DuckDB implementation of the
+Developer/architecture manual for the .NET 11 + SQLite/DuckDB implementation of the
 Global Economic Data Extraction Pipeline.
 
 ---
@@ -28,7 +28,7 @@ Global Economic Data Extraction Pipeline.
 
 ```
 EconData.slnx
-Directory.Build.props          # net10.0, nullable, analyzers, warnings-as-errors
+Directory.Build.props          # net11.0, C# 15, nullable, analyzers, warnings-as-errors
 global.json                    # pins the .NET SDK
 config/
   metrics.json                 # metric catalog (unchanged from the Python era)

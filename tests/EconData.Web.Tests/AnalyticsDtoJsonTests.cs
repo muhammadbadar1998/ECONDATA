@@ -27,7 +27,8 @@ public class AnalyticsDtoJsonTests : IClassFixture<WebAppFixture>
             "/api/analytics/growth?metric=gdp_usd&entity=USA&kind=yoy");
 
         Assert.NotNull(growth);
-        var point = Assert.Single(growth!);
+        Assert.Equal(2, growth!.Count);
+        var point = growth[^1];
         Assert.Equal("2024-01-01", point.Period);
         Assert.Equal(50.0, point.GrowthPct);
     }

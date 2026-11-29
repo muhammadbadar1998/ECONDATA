@@ -31,6 +31,14 @@ public class OverviewLakeOnlyTests
         using var logger = new LoggerConfiguration().CreateLogger();
         var gold = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), logger);
         gold.EnsureSchema();
+        using (var connection = gold.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                "INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val) " +
+                "VALUES (1, 1, 1, '2024-01-01', '2024-12-31', 1.0)";
+            command.ExecuteNonQuery();
+        }
 
         try
         {
