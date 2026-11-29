@@ -320,7 +320,9 @@ The same data also backs `/api/overview`, `/api/coverage`, `/api/series`,
 ## Configuration
 
 Settings come from `config/appsettings.json`, then environment variables (which
-win), with safe defaults. Main variables:
+win), with safe defaults. Copy `config/appsettings.example.json` to
+`config/appsettings.json` to create a local file; it is gitignored because it may
+contain API keys. Main variables:
 
 | Variable | Default |
 | :--- | :--- |

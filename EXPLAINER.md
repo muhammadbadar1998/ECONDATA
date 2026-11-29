@@ -33,7 +33,7 @@ global.json                    # pins the .NET SDK
 config/
   metrics.json                 # metric catalog (unchanged from the Python era)
   entities.json                # canonical entities + aliases + memberships
-  appsettings.json             # non-secret defaults (env vars override)
+  appsettings.example.json     # template; copy to appsettings.json (gitignored, may hold API keys)
 sql/sqlite/schema.sql          # normalized SQLite DDL + views
 sql/duckdb/schema.sql          # DuckDB gold DDL + views
 native/sqlite-vec/             # vendored sqlite-vec loadable extension (v0.1.9)

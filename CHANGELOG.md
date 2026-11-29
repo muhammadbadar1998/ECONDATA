@@ -11,6 +11,9 @@ All notable changes to this project are documented here. Format loosely follows
   `browser tests (playwright)` — and `main` is protected until they are green. The
   redundant `pr-check.yml` workflow is removed; coverage is uploaded as an artifact and
   printed to the job summary. See `docs/CI.md`.
+- **Local config is gitignored.** `config/appsettings.json` may hold API keys and is no
+  longer tracked; `config/appsettings.example.json` is the committed template. Copy it to
+  `config/appsettings.json` to customize settings (compiled defaults apply otherwise).
 - **UI responsiveness.** Dashboard Builder now lazy-loads GridStack/ECharts (they are no
   longer served on every page); the Runner updates from `JobService` change events instead
   of polling and renders only when status/log changes; large Data/Entities tables
