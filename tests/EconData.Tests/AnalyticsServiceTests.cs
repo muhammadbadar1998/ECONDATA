@@ -186,6 +186,53 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void GetLatestSnapshot_UnfilteredAndCategoryOnly_UseTheView()
+    {
+        Assert.Equal(2, _analytics.GetLatestSnapshot(null, null, null, 100).Count);
+        Assert.Equal(2, _analytics.GetLatestSnapshot(null, null, "historical", 100).Count);
+        Assert.Empty(_analytics.GetLatestSnapshot(null, null, "missing", 100));
+    }
+
+    [Fact]
+    public void GetLatestSnapshot_Filtered_IncludesDerivedTiesAndDerivedCounts()
+    {
+        var before = _analytics.GetMetricCoverage().Single(c => c.MetricCode == "gdp_usd");
+        InsertDerivedObservation("USA", "gdp_usd", 2024, 400);
+
+        var rows = _analytics.GetLatestSnapshot("USA", "gdp_usd", null, 10);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, row => row.SourceKind == "raw" && row.Value == 300);
+        Assert.Contains(rows, row => row.SourceKind == "derived" && row.Value == 400);
+
+        var after = _analytics.GetMetricCoverage().Single(c => c.MetricCode == "gdp_usd");
+        Assert.Equal(before.DerivedEntityCount + 1, after.DerivedEntityCount);
+        Assert.Equal(before.DerivedObservationCount + 1, after.DerivedObservationCount);
+
+        var usa = Assert.Single(_analytics.GetEntities("USA", null, 10));
+        Assert.Equal(4, usa.ObservationCount);
+    }
+
+    private void InsertDerivedObservation(string entityCode, string metricCode, int year, double value)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_derived_observations
+                (metric_id, entity_id, start_date, end_date, val, unit, aggregation_method, member_count, covered_count)
+            SELECT m.metric_id, e.entity_id, @start, @end, @value, 'USD', 'sum', 1, 1
+            FROM dbe_metrics m, dbe_entities e
+            WHERE m.metric_code = @metric AND e.entity_code = @entity;
+            """;
+        command.Parameters.AddWithValue("@start", $"{year}-01-01");
+        command.Parameters.AddWithValue("@end", $"{year}-12-31");
+        command.Parameters.AddWithValue("@value", value);
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.Parameters.AddWithValue("@entity", entityCode);
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
     public void GetGrowth_YoY_SkipsInfiniteGrowth()
     {
         InsertObservation("USA", "gdp_usd", 2021, 1e-308);
