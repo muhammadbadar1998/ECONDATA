@@ -50,6 +50,24 @@ public class PeriodParserTests
     }
 
     [Fact]
+    public void ParsesIsoWeeklyPeriod()
+    {
+        var result = PeriodParser.Parse("2024-W01");
+        Assert.True(result.IsValid);
+        Assert.Equal(new DateOnly(2024, 1, 1), result.Start);
+        Assert.Equal(new DateOnly(2024, 1, 7), result.End);
+        Assert.Equal("Weekly", result.Frequency);
+    }
+
+    [Theory]
+    [InlineData("2024-W00")]
+    [InlineData("2024-W53")]
+    public void InvalidIsoWeeksAreRejected(string literal)
+    {
+        Assert.False(PeriodParser.Parse(literal).IsValid);
+    }
+
+    [Fact]
     public void ParsesDailyAsExactRange()
     {
         var result = PeriodParser.Parse("2023-07-15");

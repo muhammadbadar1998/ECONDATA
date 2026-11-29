@@ -392,8 +392,8 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 | D1 schema/migration | `dotnet test ... --filter "FullyQualifiedName~SchemaInitializerTests"` | old DB migrates, IDs intact | 6 passed (legacy rebuild idempotent, ids preserved, events unique/indexed); mutation (disable rebuild) fails; scratch `init-db`/`check-db` -> `integrity_check=ok; dbe_tables=16` |
 | D1 catalog | `dotnet test ... --filter "FullyQualifiedName~MetricsCatalogTests\|FullyQualifiedName~EntitySeedTests"` | all metrics/aliases resolve | 21 passed; 47 metrics / 219 entities / 261 aliases; source keys unique; every alias and fixed entity resolves |
 | D2 DBnomics | targeted extractor/transformer tests + live probe | filter shapes and rows correct | 29 tests pass; scratch DB: PCPS USD 82 series/32,440 obs/82 entities, index 110 series/43,656 obs, Eurostat total 37 series/4,892 obs (DEU monthly); 0 commodity codes registered as countries |
-| D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | TODO |
-| D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | TODO |
+| D3 inventories | targeted Eurostat/EIA tests + extract | units/entities/frequencies correct | Eurostat live 37 series/4,892 obs; EIA parse + weekly dates covered by canned tests; live EIA un-runnable (no `EIA_API_KEY`) |
+| D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | exit 0; WARN `FRED_API_KEY`/`EIA_API_KEY not set`; 0 observations stored |
 | D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | TODO |
 | D6 API/page/chat | Web tests + `curl /api/calendar` + page UAT | filters render, tool answers | TODO |
 | D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | TODO |

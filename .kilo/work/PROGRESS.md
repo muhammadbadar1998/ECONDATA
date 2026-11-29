@@ -81,6 +81,20 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
 - Evidence: `verify.sh --enforce-coverage` -> 100% line/branch, `verify: ok`.
 - Next: Slice 3 (FRED/EIA extractors, composite dispatch, missing-key skip).
 
+## Commodities/inventories/calendar — Slice 3 keyed sources (complete locally)
+
+- `FredExtractor` (daily, `/fred/series/observations`) and `EiaExtractor` (v2
+  `/v2/seriesid/...`) implement `ISeriesSource`, share an internal retrying
+  `HttpJsonFetcher`, and skip with a warning when the key is absent.
+- `CompositeSeriesSource` routes by catalog provider (FRED/EIA/else DBnomics); CLI and Web
+  wiring switched to it. `AppConfig` exposes `FRED_API_KEY`/`EIA_API_KEY`.
+- `PeriodParser` adds ISO weekly (`YYYY-Www`) with `ISOWeek.GetWeeksInYear` validation.
+- Evidence: `verify.sh --enforce-coverage` -> 100% line/branch, `verify: ok`;
+  missing-key CLI UAT exit 0 with warnings and 0 observations.
+- Live FRED/EIA extraction un-runnable (no keys in environment); parsers tested with canned
+  payloads (missing values, `.` marker, weekly dates).
+- Next: Slice 4 (Trading Economics calendar ingestion).
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

@@ -23,6 +23,8 @@ public class AppConfigTests
         Assert.Equal(0.2, config.LlmTemperature);
         Assert.Equal(8, config.RagTopK);
         Assert.Equal("INFO", config.LogLevel);
+        Assert.Equal(string.Empty, config.FredApiKey);
+        Assert.Equal(string.Empty, config.EiaApiKey);
     }
 
     [Fact]
@@ -36,6 +38,8 @@ public class AppConfigTests
             ["LLM_API_KEY"] = "  key123  ",
             ["OLLAMA_HOST"] = "http://localhost:11434/",
             ["LOG_LEVEL"] = "debug",
+            ["FRED_API_KEY"] = "  fred-key  ",
+            ["EIA_API_KEY"] = " eia-key ",
         });
 
         Assert.Equal("C:/data/econ.db", config.SqlitePath);
@@ -44,6 +48,8 @@ public class AppConfigTests
         Assert.Equal("key123", config.LlmApiKey);
         Assert.Equal("http://localhost:11434", config.OllamaHost);
         Assert.Equal("DEBUG", config.LogLevel);
+        Assert.Equal("fred-key", config.FredApiKey);
+        Assert.Equal("eia-key", config.EiaApiKey);
     }
 
     [Fact]

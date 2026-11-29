@@ -297,7 +297,10 @@ internal static class Program
 
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
         using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
-        var source = overrides?.Source ?? new DBnomicsExtractor(http, config.DbNomicsBaseUrl, logger: logger);
+        var source = overrides?.Source ?? new CompositeSeriesSource(
+            new DBnomicsExtractor(http, config.DbNomicsBaseUrl, logger: logger),
+            new FredExtractor(http, config.FredApiKey, logger: logger),
+            new EiaExtractor(http, config.EiaApiKey, logger: logger));
         var lake = LakePaths.Resolve(root, config.LakeDir);
         lake.EnsureDirectories();
         var runner = new PipelineRunner(
