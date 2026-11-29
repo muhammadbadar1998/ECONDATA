@@ -4,11 +4,25 @@
 
 None.
 
+## Resolved
+
+- **UI behavior now browser-tested.** `tests/EconData.Web.Playwright` +
+  `scripts/verify-ui.sh` automate bounded-DOM virtualization, push-driven Runner updates,
+  and lazy/incremental Builder charts. The tests are opt-in (`ECONDATA_UI_TESTS=1`);
+  `dotnet test EconData.slnx` skips them so browser-less CI stays green.
+- **DuckDB read-only pool.** `GoldConnectionPool` reuses read-only connections and is
+  recreated whenever `GoldFileStamp` (file length/write time + WAL) changes, so a
+  `lake rebuild` swap cannot serve a connection to the old inode.
+- **UI latency budgets (P1).** Query rewrites + cached read model: coverage 129→1.4 ms,
+  entities 47→1.5 ms, snapshot 2→1.2 ms p95 `measure.sh --label p1-final`; all under
+  the plan budgets.
+
 ## Accepted gaps
 
-- **No browser-level button click-through (decision 1a).** WAF page/route tests plus the
-  static handler audit cover wiring; a real Blazor-circuit test (Playwright/bUnit) is
-  deliberately out of scope and would add packages and CI browsers.
+- **ECharts modular build (plan 15).** Deferred: the plan explicitly excludes a JS build
+  toolchain; the vendored full bundle is lazy-loaded on Builder only.
+- **Chat token streaming (plan 14).** Deferred: needs an SSE LLM contract and a running
+  Ollama in CI; the chat remains request/response (plan marks this optional and last).
 - **Bootstrap ordering.** `extract --gold`/`lake init` create the gold schema; `doctor` is
   read-only and reports readiness. This is documented rather than changed.
 

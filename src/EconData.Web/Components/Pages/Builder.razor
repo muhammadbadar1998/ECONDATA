@@ -11,6 +11,11 @@
 
 <h1>Dashboard Builder</h1>
 
+<div id="dashboard-assets"
+     data-gridstack="@Assets["vendor/gridstack/gridstack-all.js"]"
+     data-echarts="@Assets["vendor/echarts/echarts.min.js"]"
+     data-dashboard="@Assets["js/dashboard.js"]"></div>
+
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button class="btn btn-primary" @onclick="RefreshDataAsync" disabled="@_loading">Refresh data</button>
     <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving)">
@@ -215,6 +220,8 @@ else
     private IReadOnlyList<MetricItem> _metrics = Array.Empty<MetricItem>();
     private IReadOnlyList<EntitySummary> _entities = Array.Empty<EntitySummary>();
     private readonly Dictionary<string, string> _chartOptions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _dirtyCharts = new(StringComparer.Ordinal);
+    private const int MaxChartPoints = 500;
     private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
 
     private string _newType = "series";
@@ -302,9 +309,10 @@ else
         }
 
         if (_renderedChartVersion != _chartVersion
-            && await TryInvokeVoidAsync("renderCharts", BuildChartsJson()))
+            && await TryInvokeVoidAsync("renderCharts", BuildDirtyChartsJson(), BuildLiveChartIdsJson()))
         {
             _renderedChartVersion = _chartVersion;
+            _dirtyCharts.Clear();
         }
     }
 
@@ -348,10 +356,11 @@ else
     {
         try
         {
-            _metrics = await Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics")
-                ?? Array.Empty<MetricItem>();
-            _entities = await Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000")
-                ?? Array.Empty<EntitySummary>();
+            var metrics = Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics");
+            var entities = Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
+            await Task.WhenAll(metrics, entities);
+            _metrics = await metrics ?? Array.Empty<MetricItem>();
+            _entities = await entities ?? Array.Empty<EntitySummary>();
         }
         catch (Exception ex)
         {
@@ -415,6 +424,7 @@ else
         }
 
         _chartVersion++;
+        _dirtyCharts.Add(widget.Id);
     }
 
     private async Task<object?> BuildSeriesOptionAsync(DashboardWidget widget)
@@ -551,12 +561,14 @@ else
     }
 
     private static object LineOption(string title, IReadOnlyList<string> labels, IReadOnlyList<double> values, string? name)
-        => new
+    {
+        var (sampledLabels, sampledValues) = Downsample(labels, values);
+        return new
         {
             title = new { text = title, left = "center", textStyle = new { fontSize = 13 } },
             tooltip = new { trigger = "axis" },
             grid = new { left = 56, right = 16, top = 40, bottom = 56 },
-            xAxis = new { type = "category", data = labels, axisLabel = new { rotate = 35, fontSize = 10 } },
+            xAxis = new { type = "category", data = sampledLabels, axisLabel = new { rotate = 35, fontSize = 10 } },
             yAxis = new { type = "value", scale = true },
             series = new[]
             {
@@ -567,10 +579,35 @@ else
                     smooth = true,
                     showSymbol = false,
                     areaStyle = new { opacity = 0.12 },
-                    data = values
+                    data = sampledValues
                 }
             }
         };
+    }
+
+    // Large histories are reduced for display; keep the first and last points so the
+    // overall shape and endpoints stay accurate.
+    private static (IReadOnlyList<string> Labels, IReadOnlyList<double> Values) Downsample(
+        IReadOnlyList<string> labels,
+        IReadOnlyList<double> values)
+    {
+        var count = Math.Min(labels.Count, values.Count);
+        if (count <= MaxChartPoints)
+        {
+            return (labels, values);
+        }
+
+        var sampledLabels = new List<string>(MaxChartPoints);
+        var sampledValues = new List<double>(MaxChartPoints);
+        for (var i = 0; i < MaxChartPoints; i++)
+        {
+            var index = (int)Math.Round(i * (count - 1.0) / (MaxChartPoints - 1));
+            sampledLabels.Add(labels[index]);
+            sampledValues.Add(values[index]);
+        }
+
+        return (sampledLabels, sampledValues);
+    }
 
     private static object BarOption(string title, string seriesName, IReadOnlyList<string> labels, IReadOnlyList<double> values)
         => new
@@ -589,13 +626,24 @@ else
     private string BuildWidgetsJson()
         => JsonSerializer.Serialize(_layout?.Widgets ?? Array.Empty<DashboardWidget>(), WebJson);
 
-    private string BuildChartsJson()
+    private string BuildDirtyChartsJson()
     {
-        var charts = _chartOptions
-            .Select(pair => new { id = pair.Key, option = JsonSerializer.Deserialize<JsonElement>(pair.Value) })
+        var charts = _dirtyCharts
+            .Select(id =>
+            {
+                JsonElement? option = _chartOptions.TryGetValue(id, out var json)
+                    ? JsonSerializer.Deserialize<JsonElement>(json)
+                    : null;
+                return new { id, option };
+            })
             .ToList();
         return JsonSerializer.Serialize(charts, WebJson);
     }
+
+    private string BuildLiveChartIdsJson()
+        => JsonSerializer.Serialize(
+            _layout?.Widgets.Select(widget => widget.Id) ?? Enumerable.Empty<string>(),
+            WebJson);
 
     private async Task AddWidgetAsync()
     {
@@ -643,6 +691,7 @@ else
             Widgets = _layout.Widgets.Where(item => item.Id != widget.Id).ToList()
         };
         _chartOptions.Remove(widget.Id);
+        _dirtyCharts.Remove(widget.Id);
         _errors.Remove(widget.Id);
         _chartVersion++;
         _structureVersion++;
@@ -778,7 +827,24 @@ else
     {
         try
         {
-            return await JS.InvokeAsync<IJSObjectReference>("import", "/js/dashboard.js");
+            var loaderUrl = Assets["js/asset-loader.js"];
+            if (!loaderUrl.StartsWith('/') && !loaderUrl.Contains("://", StringComparison.Ordinal))
+            {
+                loaderUrl = "/" + loaderUrl;
+            }
+
+            var loader = await JS.InvokeAsync<IJSObjectReference>("import", loaderUrl);
+            string dashboardUrl;
+            try
+            {
+                dashboardUrl = await loader.InvokeAsync<string>("loadDashboardFromPage", "dashboard-assets");
+            }
+            finally
+            {
+                await loader.DisposeAsync();
+            }
+
+            return await JS.InvokeAsync<IJSObjectReference>("import", dashboardUrl);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {

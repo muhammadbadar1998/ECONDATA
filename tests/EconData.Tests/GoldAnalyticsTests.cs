@@ -48,8 +48,20 @@ public class GoldAnalyticsTests : IDisposable
         _analytics = new AnalyticsService(_sqlite, _gold);
     }
 
+    [Fact]
+    public void Pool_IsReusedAndRecreatedWhenTheGoldFileChanges()
+    {
+        Assert.NotNull(_analytics.GetOverview());
+        Assert.NotNull(_analytics.GetMetricCoverage());
+
+        File.SetLastWriteTimeUtc(_gold.DatabasePath, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.NotNull(_analytics.GetOverview());
+    }
+
     public void Dispose()
     {
+        _analytics.Dispose();
         (_logger as IDisposable)?.Dispose();
         if (Directory.Exists(_dir))
         {

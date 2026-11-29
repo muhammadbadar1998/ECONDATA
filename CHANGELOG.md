@@ -6,6 +6,20 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **UI responsiveness.** Dashboard Builder now lazy-loads GridStack/ECharts (they are no
+  longer served on every page); the Runner updates from `JobService` change events instead
+  of polling and renders only when status/log changes; large Data/Entities tables
+  virtualize; Chat input and entity search are isolated/debounced; independent page
+  sections load in parallel. Read-only pages read the database in-process with streamed
+  rendering through a shared, single-flight cache that a completed job invalidates.
+- **Faster analytics.** Coverage, entity, and filtered-snapshot queries use pre-aggregated
+  CTEs and direct ranking; dashboard endpoints serve cached reads (~1–2 ms p95 on a
+  million-observation database). Builder charts update incrementally (dirty widgets only,
+  ≤500 display points, `ResizeObserver`). DuckDB gold reads reuse a bounded read-only
+  connection pool that is recreated when the gold file changes.
+- **Compression and logging noise.** Responses are Brotli/Gzip compressed; HTTP logging
+  skips static assets and Runner job-poll routes; file logs are written asynchronously
+  with files kept open.
 - Migrated to **C# 15 / .NET 11** (`net11.0`, SDK `11.0.100`). Target framework,
   language version, nullable, and analyzer settings now live only in
   `Directory.Build.props`; Microsoft runtime packages are on 11.0.0.
@@ -13,6 +27,14 @@ All notable changes to this project are documented here. Format loosely follows
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
 ### Added
+- `GET /api/series/export` streams a series as CSV; API JSON uses source-generated
+  metadata (`ApiJsonContext`).
+- Browser test project `tests/EconData.Web.Playwright` + `scripts/verify-ui.sh` cover
+  entity-list virtualization, push-driven Runner updates, and lazy/incremental Builder
+  charts (opt-in; skipped unless `ECONDATA_UI_TESTS=1`).
+- `scripts/perf/seed.py` + `scripts/perf/measure.sh`: a reproducible UI/API performance
+  harness (≥1M synthetic observations, p50/p95 per endpoint, HTML bytes, dashboard-script
+  count).
 - **NLog** replaces Serilog. Every component appends to `logs/econdata.txt` in the
   solution root (day/size rolling) in addition to `output/logs/`; the CLI logs each
   command's success or exit code, the Web pipeline logs every HTTP request with status

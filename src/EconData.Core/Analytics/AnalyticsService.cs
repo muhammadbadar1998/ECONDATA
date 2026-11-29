@@ -10,11 +10,14 @@ namespace EconData.Core.Analytics;
 /// dashboard's JSON endpoints. Reads the DuckDB gold tier when one is configured and
 /// falls back to the SQLite database, so both the lake-era and vector-era layouts work.
 /// </summary>
-public sealed class AnalyticsService
+public sealed class AnalyticsService : IDisposable
 {
     private readonly SqliteConnectionFactory _factory;
     private readonly GoldTier? _gold;
     private readonly ServingStore _servingStore;
+    private readonly object _poolGate = new();
+    private GoldConnectionPool? _goldPool;
+    private GoldFileStamp _goldStamp;
 
     public AnalyticsService(SqliteConnectionFactory factory, GoldTier? gold = null, ServingStore servingStore = ServingStore.Auto)
     {
@@ -47,10 +50,40 @@ public sealed class AnalyticsService
         {
             if (_gold is null || !_gold.IsReady)
                 throw new InvalidOperationException($"Gold database is not ready at {_gold?.DatabasePath ?? "(none)"}.");
-            return AnalyticsConnection.Gold(_gold.OpenReadOnly());
+            var pool = GoldPool(_gold);
+            return AnalyticsConnection.Gold(pool.Rent(), pool.Return);
         }
 
         return AnalyticsConnection.Sqlite(_factory.OpenReadOnly());
+    }
+
+    /// <summary>
+    /// Returns the read-only connection pool for the current gold file. A rebuild swaps the
+    /// file, so a stamp change recreates the pool rather than reusing stale connections.
+    /// </summary>
+    private GoldConnectionPool GoldPool(GoldTier gold)
+    {
+        var stamp = GoldFileStamp.Capture(gold.DatabasePath);
+        lock (_poolGate)
+        {
+            if (_goldPool is null || !stamp.Equals(_goldStamp))
+            {
+                _goldPool?.Dispose();
+                _goldPool = new GoldConnectionPool(gold.DatabasePath);
+                _goldStamp = stamp;
+            }
+
+            return _goldPool;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_poolGate)
+        {
+            _goldPool?.Dispose();
+            _goldPool = null;
+        }
     }
 
     public OverviewStats GetOverview()
@@ -85,22 +118,40 @@ public sealed class AnalyticsService
     public IReadOnlyList<MetricCoverage> GetMetricCoverage()
     {
         using var connection = Open();
+        // Pre-aggregate raw and derived counts once per metric instead of running two
+        // correlated subqueries over dbe_derived_observations for every metric.
         const string sql = """
+            WITH raw AS (
+                SELECT metric_id,
+                       COUNT(DISTINCT entity_id) AS entity_count,
+                       COUNT(*) AS observation_count,
+                       MIN(start_date) AS min_period,
+                       MAX(start_date) AS max_period
+                FROM dbe_observations
+                GROUP BY metric_id
+            ),
+            derived AS (
+                SELECT metric_id,
+                       COUNT(DISTINCT entity_id) AS derived_entity_count,
+                       COUNT(*) AS derived_observation_count
+                FROM dbe_derived_observations
+                GROUP BY metric_id
+            )
             SELECT
                 m.metric_code,
                 m.metric_name,
                 m.category,
                 m.frequency,
                 m.base_unit,
-                COUNT(DISTINCT o.entity_id) AS entity_count,
-                COUNT(o.id) AS observation_count,
-                (SELECT COALESCE(COUNT(DISTINCT d.entity_id),0) FROM dbe_derived_observations d WHERE d.metric_id = m.metric_id) AS derived_entity_count,
-                (SELECT COALESCE(COUNT(*),0) FROM dbe_derived_observations d WHERE d.metric_id = m.metric_id) AS derived_observation_count,
-                MIN(o.start_date) AS min_period,
-                MAX(o.start_date) AS max_period
+                COALESCE(r.entity_count, 0) AS entity_count,
+                COALESCE(r.observation_count, 0) AS observation_count,
+                COALESCE(d.derived_entity_count, 0) AS derived_entity_count,
+                COALESCE(d.derived_observation_count, 0) AS derived_observation_count,
+                r.min_period,
+                r.max_period
             FROM dbe_metrics m
-            LEFT JOIN dbe_observations o ON m.metric_id = o.metric_id
-            GROUP BY m.metric_id, m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit
+            LEFT JOIN raw r ON r.metric_id = m.metric_id
+            LEFT JOIN derived d ON d.metric_id = m.metric_id
             ORDER BY m.metric_code;
             """;
 
@@ -186,26 +237,10 @@ public sealed class AnalyticsService
     {
         limit = Math.Clamp(limit, 1, 1000);
         using var connection = Open();
-        var sql = new System.Text.StringBuilder("""
-            SELECT country_code, country_name, metric_code, metric_name, category, frequency, base_unit, value, period, source_kind
-            FROM v_latest_metrics_snapshot
-            WHERE 1=1
-            """);
-
-        if (!string.IsNullOrEmpty(entity))
-        {
-            sql.Append(" AND country_code = @entity");
-        }
-
-        if (!string.IsNullOrEmpty(metric))
-        {
-            sql.Append(" AND metric_code = @metric");
-        }
-
-        if (!string.IsNullOrEmpty(category))
-        {
-            sql.Append(" AND category = @category");
-        }
+        var filtered = !string.IsNullOrEmpty(entity) || !string.IsNullOrEmpty(metric);
+        var sql = new System.Text.StringBuilder(filtered
+            ? FilteredLatestSnapshotSql(entity, metric, category)
+            : UnfilteredLatestSnapshotSql(category));
 
         sql.Append(" ORDER BY country_code, metric_code LIMIT @limit;");
 
@@ -237,6 +272,73 @@ public sealed class AnalyticsService
         return list;
     }
 
+    // Filtered reads only need the latest row for the requested entity/metric, so rank the
+    // matching rows directly instead of materialising the global latest-per-series view.
+    private static string FilteredLatestSnapshotSql(string? entity, string? metric, string? category)
+    {
+        var predicate = new System.Text.StringBuilder(" WHERE e.is_active = 1");
+        if (!string.IsNullOrEmpty(entity))
+        {
+            predicate.Append(" AND e.entity_code = @entity");
+        }
+
+        if (!string.IsNullOrEmpty(metric))
+        {
+            predicate.Append(" AND m.metric_code = @metric");
+        }
+
+        if (!string.IsNullOrEmpty(category))
+        {
+            predicate.Append(" AND m.category = @category");
+        }
+
+        return $"""
+            WITH candidates AS (
+                SELECT o.metric_id AS metric_id, o.entity_id AS entity_id, o.val AS val,
+                       o.start_date AS start_date, 'raw' AS source_kind
+                FROM dbe_observations o
+                JOIN dbe_entities e ON e.entity_id = o.entity_id
+                JOIN dbe_metrics m ON m.metric_id = o.metric_id
+                {predicate}
+                UNION ALL
+                SELECT d.metric_id AS metric_id, d.entity_id AS entity_id, d.val AS val,
+                       d.start_date AS start_date, 'derived' AS source_kind
+                FROM dbe_derived_observations d
+                JOIN dbe_entities e ON e.entity_id = d.entity_id
+                JOIN dbe_metrics m ON m.metric_id = d.metric_id
+                {predicate}
+            ),
+            ranked AS (
+                SELECT metric_id, entity_id, val, start_date, source_kind,
+                       RANK() OVER (PARTITION BY metric_id, entity_id ORDER BY start_date DESC) AS rank_no
+                FROM candidates
+            )
+            SELECT e.entity_code AS country_code, e.entity_name AS country_name,
+                   m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit,
+                   r.val AS value, r.start_date AS period, r.source_kind
+            FROM ranked r
+            JOIN dbe_entities e ON e.entity_id = r.entity_id
+            JOIN dbe_metrics m ON m.metric_id = r.metric_id
+            WHERE r.rank_no = 1
+            """;
+    }
+
+    private static string UnfilteredLatestSnapshotSql(string? category)
+    {
+        var sql = new System.Text.StringBuilder("""
+            SELECT country_code, country_name, metric_code, metric_name, category, frequency, base_unit, value, period, source_kind
+            FROM v_latest_metrics_snapshot
+            WHERE 1=1
+            """);
+
+        if (!string.IsNullOrEmpty(category))
+        {
+            sql.Append(" AND category = @category");
+        }
+
+        return sql.ToString();
+    }
+
     public IReadOnlyList<LatestSnapshotRow> RankEntities(string metric, string direction, int limit)
     {
         limit = Math.Clamp(limit, 1, 1000);
@@ -244,14 +346,35 @@ public sealed class AnalyticsService
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT v.country_code, v.country_name, v.metric_code, v.metric_name, v.category, v.frequency,
-                   v.base_unit, v.value, v.period, v.source_kind
-            FROM v_latest_metrics_snapshot v
-            JOIN dbe_entities e ON e.entity_code = v.country_code
-            WHERE v.metric_code = @metric
+            WITH candidates AS (
+                SELECT o.metric_id AS metric_id, o.entity_id AS entity_id, o.val AS val,
+                       o.start_date AS start_date, 'raw' AS source_kind
+                FROM dbe_observations o
+                JOIN dbe_metrics m ON m.metric_id = o.metric_id
+                WHERE m.metric_code = @metric
+                UNION ALL
+                SELECT d.metric_id AS metric_id, d.entity_id AS entity_id, d.val AS val,
+                       d.start_date AS start_date, 'derived' AS source_kind
+                FROM dbe_derived_observations d
+                JOIN dbe_metrics m ON m.metric_id = d.metric_id
+                WHERE m.metric_code = @metric
+            ),
+            ranked AS (
+                SELECT metric_id, entity_id, val, start_date, source_kind,
+                       RANK() OVER (PARTITION BY metric_id, entity_id ORDER BY start_date DESC) AS rank_no
+                FROM candidates
+            )
+            SELECT e.entity_code AS country_code, e.entity_name AS country_name,
+                   m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit,
+                   r.val AS value, r.start_date AS period, r.source_kind
+            FROM ranked r
+            JOIN dbe_entities e ON e.entity_id = r.entity_id
+            JOIN dbe_metrics m ON m.metric_id = r.metric_id
+            WHERE r.rank_no = 1
+              AND e.is_active = 1
               AND e.is_aggregate = 0
-              AND v.country_name <> v.country_code
-            ORDER BY v.value {order}
+              AND e.entity_name <> e.entity_code
+            ORDER BY r.val {order}
             LIMIT @limit;
             """;
         command.Bind("@metric", metric);
@@ -272,14 +395,30 @@ public sealed class AnalyticsService
         limit = Math.Clamp(limit, 1, 1000);
         using var connection = Open();
         var sql = new System.Text.StringBuilder("""
+            WITH alias_counts AS (
+                SELECT entity_id, COUNT(*) AS alias_count
+                FROM dbe_entity_aliases
+                GROUP BY entity_id
+            ),
+            observation_counts AS (
+                SELECT entity_id, CAST(SUM(n) AS BIGINT) AS observation_count
+                FROM (
+                    SELECT entity_id, COUNT(*) AS n FROM dbe_observations GROUP BY entity_id
+                    UNION ALL
+                    SELECT entity_id, COUNT(*) AS n FROM dbe_derived_observations GROUP BY entity_id
+                ) per_entity
+                GROUP BY entity_id
+            )
             SELECT
                 e.entity_code,
                 e.entity_name,
                 e.entity_type,
                 e.is_aggregate,
-                (SELECT COUNT(*) FROM dbe_entity_aliases a WHERE a.entity_id = e.entity_id) AS alias_count,
-                (SELECT COUNT(*) FROM v_observations_all o WHERE o.entity_id = e.entity_id) AS observation_count
+                COALESCE(a.alias_count, 0) AS alias_count,
+                COALESCE(o.observation_count, 0) AS observation_count
             FROM dbe_entities e
+            LEFT JOIN alias_counts a ON a.entity_id = e.entity_id
+            LEFT JOIN observation_counts o ON o.entity_id = e.entity_id
             WHERE e.is_active = 1
             """);
 

@@ -14,18 +14,20 @@ internal sealed class AnalyticsConnection : IDisposable
 {
     private readonly DbConnection _connection;
     private readonly bool _positional;
+    private readonly Action<DbConnection>? _release;
 
-    private AnalyticsConnection(DbConnection connection, bool positional)
+    private AnalyticsConnection(DbConnection connection, bool positional, Action<DbConnection>? release = null)
     {
         _connection = connection;
         _positional = positional;
+        _release = release;
     }
 
     public static AnalyticsConnection Sqlite(SqliteConnection connection)
         => new(connection, positional: false);
 
-    public static AnalyticsConnection Gold(DuckDBConnection connection)
-        => new(connection, positional: true);
+    public static AnalyticsConnection Gold(DuckDBConnection connection, Action<DbConnection> release)
+        => new(connection, positional: true, release);
 
     public Command CreateCommand()
     {
@@ -33,7 +35,16 @@ internal sealed class AnalyticsConnection : IDisposable
         return new Command(command, _positional);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        if (_release is null)
+        {
+            _connection.Dispose();
+            return;
+        }
+
+        _release(_connection);
+    }
 
     /// <summary>Creates a command and binds named parameters, translating for DuckDB.</summary>
     internal sealed class Command : IDisposable
