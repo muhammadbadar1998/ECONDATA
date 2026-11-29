@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using DuckDB.NET.Data;
+using EconData.Core.Aggregation;
 using EconData.Core.Analytics;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
@@ -20,7 +20,6 @@ namespace EconData.Core.Lake;
 public sealed partial class GoldTier
 {
     // DuckDB caps bound parameters per statement; stay well under it.
-    private const int MaxParametersPerStatement = 900;
 
     private readonly string _dbPath;
     private readonly string _schemaPath;
@@ -133,10 +132,10 @@ public sealed partial class GoldTier
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(aliases);
 
-        Upsert(
+        WriteRows(
             "dbe_entities",
             new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
-            entities.Select(e => new object?[] { e.EntityCode, e.EntityName, e.EntityType, e.IsAggregate }).ToList(),
+            RegistryRows.Entities(entities),
             new[] { "entity_code" },
             new[] { "entity_name", "entity_type", "is_aggregate" });
 
@@ -160,12 +159,9 @@ public sealed partial class GoldTier
             transaction.Commit();
         }
 
-        var ids = LoadEntityCodeToId();
-        var aliasRows = aliases
-            .Where(a => ids.ContainsKey(a.EntityCode))
-            .Select(a => new object?[] { ids[a.EntityCode], a.Provider, a.ProviderCode })
-            .ToList();
-        Upsert(
+        var ids = CodeMap.Entities(Open);
+        var aliasRows = RegistryRows.Aliases(aliases, ids);
+        WriteRows(
             "dbe_entity_aliases",
             new[] { "entity_id", "provider", "provider_code" },
             aliasRows,
@@ -178,30 +174,15 @@ public sealed partial class GoldTier
     public void SeedMemberships(IReadOnlyDictionary<string, IReadOnlyList<string>> memberships)
     {
         ArgumentNullException.ThrowIfNull(memberships);
-        var ids = LoadEntityCodeToId();
-        var rows = new List<object?[]>();
-        foreach (var (aggregate, members) in memberships)
-        {
-            if (!ids.TryGetValue(aggregate, out var aggregateId))
-            {
-                continue;
-            }
-
-            foreach (var member in members)
-            {
-                if (ids.TryGetValue(member, out var memberId))
-                {
-                    rows.Add(new object?[] { aggregateId, memberId, "1900-01-01" });
-                }
-            }
-        }
+        var ids = CodeMap.Entities(Open);
+        var rows = RegistryRows.Memberships(memberships, ids);
 
         if (rows.Count == 0)
         {
             return;
         }
 
-        Upsert(
+        WriteRows(
             "dbe_entity_membership",
             new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
             rows,
@@ -214,30 +195,19 @@ public sealed partial class GoldTier
     {
         ArgumentNullException.ThrowIfNull(records);
 
-        Upsert(
+        WriteRows(
             "dbe_metrics",
             new[] { "metric_code", "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" },
-            records.Select(r => new object?[]
-            {
-                r.MetricCode, r.MetricName, r.Category, r.Frequency, r.BaseUnit,
-                r.UnitNormalization, r.Description, r.IsAggregatable ? 1 : 0, r.AggregationMethod,
-            }).ToList(),
+            RegistryRows.Metrics(records),
             new[] { "metric_code" },
             new[] { "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" });
 
-        var ids = LoadMetricCodeToId();
-        var synonymRows = new List<object?[]>();
-        foreach (var record in records)
-        {
-            if (ids.TryGetValue(record.MetricCode, out var metricId))
-            {
-                synonymRows.AddRange(record.Synonyms.Select(s => new object?[] { metricId, s }));
-            }
-        }
+        var ids = CodeMap.Metrics(Open);
+        var synonymRows = RegistryRows.MetricSynonyms(records, ids);
 
         if (synonymRows.Count > 0)
         {
-            Upsert(
+            WriteRows(
                 "dbe_metric_synonyms",
                 new[] { "metric_id", "synonym" },
                 synonymRows,
@@ -251,12 +221,9 @@ public sealed partial class GoldTier
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(metricIds);
 
-        var rows = records
-            .Where(r => metricIds.ContainsKey(r.MetricCode))
-            .Select(r => new object?[] { r.Provider, r.Dataset, r.IndicatorCode, metricIds[r.MetricCode], r.DimensionKey, r.EntityScope })
-            .ToList();
+        var rows = RegistryRows.Sources(records, metricIds);
 
-        Upsert(
+        WriteRows(
             "dbe_sources",
             new[] { "provider", "dataset", "indicator_code", "metric_id", "dimension_key", "entity_scope" },
             rows,
@@ -266,7 +233,7 @@ public sealed partial class GoldTier
 
     public (IReadOnlyDictionary<string, int> MetricIds, IReadOnlyDictionary<string, int> SourceIds) GetMetricAndSourceIds()
     {
-        var metricIds = LoadMetricCodeToId();
+        var metricIds = CodeMap.Metrics(Open);
         var sourceIds = new Dictionary<string, int>(StringComparer.Ordinal);
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -290,7 +257,7 @@ public sealed partial class GoldTier
             return 0;
         }
 
-        var codeToId = LoadEntityCodeToId();
+        var codeToId = CodeMap.Entities(Open);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var missing = new List<object?[]>();
         foreach (var observation in observations)
@@ -309,13 +276,13 @@ public sealed partial class GoldTier
 
         if (missing.Count > 0)
         {
-            Upsert(
+            WriteRows(
                 "dbe_entities",
                 new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
                 missing,
                 new[] { "entity_code" },
                 new[] { "entity_name", "entity_type", "is_aggregate" });
-            codeToId = LoadEntityCodeToId();
+            codeToId = CodeMap.Entities(Open);
             _logger.Info("Auto-registered {Count} new entities in gold for '{Metric}'.", missing.Count, metricCode);
         }
 
@@ -337,7 +304,7 @@ public sealed partial class GoldTier
             });
         }
 
-        var written = Upsert(
+        var written = WriteRows(
             "dbe_observations",
             new[] { "metric_id", "entity_id", "source_id", "start_date", "end_date", "val", "raw_val", "unit", "period_str", "extracted_at" },
             rows,
@@ -356,7 +323,7 @@ public sealed partial class GoldTier
             return 0;
         }
 
-        return Upsert(
+        return WriteRows(
             "dbe_derived_observations",
             new[] { "metric_id", "entity_id", "start_date", "end_date", "val", "unit", "aggregation_method", "member_count", "covered_count" },
             rows.Select(r => new object?[] { metricId, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] }).ToList(),
@@ -396,9 +363,9 @@ public sealed partial class GoldTier
 
         var names = new[] { "entity_code", "entity_name", "entity_type", "is_aggregate", "parent_entity_id", "is_latest", "is_active" };
         var update = new[] { "entity_name", "entity_type", "is_aggregate", "parent_entity_id", "is_latest", "is_active" };
-        Upsert("dbe_entities", names, rows, new[] { "entity_code" }, update);
+        WriteRows("dbe_entities", names, rows, new[] { "entity_code" }, update);
 
-        var ids = LoadEntityCodeToId();
+        var ids = CodeMap.Entities(Open);
         var resolved = new List<object?[]>();
         foreach (var (code, parent) in parents)
         {
@@ -445,13 +412,13 @@ public sealed partial class GoldTier
             });
         }
 
-        Upsert("dbe_metrics",
+        WriteRows("dbe_metrics",
             new[] { "metric_code", "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" },
             rows,
             new[] { "metric_code" },
             new[] { "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" });
 
-        return LoadMetricCodeToId();
+        return CodeMap.Metrics(Open);
     }
 
     private void ImportSources(
@@ -480,7 +447,7 @@ public sealed partial class GoldTier
             });
         }
 
-        Upsert("dbe_sources",
+        WriteRows("dbe_sources",
             new[] { "provider", "dataset", "indicator_code", "metric_id", "dimension_key", "entity_scope" },
             rows,
             new[] { "provider", "dataset", "indicator_code" },
@@ -525,7 +492,7 @@ public sealed partial class GoldTier
             });
         }
 
-        Upsert("dbe_observations",
+        WriteRows("dbe_observations",
             new[] { "metric_id", "entity_id", "source_id", "start_date", "end_date", "val", "raw_val", "unit", "period_str", "extracted_at" },
             rows,
             new[] { "metric_id", "entity_id", "start_date", "end_date" },
@@ -585,7 +552,6 @@ public sealed partial class GoldTier
         }
 
         var mean = string.Equals(method, "mean", StringComparison.OrdinalIgnoreCase);
-        var sqlFunction = mean ? "avg" : "sum";
         var storedMethod = mean ? "mean" : "sum";
 
         using var connection = Open();
@@ -593,44 +559,7 @@ public sealed partial class GoldTier
         // Members with data for this metric, and the memberships they belong to.
         var rows = new List<object?[]>();
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
-            WITH members_with_data AS (
-                SELECT DISTINCT o.entity_id AS entity_id
-                FROM dbe_observations o
-                WHERE o.metric_id = ?
-            ),
-            pairs AS (
-                SELECT
-                    mem.aggregate_entity_id AS agg_id,
-                    mem.member_entity_id AS member_id,
-                    o.start_date AS start_date,
-                    o.end_date AS end_date,
-                    o.val AS val
-                FROM dbe_entity_membership mem
-                JOIN dbe_observations o ON o.entity_id = mem.member_entity_id
-                JOIN members_with_data mwd ON mwd.entity_id = mem.member_entity_id
-                WHERE o.metric_id = ?
-            ),
-            totals AS (
-                SELECT p.agg_id AS agg_id,
-                       COUNT(DISTINCT p.member_id) AS member_count
-                FROM pairs p
-                GROUP BY p.agg_id
-            ),
-            buckets AS (
-                SELECT p.agg_id AS agg_id,
-                       p.start_date AS start_date,
-                       p.end_date AS end_date,
-                       {sqlFunction}(p.val) AS val,
-                       COUNT(DISTINCT p.member_id) AS covered
-                FROM pairs p
-                GROUP BY p.agg_id, p.start_date, p.end_date
-            )
-            SELECT b.agg_id, b.start_date, b.end_date, b.val, b.covered, t.member_count
-            FROM buckets b
-            JOIN totals t ON t.agg_id = b.agg_id
-            WHERE b.covered * 2 >= t.member_count
-            """;
+        command.CommandText = AggregationSql.Build(mean, "?");
         Bind(command, metricId);
         Bind(command, metricId);
         using var reader = command.ExecuteReader();
@@ -908,80 +837,15 @@ public sealed partial class GoldTier
     private static string Timestamp(DateTimeOffset value)
         => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    private Dictionary<string, int> LoadEntityCodeToId() => LoadCodeToId("SELECT entity_id, entity_code FROM dbe_entities");
-
-    private Dictionary<string, int> LoadMetricCodeToId() => LoadCodeToId("SELECT metric_id, metric_code FROM dbe_metrics");
-
-    private Dictionary<string, int> LoadCodeToId(string sql)
-    {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        using var connection = Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-        {
-            map[reader.GetString(1)] = reader.GetInt32(0);
-        }
-
-        return map;
-    }
-
-    private int Upsert(string table, string[] columns, IReadOnlyList<object?[]> rows, string[] conflictColumns, string[] updateColumns)
-    {
-        if (rows.Count == 0)
-        {
-            return 0;
-        }
-
-        var conflict = string.Join(", ", conflictColumns);
-        var action = updateColumns.Length == 0
-            ? "DO NOTHING"
-            : "DO UPDATE SET " + string.Join(", ", updateColumns.Select(c => $"{c} = excluded.{c}"));
-        var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
-        var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Length);
-
-        using var connection = Open();
-        using var transaction = connection.BeginTransaction();
-        var total = 0;
-        for (var offset = 0; offset < rows.Count; offset += chunkSize)
-        {
-            var count = Math.Min(chunkSize, rows.Count - offset);
-            var sql = new StringBuilder(header);
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            for (var i = 0; i < count; i++)
-            {
-                if (i > 0)
-                {
-                    sql.Append(", ");
-                }
-
-                sql.Append('(');
-                for (var c = 0; c < columns.Length; c++)
-                {
-                    if (c > 0)
-                    {
-                        sql.Append(", ");
-                    }
-
-                    // DuckDB.NET only binds positional '?' placeholders, in order.
-                    sql.Append('?');
-                    Bind(command, rows[offset + i][c]);
-                }
-
-                sql.Append(')');
-            }
-
-            sql.Append($" ON CONFLICT ({conflict}) {action};");
-            command.CommandText = sql.ToString();
-            command.ExecuteNonQuery();
-            total += count;
-        }
-
-        transaction.Commit();
-        return total;
-    }
+    private int WriteRows(string table, string[] columns, IReadOnlyList<object?[]> rows, string[] conflictColumns, string[] updateColumns)
+        => BulkUpsert.Execute(
+            Open,
+            table,
+            columns,
+            rows,
+            conflictColumns,
+            updateColumns,
+            BulkWriteDialect.DuckDbPositional);
     // ---- Internal ----
 
     /// <summary>Positional bind for the positional '?' placeholders DuckDB.NET requires.</summary>

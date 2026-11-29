@@ -6,6 +6,11 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **One persistence kernel.** SQLite and DuckDB gold share one chunked upsert
+  (`BulkUpsert`), one registry row builder (`RegistryRows`), one code→id loader
+  (`CodeMap`), and one derived-aggregation CTE (`AggregationSql`). The SQLite N+1
+  aggregation is gone; parity is covered by `StoreParityTests`, `BulkUpsertTests`, and
+  `AggregationParityTests`.
 - **Shared test support and hermetic outputs.** The Core and Web suites share one set of
   fakes/stubs (`tests/Shared/`), no longer clear global SQLite pools, and point hosts at
   temporary output/lake/log directories; `scripts/test-timing.py` summarizes TRX timings.

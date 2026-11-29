@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using DuckDB.NET.Data;
 using EconData.Core.Analytics;
 using EconData.Core.Data;
@@ -64,8 +63,8 @@ public sealed partial class GoldTier
         var metrics = ImportMetrics(source);
         ImportAliases(source);
         ImportSynonyms(source, metrics);
-        var entityIds = LoadEntityCodeToId();
-        var metricIds = LoadMetricCodeToId();
+        var entityIds = CodeMap.Entities(Open);
+        var metricIds = CodeMap.Metrics(Open);
         ImportSources(source, ReadIdMap(source, "SELECT metric_id, metric_code FROM dbe_metrics"), metricIds);
         var sourceIds = LoadSourceKeyToId();
         ImportMemberships(source, entityIds);
@@ -111,7 +110,7 @@ public sealed partial class GoldTier
 
     private void ImportAliases(SqliteConnection source)
     {
-        var entityIds = LoadEntityCodeToId();
+        var entityIds = CodeMap.Entities(Open);
         using var command = source.CreateCommand();
         command.CommandText =
             "SELECT e.entity_code, a.provider, a.provider_code " +
@@ -124,7 +123,7 @@ public sealed partial class GoldTier
             rows.Add(new object?[] { entityId, reader.GetString(1), reader.GetString(2) });
         }
 
-        Upsert(
+        WriteRows(
             "dbe_entity_aliases",
             new[] { "entity_id", "provider", "provider_code" },
             rows,
@@ -146,7 +145,7 @@ public sealed partial class GoldTier
             rows.Add(new object?[] { metricId, reader.GetString(1) });
         }
 
-        Upsert(
+        WriteRows(
             "dbe_metric_synonyms",
             new[] { "metric_id", "synonym" },
             rows,
@@ -177,7 +176,7 @@ public sealed partial class GoldTier
             });
         }
 
-        Upsert(
+        WriteRows(
             "dbe_entity_membership",
             new[] { "aggregate_entity_id", "member_entity_id", "start_date", "end_date" },
             rows,
@@ -218,7 +217,7 @@ public sealed partial class GoldTier
             });
         }
 
-        Upsert(
+        WriteRows(
             "dbe_derived_observations",
             new[]
             {
@@ -265,7 +264,8 @@ public sealed partial class GoldTier
             });
         }
 
-        Insert(
+        BulkUpsert.Execute(
+            Open,
             "dbe_pipeline_runs",
             new[]
             {
@@ -273,43 +273,8 @@ public sealed partial class GoldTier
                 "observations_skipped", "providers", "source_ids", "status", "execution_seconds",
                 "tiers_written",
             },
-            rows);
-    }
-
-    private void Insert(string table, string[] columns, IReadOnlyList<object?[]> rows)
-    {
-        if (rows.Count == 0) return;
-
-        var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
-        var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Length);
-        using var connection = Open();
-        using var transaction = connection.BeginTransaction();
-        for (var offset = 0; offset < rows.Count; offset += chunkSize)
-        {
-            var count = Math.Min(chunkSize, rows.Count - offset);
-            var sql = new StringBuilder(header);
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            for (var i = 0; i < count; i++)
-            {
-                if (i > 0) sql.Append(", ");
-                sql.Append('(');
-                for (var c = 0; c < columns.Length; c++)
-                {
-                    if (c > 0) sql.Append(", ");
-                    sql.Append('?');
-                    Bind(command, rows[offset + i][c]);
-                }
-
-                sql.Append(')');
-            }
-
-            sql.Append(';');
-            command.CommandText = sql.ToString();
-            command.ExecuteNonQuery();
-        }
-
-        transaction.Commit();
+            rows,
+            dialect: BulkWriteDialect.DuckDbPositional);
     }
 
     private static long CountSqlite(SqliteConnection source, string table)

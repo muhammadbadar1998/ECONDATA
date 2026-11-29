@@ -28,3 +28,25 @@ Observed:
   recreated.
 
 Next: commit Phase 0, push branch, open Draft PR, then Phase 1.
+
+## Phase 1 — shared persistence kernel (T2/T3)
+
+Done:
+- 1.1 `Data/BulkUpsert.cs` with `BulkWriteDialect`; `DatabaseLoader.WriteRows`, `GoldTier.WriteRows`,
+  and the import `Insert` now delegate to it. `grep -R "private int Upsert" src` -> 0.
+- 1.2 `Data/RegistryRows.cs` + `Data/CodeMap.cs`; both stores call the shared entity/alias/
+  membership/metric/synonym/source builders and load code->id maps through `CodeMap`.
+- 1.3 `Aggregation/AggregationSql.cs`; `DerivedAggregator` runs it on SQLite and
+  `GoldTier.Aggregate` on DuckDB. The N+1 C# aggregation and `LoadMemberships` are gone;
+  `grep -R members_with_data src` -> only `AggregationSql.cs`.
+- 1.4 new `StoreParityTests`, `BulkUpsertTests`, `AggregationParityTests`,
+  `RegistryRowsTests`; expanded `ImportFromSqliteTests` with the mismatch path.
+
+Observed:
+- `dotnet test EconData.slnx` -> 455 Core + 168 Web pass; 3 UI skipped.
+- Coverage `verify: ok` -> Core/Cli/Web 100% lines and branches.
+- `dotnet format ... --verify-no-changes` -> clean.
+- Perf: 200 members/24k rows, old N+1 22.1 ms -> shared CTE 19.0 ms (1.16x), target not met;
+  400 members/48k rows was parity/slower. See ISSUES.md.
+
+Next: commit Phase 1, update the Draft PR, then Phase 2.

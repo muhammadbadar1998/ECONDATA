@@ -2,7 +2,11 @@
 
 ## Open
 
-- None for Phase 0.
+- **Aggregation perf target not met.** On a 200-member / 24k-row SQLite fixture the shared
+  CTE is 19.0 ms vs 22.1 ms for the old N+1 (1.16x, target was ≥10x); at 400 members /
+  48k rows the two are within noise. The query is now shared with gold and correctness is
+  covered, but Phase 3/7 should add a composite `(metric_id, entity_id)` index or tune the
+  CTE before claiming a speed win.
 
 ## Notes
 

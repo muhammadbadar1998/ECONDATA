@@ -288,9 +288,9 @@ Rows start as TODO; every row must hold observed output before the plan is marke
 | Baseline test timing | `dotnet test --logger trx ...` + `test-timing.py` | total and slowest classes recorded | Core 12.1 s (Pacific slowest: LakeTierTests 8.9 s, ImportFromSqliteTests 7.1 s, PipelineTierTests 6.7 s); Web 7.3 s (PipelineJobExecutorTests 6.2 s) |
 | Phase 0 no global pool clears | `grep -R "ClearAllPools" tests --include="*.cs"` | no matches | no matches |
 | Phase 0 no repo output writes | run suite; `git status --short` | clean; no `output/` changes | no `output/web*.log`, `output/logs/web_*`, or `logs/econdata.txt` recreated |
-| Phase 1 store parity | `dotnet test --filter "FullyQualifiedName~StoreParityTests"` | identical SQLite/gold rows | TODO |
-| Phase 1 aggregation parity | `dotnet test --filter "FullyQualifiedName~AggregationParityTests"` | identical derived rows; threshold boundary | TODO |
-| Phase 1 aggregation perf | TRX timing on 200-member fixture | ≥10× faster than baseline | TODO |
+| Phase 1 store parity | `dotnet test --filter "FullyQualifiedName~StoreParityTests"` | identical SQLite/gold rows | 3 tests pass; registries, observations, and derived rows match on natural keys |
+| Phase 1 aggregation parity | `dotnet test --filter "FullyQualifiedName~AggregationParityTests"` | identical derived rows; threshold boundary | pass; sum/mean and 50% coverage boundary identical on SQLite and DuckDB |
+| Phase 1 aggregation perf | 200-member / 24k-row SQLite fixture, old N+1 vs shared CTE | ≥10× faster than baseline | **not met**: 22.1 ms -> 19.0 ms median (1.16×); 400 members/48k rows was parity/slower. Dedup and gold parity gained; speed target deferred to index/query tuning |
 | Phase 2 analytics parity | `dotnet test --filter "FullyQualifiedName~AnalyticsQueryParityTests"` | every method identical on both stores | TODO |
 | Phase 2 derived semantics | `dotnet test --filter "FullyQualifiedName~AnalyticsDerivedTests"` | growth/correlation include derived; freshness raw-only | TODO |
 | Phase 2 endpoint budgets | `measure.sh --label after-analytics` | meets UI budgets | TODO |
