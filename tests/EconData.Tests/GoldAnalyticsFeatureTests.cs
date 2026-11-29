@@ -87,7 +87,7 @@ public class GoldAnalyticsFeatureTests : IDisposable
         var corr = _analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01");
 
         var item = Assert.Single(corr);
-        Assert.Equal(1, item.N);
+        Assert.Equal(2, item.N);
         Assert.Equal(1.0, item.Correlation);
     }
 

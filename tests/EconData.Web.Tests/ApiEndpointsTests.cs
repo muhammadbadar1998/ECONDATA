@@ -158,7 +158,7 @@ public class ApiEndpointsTests : IClassFixture<WebAppFixture>
         Assert.Equal("gdp_usd", corr![0].MetricCode1);
         Assert.Equal("gdp_usd", corr[0].MetricCode2);
         Assert.Equal("2024-01-01", corr[0].Period);
-        Assert.Equal(1, corr[0].N);
+        Assert.Equal(2, corr[0].N);
         Assert.Equal(1.0, corr[0].Correlation);
     }
 

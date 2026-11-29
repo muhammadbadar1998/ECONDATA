@@ -89,30 +89,33 @@ public sealed class AnalyticsService : IDisposable
     public OverviewStats GetOverview()
     {
         using var connection = Open();
+        var embeddings = UsesGold ? "0" : "(SELECT COUNT(*) FROM dbe_embeddings)";
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT
+                (SELECT COUNT(*) FROM dbe_entities),
+                (SELECT COUNT(*) FROM dbe_entity_aliases),
+                (SELECT COUNT(*) FROM dbe_metrics),
+                (SELECT COUNT(*) FROM dbe_sources),
+                (SELECT COUNT(*) FROM dbe_observations),
+                {embeddings},
+                (SELECT COUNT(*) FROM dbe_entity_membership),
+                (SELECT status FROM dbe_pipeline_runs ORDER BY run_id DESC LIMIT 1),
+                (SELECT run_timestamp FROM dbe_pipeline_runs ORDER BY run_id DESC LIMIT 1)
+            """;
 
-        string? lastStatus = null;
-        string? lastTimestamp = null;
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT status, run_timestamp FROM dbe_pipeline_runs ORDER BY run_id DESC LIMIT 1;";
-            using var reader = command.ExecuteReader();
-            if (reader.Read())
-            {
-                lastStatus = reader.GetString(0);
-                lastTimestamp = reader.GetString(1);
-            }
-        }
-
+        using var reader = command.ExecuteReader();
+        reader.Read();
         return new OverviewStats(
-            EntityCount: ScalarInt(connection, "SELECT COUNT(*) FROM dbe_entities;"),
-            AliasCount: ScalarInt(connection, "SELECT COUNT(*) FROM dbe_entity_aliases;"),
-            MetricCount: ScalarInt(connection, "SELECT COUNT(*) FROM dbe_metrics;"),
-            SourceCount: ScalarInt(connection, "SELECT COUNT(*) FROM dbe_sources;"),
-            ObservationCount: ScalarLong(connection, "SELECT COUNT(*) FROM dbe_observations;"),
-            EmbeddingCount: UsesGold ? 0 : ScalarInt(connection, "SELECT COUNT(*) FROM dbe_embeddings;"),
-            MembershipCount: ScalarInt(connection, "SELECT COUNT(*) FROM dbe_entity_membership;"),
-            LastRunStatus: lastStatus,
-            LastRunTimestamp: lastTimestamp);
+            EntityCount: Int(reader, 0),
+            AliasCount: Int(reader, 1),
+            MetricCount: Int(reader, 2),
+            SourceCount: Int(reader, 3),
+            ObservationCount: Long(reader, 4),
+            EmbeddingCount: Int(reader, 5),
+            MembershipCount: Int(reader, 6),
+            LastRunStatus: reader.IsDBNull(7) ? null : reader.GetString(7),
+            LastRunTimestamp: reader.IsDBNull(8) ? null : reader.GetString(8));
     }
 
     public IReadOnlyList<MetricCoverage> GetMetricCoverage()
@@ -207,27 +210,32 @@ public sealed class AnalyticsService : IDisposable
     public IReadOnlyList<SeriesPoint> GetSeriesForEntities(string metric, IReadOnlyList<string> entities)
     {
         var list = new List<SeriesPoint>();
+        if (entities.Count == 0)
+        {
+            return list;
+        }
+
         using var connection = Open();
-        const string sql = """
+        var names = string.Join(", ", entities.Select((_, i) => $"@entity{i}"));
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
             SELECT e.entity_code, m.metric_code, o.start_date, o.val, o.unit, o.period_str, o.source_kind
             FROM v_observations_all o
             JOIN dbe_entities e ON o.entity_id = e.entity_id
             JOIN dbe_metrics m ON o.metric_id = m.metric_id
-            WHERE m.metric_code = @metric AND e.entity_code = @entity
+            WHERE m.metric_code = @metric AND e.entity_code IN ({names})
             ORDER BY e.entity_code, o.start_date;
             """;
-
-        foreach (var entity in entities)
+        command.Bind("@metric", metric);
+        for (var i = 0; i < entities.Count; i++)
         {
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.Bind("@metric", metric);
-            command.Bind("@entity", entity);
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                list.Add(Series(reader, withSourceKind: false));
-            }
+            command.Bind($"@entity{i}", entities[i]);
+        }
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add(Series(reader, withSourceKind: false));
         }
 
         return list;
@@ -239,7 +247,7 @@ public sealed class AnalyticsService : IDisposable
         using var connection = Open();
         var filtered = !string.IsNullOrEmpty(entity) || !string.IsNullOrEmpty(metric);
         var sql = new System.Text.StringBuilder(filtered
-            ? FilteredLatestSnapshotSql(entity, metric, category)
+            ? AnalyticsQueries.LatestSeries(AnalyticsQueries.SnapshotPredicate(entity, metric, category))
             : UnfilteredLatestSnapshotSql(category));
 
         sql.Append(" ORDER BY country_code, metric_code LIMIT @limit;");
@@ -274,55 +282,6 @@ public sealed class AnalyticsService : IDisposable
 
     // Filtered reads only need the latest row for the requested entity/metric, so rank the
     // matching rows directly instead of materialising the global latest-per-series view.
-    private static string FilteredLatestSnapshotSql(string? entity, string? metric, string? category)
-    {
-        var predicate = new System.Text.StringBuilder(" WHERE e.is_active = 1");
-        if (!string.IsNullOrEmpty(entity))
-        {
-            predicate.Append(" AND e.entity_code = @entity");
-        }
-
-        if (!string.IsNullOrEmpty(metric))
-        {
-            predicate.Append(" AND m.metric_code = @metric");
-        }
-
-        if (!string.IsNullOrEmpty(category))
-        {
-            predicate.Append(" AND m.category = @category");
-        }
-
-        return $"""
-            WITH candidates AS (
-                SELECT o.metric_id AS metric_id, o.entity_id AS entity_id, o.val AS val,
-                       o.start_date AS start_date, 'raw' AS source_kind
-                FROM dbe_observations o
-                JOIN dbe_entities e ON e.entity_id = o.entity_id
-                JOIN dbe_metrics m ON m.metric_id = o.metric_id
-                {predicate}
-                UNION ALL
-                SELECT d.metric_id AS metric_id, d.entity_id AS entity_id, d.val AS val,
-                       d.start_date AS start_date, 'derived' AS source_kind
-                FROM dbe_derived_observations d
-                JOIN dbe_entities e ON e.entity_id = d.entity_id
-                JOIN dbe_metrics m ON m.metric_id = d.metric_id
-                {predicate}
-            ),
-            ranked AS (
-                SELECT metric_id, entity_id, val, start_date, source_kind,
-                       RANK() OVER (PARTITION BY metric_id, entity_id ORDER BY start_date DESC) AS rank_no
-                FROM candidates
-            )
-            SELECT e.entity_code AS country_code, e.entity_name AS country_name,
-                   m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit,
-                   r.val AS value, r.start_date AS period, r.source_kind
-            FROM ranked r
-            JOIN dbe_entities e ON e.entity_id = r.entity_id
-            JOIN dbe_metrics m ON m.metric_id = r.metric_id
-            WHERE r.rank_no = 1
-            """;
-    }
-
     private static string UnfilteredLatestSnapshotSql(string? category)
     {
         var sql = new System.Text.StringBuilder("""
@@ -345,36 +304,11 @@ public sealed class AnalyticsService : IDisposable
         var order = string.Equals(direction, "desc", StringComparison.OrdinalIgnoreCase) ? "DESC" : "ASC";
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
-            WITH candidates AS (
-                SELECT o.metric_id AS metric_id, o.entity_id AS entity_id, o.val AS val,
-                       o.start_date AS start_date, 'raw' AS source_kind
-                FROM dbe_observations o
-                JOIN dbe_metrics m ON m.metric_id = o.metric_id
-                WHERE m.metric_code = @metric
-                UNION ALL
-                SELECT d.metric_id AS metric_id, d.entity_id AS entity_id, d.val AS val,
-                       d.start_date AS start_date, 'derived' AS source_kind
-                FROM dbe_derived_observations d
-                JOIN dbe_metrics m ON m.metric_id = d.metric_id
-                WHERE m.metric_code = @metric
-            ),
-            ranked AS (
-                SELECT metric_id, entity_id, val, start_date, source_kind,
-                       RANK() OVER (PARTITION BY metric_id, entity_id ORDER BY start_date DESC) AS rank_no
-                FROM candidates
-            )
-            SELECT e.entity_code AS country_code, e.entity_name AS country_name,
-                   m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit,
-                   r.val AS value, r.start_date AS period, r.source_kind
-            FROM ranked r
-            JOIN dbe_entities e ON e.entity_id = r.entity_id
-            JOIN dbe_metrics m ON m.metric_id = r.metric_id
-            WHERE r.rank_no = 1
+        command.CommandText = AnalyticsQueries.LatestSeries("WHERE m.metric_code = @metric") + $"""
               AND e.is_active = 1
               AND e.is_aggregate = 0
               AND e.entity_name <> e.entity_code
-            ORDER BY r.val {order}
+            ORDER BY value {order}
             LIMIT @limit;
             """;
         command.Bind("@metric", metric);
@@ -513,7 +447,7 @@ public sealed class AnalyticsService : IDisposable
         // Get all observations for the metric/entity ordered by start_date
         command.CommandText = @"
             SELECT start_date, val
-            FROM dbe_observations
+            FROM v_observations_all
             WHERE metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric)
               AND entity_id = (SELECT entity_id FROM dbe_entities WHERE entity_code = @entity)
             ORDER BY start_date ASC";
@@ -595,11 +529,13 @@ public sealed class AnalyticsService : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = @"
             SELECT e.entity_code, e.entity_name, o.val
-            FROM dbe_observations o
+            FROM v_observations_all o
             JOIN dbe_entities e ON o.entity_id = e.entity_id
             WHERE o.metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric)
               AND o.start_date = @period
-              AND o.entity_id NOT IN (SELECT entity_id FROM dbe_entities WHERE is_aggregate = 1)
+              AND e.is_active = 1
+              AND e.is_aggregate = 0
+              AND e.entity_name <> e.entity_code
             ORDER BY o.val " + order + @"
             LIMIT @limit";
         command.Bind("@metric", metricCode);
@@ -630,8 +566,8 @@ public sealed class AnalyticsService : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = @"
             SELECT o1.entity_id, o1.val, o2.val
-            FROM dbe_observations o1
-            JOIN dbe_observations o2 ON o1.entity_id = o2.entity_id AND o1.start_date = o2.start_date
+            FROM v_observations_all o1
+            JOIN v_observations_all o2 ON o1.entity_id = o2.entity_id AND o1.start_date = o2.start_date
             WHERE o1.metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric1)
               AND o2.metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric2)
               AND o1.start_date = @period";
@@ -648,6 +584,16 @@ public sealed class AnalyticsService : IDisposable
 
         if (pairs.Count == 0)
             return new List<CorrelationResult>();
+
+        // A series correlated with itself is 1.0 even when the sample is constant (where the
+        // Pearson denominator would be zero) or a single point.
+        if (string.Equals(metricCode1, metricCode2, StringComparison.Ordinal))
+        {
+            return new List<CorrelationResult>
+            {
+                new(metricCode1, metricCode2, period, pairs.Count, 1.0)
+            };
+        }
 
         if (pairs.Count == 1)
         {
@@ -738,18 +684,4 @@ public sealed class AnalyticsService : IDisposable
 
     private static long Long(System.Data.Common.DbDataReader reader, int ordinal)
         => Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
-
-    private static int ScalarInt(AnalyticsConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
-    private static long ScalarLong(AnalyticsConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
 }

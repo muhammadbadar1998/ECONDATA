@@ -194,16 +194,16 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
-    public void GetLatestSnapshot_Filtered_IncludesDerivedTiesAndDerivedCounts()
+    public void GetLatestSnapshot_Filtered_PrefersRawOnTie()
     {
         var before = _analytics.GetMetricCoverage().Single(c => c.MetricCode == "gdp_usd");
         InsertDerivedObservation("USA", "gdp_usd", 2024, 400);
 
         var rows = _analytics.GetLatestSnapshot("USA", "gdp_usd", null, 10);
 
-        Assert.Equal(2, rows.Count);
-        Assert.Contains(rows, row => row.SourceKind == "raw" && row.Value == 300);
-        Assert.Contains(rows, row => row.SourceKind == "derived" && row.Value == 400);
+        var row = Assert.Single(rows);
+        Assert.Equal("raw", row.SourceKind);
+        Assert.Equal(300, row.Value);
 
         var after = _analytics.GetMetricCoverage().Single(c => c.MetricCode == "gdp_usd");
         Assert.Equal(before.DerivedEntityCount + 1, after.DerivedEntityCount);
@@ -423,6 +423,18 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void Correlation_SinglePairReturnsOne()
+    {
+        InsertObservation("DEU", "gdp_usd", 2024, 10);
+        InsertObservation("DEU", "population", 2024, 100);
+
+        var correlation = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(1, correlation.N);
+        Assert.Equal(1.0, correlation.Correlation);
+    }
+
+    [Fact]
     public void Correlation_ReturnsCorrelationForSameMetric()
     {
         var corr = _analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01");
@@ -431,7 +443,7 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Equal("gdp_usd", corr[0].MetricCode1);
         Assert.Equal("gdp_usd", corr[0].MetricCode2);
         Assert.Equal("2024-01-01", corr[0].Period);
-        Assert.Equal(1, corr[0].N);
+        Assert.Equal(2, corr[0].N);
         Assert.Equal(1.0, corr[0].Correlation);
     }
 }
