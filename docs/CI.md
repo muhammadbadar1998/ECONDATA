@@ -40,17 +40,24 @@ gh run view <run-id> --log
 Applied once the new workflow is merged so the required context names exist:
 
 ```bash
-gh api -X PUT repos/muhammadbadar1998/ECONDATA/branches/main/protection \
-  -F required_status_checks[strict]=true \
-  -F 'required_status_checks[contexts][]=build & test (coverage)' \
-  -F 'required_status_checks[contexts][]=verification ledger' \
-  -F 'required_status_checks[contexts][]=browser tests (playwright)' \
-  -F enforce_admins=false \
-  -F required_pull_request_reviews= \
-  -F restrictions= \
-  -F allow_force_pushes=false \
-  -F allow_deletions=false \
-  -F required_conversation_resolution=true
+gh api -X PUT repos/muhammadbadar1998/ECONDATA/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": [
+      "build & test (coverage)",
+      "verification ledger",
+      "browser tests (playwright)"
+    ]
+  },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+JSON
 ```
 
 `required_pull_request_reviews` and `restrictions` are sent empty (`null`) because this is a

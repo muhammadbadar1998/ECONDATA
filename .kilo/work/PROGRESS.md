@@ -28,22 +28,26 @@ Verification (observed):
 Deferred (per plan envelope): P2-14 chat token streaming (SSE + Ollama), P2-15
 tree-shaken ECharts (JS toolchain).
 
-## CI/CD PR test gating (in progress)
+## CI/CD PR test gating (complete)
 
 Plan: `.kilo/plans/1795987391259-ci-cd-pr-test-gating-plan.md`. Tier T2.
-Branch: `ci/pr-test-gating`.
+Branch: `ci/pr-test-gating` (PR #7, Draft). Commit `e9604f7`.
 
-Done locally:
+Done:
 - One `ci.yml` with `build-test` (verify + coverage summary + artifact), `ledger`, `ui`
   jobs; `concurrency`, `permissions: contents: read`; `pr-check.yml` deleted.
 - `verify-ui.sh` uses `playwright install --with-deps` when `GITHUB_ACTIONS=true`.
 - `docs/CI.md` (checks + branch protection command), `AGENTS.md`, `.kilo/WORKFLOW.md`,
   `CHANGELOG.md` updated.
-- Observed: `verify.sh --enforce-coverage` → 415+167 passed, 100% lines/branches,
-  `verify: ok`; `verify-ui.sh` → 3 passed; `check-ledger.sh` → ok.
 
-Next: push branch, open Draft PR, confirm 3 checks + artifact/summary, then apply
-branch protection and run the red-PR negative test.
+Observed:
+- Local: `verify.sh --enforce-coverage` → 415+167 passed, 100% lines/branches,
+  `verify: ok`; `verify-ui.sh` → 3 passed; `check-ledger.sh` → ok.
+- Remote run 46312428477: all three checks pass; coverage artifact 237,664 B; summary
+  step; browser `3 passed, 0 skipped`.
+- Branch protection applied to `main`: strict required checks, no force-push/deletion.
+- Negative gate: red probe PR #8 failed `build & test (coverage)` and `gh pr merge 8`
+  exited 1; PR closed and branch deleted.
 
 ## Commodities/inventories/calendar — Slice 0 (complete locally)
 

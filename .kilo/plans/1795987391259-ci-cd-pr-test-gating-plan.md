@@ -1,6 +1,6 @@
 # CI/CD: Run all tests on every PR and enforce them as required checks
 
-**Status:** In progress — local wiring and checks green; awaiting remote CI run and branch protection
+**Status:** Complete — local + remote CI verified; main protected
 **Tier:** T2 (CI/config + scripts; escalate to T3 only if runner-only failures appear)
 **Owner handoff:** implementation-capable agent (`code`)
 
@@ -144,16 +144,16 @@ Notes on avoiding duplicate work:
 
 ## Definition of Done
 
-- [ ] One workflow (`ci.yml`); `pr-check.yml` removed.
-- [ ] PR shows exactly `build & test (coverage)`, `verification ledger`,
+- [x] One workflow (`ci.yml`); `pr-check.yml` removed.
+- [x] PR shows exactly `build & test (coverage)`, `verification ledger`,
       `browser tests (playwright)`, all green on the branch.
-- [ ] Coverage artifact uploaded; job summary shows per-assembly line/branch rates.
-- [ ] Browser `UiFact` tests execute (not skipped) in the `ui` job.
-- [ ] `main` protected: required checks block merge; `git push origin main`/force-push
+- [x] Coverage artifact uploaded; job summary shows per-assembly line/branch rates.
+- [x] Browser `UiFact` tests execute (not skipped) in the `ui` job.
+- [x] `main` protected: required checks block merge; `git push origin main`/force-push
       rejected by protection (verify with a throwaway red PR, then close it).
-- [ ] Docs + `CHANGELOG.md` updated; `bash scripts/check-ledger.sh` and
+- [x] Docs + `CHANGELOG.md` updated; `bash scripts/check-ledger.sh` and
       `scripts/verify.sh --enforce-coverage` still pass locally.
-- [ ] `dotnet format EconData.slnx --verify-no-changes` clean (no C# changed here, but run it).
+- [x] `dotnet format EconData.slnx --verify-no-changes` clean (no C# changed here, but run it).
 
 ## UAT (commands)
 
@@ -174,12 +174,12 @@ gh api repos/muhammadbadar1998/ECONDATA/branches/main/protection | jq '.required
 
 | Deliverable | Command | Expected | Observed |
 |---|---|---|---|
-| 1 consolidated workflow | `gh pr checks <n>` | 3 distinct checks, all pass | TODO |
+| 1 consolidated workflow | `gh pr checks 7` | 3 distinct checks, all pass | observed: build & test 1m41s pass; verification ledger 4s pass; browser tests 1m33s pass |
 | 2 pr-check removed | `git ls-files .github/workflows` | only `ci.yml` | observed: `.github/workflows/ci.yml` |
-| 3 coverage visibility | open PR run → Artifacts + Summary | coverage artifact + per-assembly summary | TODO |
-| 4 UI tests in CI | `ui` job log | `UiFact` tests ran, not skipped | TODO |
-| 5 branch protection | `gh api .../branches/main/protection` | required checks listed | TODO |
-| 5 negative gate | red PR merge attempt | merge blocked | TODO |
+| 3 coverage visibility | `gh api .../actions/runs/46312428477/artifacts` + job log | coverage artifact + per-assembly summary | observed: artifact `coverage` 237,664 B; `Coverage summary` step; log shows Core/Cli/Web 100.0% lines+branches |
+| 4 UI tests in CI | `ui` job log | `UiFact` tests ran, not skipped | observed: `Passed! 3, Skipped: 0` - EconData.Web.Playwright.dll |
+| 5 branch protection | `gh api .../branches/main/protection` | required checks listed | observed: strict `true`; contexts = the three check names; `allow_force_pushes`/`allow_deletions` false |
+| 5 negative gate | red PR #8 + `gh pr merge 8 --merge` | merge blocked | observed: build & test failed on probe test; merge exited 1 (`not mergeable`); PR closed, branch deleted |
 | 6 docs | `bash scripts/check-ledger.sh` | ledger: ok | observed: `ledger: ok (no complete plan has unfilled rows)` |
 | local full gate | `bash scripts/verify.sh --enforce-coverage` | build 0 warnings, all tests pass, coverage 100% | observed: 415 + 167 passed, Core/Cli/Web 100% lines+branches, `verify: ok` |
 | local UI gate | `bash scripts/verify-ui.sh` | 3 browser tests pass | observed: 3 passed, 0 skipped |
