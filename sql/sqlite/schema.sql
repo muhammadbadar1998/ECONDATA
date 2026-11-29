@@ -10,6 +10,14 @@ PRAGMA foreign_keys = ON;
 
 BEGIN;
 
+-- dbe_schema_meta: schema generation and one-time migration bookkeeping.
+CREATE TABLE IF NOT EXISTS dbe_schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+INSERT INTO dbe_schema_meta(key, value) VALUES ('schema_version', '2')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+
 -- dbe_entities: canonical entity registry
 CREATE TABLE IF NOT EXISTS dbe_entities (
     entity_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -150,55 +158,6 @@ CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_key ON dbe_embeddings(doc_key, doc
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_hash ON dbe_embeddings(doc_hash);
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_model ON dbe_embeddings(embedding_model);
 
--- Latest metrics snapshot (long format)
-DROP VIEW IF EXISTS v_latest_metrics_snapshot;
-CREATE VIEW IF NOT EXISTS v_latest_metrics_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code,
-    m.metric_name,
-    m.category,
-    m.frequency,
-    m.base_unit,
-    lo.val AS value,
-    lo.start_date AS period,
-    date('now') AS snapshot_date
-FROM dbe_entities e
-JOIN dbe_observations lo ON e.entity_id = lo.entity_id
-JOIN dbe_metrics m ON lo.metric_id = m.metric_id
-JOIN (
-    SELECT metric_id, entity_id, MAX(start_date) AS latest_date
-    FROM dbe_observations
-    GROUP BY metric_id, entity_id
-) latest ON lo.metric_id = latest.metric_id
-    AND lo.entity_id = latest.entity_id
-    AND lo.start_date = latest.latest_date
-WHERE e.is_active = 1;
-
--- Dated execution snapshot (full history)
-DROP VIEW IF EXISTS v_dated_execution_snapshot;
-CREATE VIEW IF NOT EXISTS v_dated_execution_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code,
-    m.metric_name,
-    m.category,
-    m.frequency,
-    m.base_unit,
-    o.val,
-    o.start_date AS start_period,
-    o.end_date AS end_period,
-    o.unit,
-    o.period_str,
-    o.extracted_at,
-    date('now') AS snapshot_date
-FROM dbe_entities e
-JOIN dbe_observations o ON e.entity_id = o.entity_id
-JOIN dbe_metrics m ON o.metric_id = m.metric_id
-WHERE e.is_active = 1;
-
 -- dbe_derived_observations: aggregated (aggregate-entity) observations, computed
 -- from raw dbe_observations. Provenance columns record member coverage.
 CREATE TABLE IF NOT EXISTS dbe_derived_observations (
@@ -234,32 +193,37 @@ SELECT d.id AS id, d.metric_id AS metric_id, d.entity_id AS entity_id,
        'derived' AS source_kind
 FROM dbe_derived_observations d;
 
--- Rebuild snapshot views on the unified read surface.
+-- Latest observation per (metric, entity) across raw + derived. Ties on the newest
+-- period resolve to raw, then the highest id, so one series yields one row.
 DROP VIEW IF EXISTS v_latest_metrics_snapshot;
 CREATE VIEW IF NOT EXISTS v_latest_metrics_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code,
-    m.metric_name,
-    m.category,
-    m.frequency,
-    m.base_unit,
-    lo.val AS value,
-    lo.start_date AS period,
-    lo.source_kind AS source_kind,
-    date('now') AS snapshot_date
-FROM dbe_entities e
-JOIN v_observations_all lo ON e.entity_id = lo.entity_id
-JOIN dbe_metrics m ON lo.metric_id = m.metric_id
-JOIN (
-    SELECT metric_id, entity_id, MAX(start_date) AS latest_date
-    FROM v_observations_all
-    GROUP BY metric_id, entity_id
-) latest ON lo.metric_id = latest.metric_id
-    AND lo.entity_id = latest.entity_id
-    AND lo.start_date = latest.latest_date
-WHERE e.is_active = 1;
+WITH ranked AS (
+    SELECT
+        e.entity_code AS country_code,
+        e.entity_name AS country_name,
+        m.metric_code AS metric_code,
+        m.metric_name AS metric_name,
+        m.category AS category,
+        m.frequency AS frequency,
+        m.base_unit AS base_unit,
+        lo.val AS value,
+        lo.start_date AS period,
+        lo.source_kind AS source_kind,
+        date('now') AS snapshot_date,
+        ROW_NUMBER() OVER (
+            PARTITION BY lo.metric_id, lo.entity_id
+            ORDER BY lo.start_date DESC, lo.end_date DESC,
+                     CASE WHEN lo.source_kind = 'raw' THEN 0 ELSE 1 END, lo.id DESC
+        ) AS rank_no
+    FROM dbe_entities e
+    JOIN v_observations_all lo ON e.entity_id = lo.entity_id
+    JOIN dbe_metrics m ON lo.metric_id = m.metric_id
+    WHERE e.is_active = 1
+)
+SELECT country_code, country_name, metric_code, metric_name, category, frequency,
+       base_unit, value, period, source_kind, snapshot_date
+FROM ranked
+WHERE rank_no = 1;
 
 DROP VIEW IF EXISTS v_dated_execution_snapshot;
 CREATE VIEW IF NOT EXISTS v_dated_execution_snapshot AS

@@ -48,6 +48,20 @@ public sealed class MetricsCatalog
     {
         foreach (var metric in metrics)
         {
+            if (!Vocabulary.Categories.Contains(metric.Category))
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' has invalid category '{metric.Category}'. " +
+                    $"Expected one of: {string.Join(", ", Vocabulary.Categories)}.");
+            }
+
+            if (!Vocabulary.Frequencies.Contains(metric.Frequency))
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' has invalid frequency '{metric.Frequency}'. " +
+                    $"Expected one of: {string.Join(", ", Vocabulary.Frequencies)}.");
+            }
+
             if (metric.EntityType is not ("country" or "commodity"))
             {
                 throw new InvalidDataException(

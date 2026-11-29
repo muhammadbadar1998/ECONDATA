@@ -88,6 +88,39 @@ public class SchemaInitializerTests : IDisposable
     }
 
     [Fact]
+    public void FailedMigration_RollsBackAndLeavesBackup()
+    {
+        CreateLegacyVocabularyTables();
+        using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA foreign_keys = OFF;";
+                pragma.ExecuteNonQuery();
+            }
+
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO dbe_entities (entity_code, entity_name, entity_type, parent_entity_id)
+                    VALUES ('BAD', 'Bad', 'country', 999);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var initialized = new SchemaInitializer(_factory, _logger).Initialize(SchemaPath);
+
+        Assert.False(initialized);
+        Assert.True(File.Exists(_dbPath + ".pre-v2.bak"));
+
+        using var check = new SqliteConnection($"Data Source={_dbPath}");
+        check.Open();
+        using var count = check.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM dbe_entities;";
+        Assert.Equal(2, Convert.ToInt32(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void Initialize_IsIdempotentOnAlreadyMigratedDatabase()
     {
         CreateLegacyPipelineRunsTable();
@@ -197,7 +230,16 @@ public class SchemaInitializerTests : IDisposable
             Assert.Equal(2, insert.ExecuteNonQuery());
         }
 
+        using (var version = connection.CreateCommand())
+        {
+            version.CommandText = "SELECT value FROM dbe_schema_meta WHERE key = 'schema_version';";
+            Assert.Equal("2", Convert.ToString(version.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        Assert.True(File.Exists(_dbPath + ".pre-v2.bak"));
+        File.Delete(_dbPath + ".pre-v2.bak");
         Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
+        Assert.False(File.Exists(_dbPath + ".pre-v2.bak"));
     }
 
 }

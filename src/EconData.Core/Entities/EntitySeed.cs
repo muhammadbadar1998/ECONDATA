@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EconData.Core.Configuration;
 using EconData.Core.Serialization;
 
 namespace EconData.Core.Entities;
@@ -52,6 +53,16 @@ public sealed class EntitySeed
         using var stream = File.OpenRead(path);
         var file = JsonSerializer.Deserialize<EntitySeedFile>(stream, JsonDefaults.Options)
                    ?? throw new InvalidDataException($"Entity seed file is empty or invalid: {path}");
+
+        foreach (var entity in file.Entities)
+        {
+            if (!Vocabulary.EntityTypes.Contains(entity.EntityType))
+            {
+                throw new InvalidDataException(
+                    $"Entity '{entity.EntityCode}' has invalid entity_type '{entity.EntityType}'. " +
+                    $"Expected one of: {string.Join(", ", Vocabulary.EntityTypes)}.");
+            }
+        }
 
         var memberships = file.Memberships.ToDictionary(
             entry => entry.Key,

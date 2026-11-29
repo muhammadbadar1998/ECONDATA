@@ -44,6 +44,24 @@ public class EntitySeedTests
     }
 
     [Fact]
+    public void RejectsUnknownEntityType()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-entities-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, """
+            { "entities": [ { "entity_code": "X", "entity_name": "X", "entity_type": "planet" } ] }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("invalid entity_type", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void ContainsWorldAggregateAndItsAlias()
     {
         var seed = Load();

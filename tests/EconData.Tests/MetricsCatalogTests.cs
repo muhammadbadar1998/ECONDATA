@@ -79,6 +79,8 @@ public class MetricsCatalogTests
     [InlineData("""{ "metric_code": "m", "fixed_entity_code": "USA", "entity_dimension": "geo" }""",
         "fixed_entity_code and entity_dimension")]
     [InlineData("""{ "metric_code": "m", "entity_type": "planet" }""", "invalid entity_type")]
+    [InlineData("""{ "metric_code": "m", "category": "nonsense" }""", "invalid category")]
+    [InlineData("""{ "metric_code": "m", "frequency": "Hourly" }""", "invalid frequency")]
     [InlineData("""{ "metric_code": "m", "provider": "FRED", "dimension_filters": { "FREQ": ["D"] } }""", "dimension_filters")]
     public void InvalidCatalogCombinationsAreRejected(string metricJson, string expectedMessage)
     {
