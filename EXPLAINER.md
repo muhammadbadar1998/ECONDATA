@@ -93,13 +93,17 @@ All metrics, indicators, providers, and period ranges are defined in
 
 | Field | Purpose |
 | :--- | :--- |
-| `frequency` | `Annual` / `Quarterly` / `Monthly` |
+| `frequency` | `Annual` / `Quarterly` / `Monthly` / `Weekly` / `Daily` |
 | `base_unit` | Canonical unit observations are normalized to |
 | `unit_normalization` | Safe arithmetic expression over `x` (raw value) → `base_unit` |
 | `dimension_key` | Which dimension carries the entity (`country` / `ref_area` / `LOCATION` / `weo-country-code`) |
 | `entity_scope` | `country` or `aggregate` |
 | `synonyms` | Keywords used to build the metric's semantic document |
 | `aggregation` | `sum` / `mean` / `weighted` for aggregates |
+| `entity_type` | `country` (default) or `commodity` |
+| `entity_dimension` | Dimension whose value selects the entity (e.g. `COMMODITY`, `geo`) |
+| `fixed_entity_code` | Canonical entity when the series carries no entity dimension |
+| `dimension_filters` | Fixed provider dimension filters (DBnomics-style JSON object) |
 
 ### Adding a historical indicator
 
@@ -144,6 +148,43 @@ All metrics, indicators, providers, and period ranges are defined in
   "end_year": 2060
 }
 ```
+
+### Adding a commodity or keyed series
+
+Commodity and inventory providers are catalog-driven too. A DBnomics commodity metric
+declares its entity dimension and filters:
+
+```json
+{
+  "metric_code": "commodity_price_usd",
+  "provider": "IMF",
+  "dataset": "PCPS",
+  "indicator_code": "PCPS:USD",
+  "entity_type": "commodity",
+  "entity_dimension": "COMMODITY",
+  "dimension_filters": { "FREQ": ["M"], "REF_AREA": ["W00"], "UNIT_MEASURE": ["USD"] }
+}
+```
+
+A keyed series that has no entity dimension uses a fixed entity instead:
+
+```json
+{
+  "metric_code": "brent_crude_price_daily",
+  "provider": "FRED",
+  "dataset": "series",
+  "indicator_code": "DCOILBRENTEU",
+  "entity_type": "commodity",
+  "fixed_entity_code": "COMM_BRENT",
+  "frequency": "Daily"
+}
+```
+
+`ISeriesSource` dispatch is by `provider`: `FRED` and `EIA` use their keyed extractors,
+everything else uses DBnomics. Missing `FRED_API_KEY`/`EIA_API_KEY` skips those metrics
+with a warning; the run still succeeds. The catalog rejects a metric that sets both
+`fixed_entity_code` and `entity_dimension`, an unknown `entity_type`, or dimension filters
+for FRED/EIA.
 
 ---
 
@@ -199,6 +240,21 @@ or `ChatIntent.Subjective` and takes one path:
   and never calls the LLM.
 
 If intent classification fails, the question falls back to the RAG path.
+
+---
+
+## Economic calendar
+
+The calendar is an operational read model, separate from the metric pipeline:
+
+- `config/calendar.json` maps Trading Economics country names to canonical codes and
+  sets `lookback_days`/`lookahead_days`; unmapped or `skip`-listed countries are ignored.
+- `TradingEconomicsCalendarSource` fetches in 30-day chunks (key: `TRADING_ECONOMICS_API_KEY`);
+  a missing key skips the sync.
+- `EconomicEventStore` upserts into SQLite-only `dbe_economic_events` keyed by
+  `(source, source_event_id)`, so re-syncs update revisions without duplicating rows.
+- Reads go through `IEconomicCalendarReader` -> `WebReadModel.GetCalendarAsync`, exposed
+  as `/api/calendar`, the `/calendar` page, and the `get_calendar` chat tool.
 
 ---
 

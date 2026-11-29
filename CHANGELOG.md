@@ -27,6 +27,23 @@ All notable changes to this project are documented here. Format loosely follows
   warning instead of faulting the circuit (required by the .NET 11 `BL0016` analyzer).
 
 ### Added
+- **Commodity prices and energy inventories.** 21 new metrics: IMF PCPS prices and
+  indices for ~110 commodities, Eurostat EU oil stocks (total/crude/products/gasoline/
+  diesel/jet and emergency days), six FRED daily benchmarks (Brent, WTI, Henry Hub,
+  Gulf gasoline, NY heating oil, gold), and six EIA weekly US inventories. New
+  `commodity` entity type, `commodity`/`inventory` categories, `Weekly`/`Daily`
+  frequencies, and catalog-driven `entity_dimension`/`fixed_entity_code`/
+  `dimension_filters`. Existing SQLite databases migrate their vocabulary in place
+  without changing ids.
+- **Keyed sources.** `FRED_API_KEY` and `EIA_API_KEY` enable daily/weekly extraction;
+  without a key those metrics are skipped with a warning and the run still succeeds.
+  `CompositeSeriesSource` routes by provider.
+- **Economic calendar (SQLite-only).** `calendar sync` ingests Trading Economics
+  releases (`TRADING_ECONOMICS_API_KEY`) into `dbe_economic_events`, keyed by
+  `(source, source_event_id)` so re-syncs update revisions without duplicates. New
+  `GET /api/calendar`, `/calendar` page, and `get_calendar` chat tool. Missing key
+  skips with a warning.
+- `docs/DATA_SOURCES.md` documents provider datasets, series ids, units, and keys.
 - `GET /api/series/export` streams a series as CSV; API JSON uses source-generated
   metadata (`ApiJsonContext`).
 - Browser test project `tests/EconData.Web.Playwright` + `scripts/verify-ui.sh` cover

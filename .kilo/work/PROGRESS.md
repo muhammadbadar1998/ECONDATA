@@ -122,6 +122,18 @@ Branch: `feat/commodities-inventories-calendar` (from `main` @ `72b5e52`).
 - Browser interaction for the page remains Playwright-opt-in (not run here).
 - Next: Slice 6 (docs, CHANGELOG, final gate).
 
+## Commodities/inventories/calendar — Slice 6 docs + final gate (complete locally)
+
+- README (features, quick start, lake note, Web UI, API, configuration, tests, links),
+  `EXPLAINER.md` (catalog entity selection + keyed sources + calendar module),
+  `docs/DEV_GUIDE.md` (calendar commands/config/section), new `docs/DATA_SOURCES.md`,
+  and `CHANGELOG.md` updated.
+- Final gate: `verify.sh --enforce-coverage` -> 465 Core + 167 Web tests, Core/Cli/Web
+  100% lines and branches, `verify: ok`.
+- Lake parity (monthly): Eurostat total -> 4,892 obs; silver 1 partition/4,892 rows;
+  gold 4,892; `lake rebuild` reconciled 4,892. Weekly parity un-runnable (no EIA key).
+- Live Trading Economics sync un-runnable (no key); the no-key path is verified.
+
 ## History
 
 - Close all open issues + enforce coverage (complete).

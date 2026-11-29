@@ -396,9 +396,9 @@ dotnet run --project src/EconData.Cli -- chat --question "What high-importance U
 | D4 keys | missing-key CLI UAT | exit 0, skipped reason, no rows | exit 0; WARN `FRED_API_KEY`/`EIA_API_KEY not set`; 0 observations stored |
 | D5 calendar | parser/source/store/sync tests + `calendar sync` | idempotent, no duplicates, revisions update | 14 tests pass; upsert idempotent + revisions update; 30-day chunking; CLI no-key exit 0 (`fetched=0 stored=0`, 0 rows); live TE un-runnable (no `TRADING_ECONOMICS_API_KEY`) |
 | D6 API/page/chat | Web tests + `curl /api/calendar` + page UAT | filters render, tool answers | Web tests pass; live host: `/api/calendar` returned seeded CPI event, inverted window -> 400, `/calendar` -> 200; get_calendar dispatch tests pass |
-| D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | TODO |
-| D7 lake parity | `lake status`, `lake rebuild` | monthly/weekly partitions reconcile | TODO |
-| Live TE key check | `calendar sync` with key | events stored; if no key, named un-runnable | TODO |
+| D7 quality gate | build, all tests, format, coverage, `git status` | green, 100% line/branch, clean tree | build 0 warnings; 465 Core + 167 Web tests; Core/Cli/Web 100% lines+branches; `verify: ok`; tree clean after commit |
+| D7 lake parity | `lake status`, `lake rebuild` | monthly/weekly partitions reconcile | monthly Eurostat total: 4,892 obs; silver 1 partition/4,892 rows; gold 4,892; rebuild reconciled 4,892; weekly un-runnable (no `EIA_API_KEY`) |
+| Live TE key check | `calendar sync` with key | events stored; if no key, named un-runnable | un-runnable (no `TRADING_ECONOMICS_API_KEY`); no-key path: exit 0, `fetched=0`, 0 rows, named |
 
 ## Risks and mitigations
 
