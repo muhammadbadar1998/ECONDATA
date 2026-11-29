@@ -3,6 +3,7 @@
 @using System.Net
 @using EconData.Web.Services
 @inject HttpClient Http
+@inject JobService Jobs
 @inject NLog.ILogger Logger
 @implements IDisposable
 
@@ -22,7 +23,7 @@
 {
     <div class="alert alert-warning d-flex justify-content-between align-items-center">
         <span>@(_softError ?? _pollError)</span>
-        <button class="btn btn-outline-secondary btn-sm" @onclick="StartPolling" disabled="@IsRunning">Retry live updates</button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="RetryAsync" disabled="@IsRunning">Retry live updates</button>
     </div>
 }
 
@@ -246,12 +247,13 @@
     private string? _logJobId;
     private string? _lastStatusSignature;
     private bool _wasRunning;
-    private CancellationTokenSource? _pollCts;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     private bool IsRunning => _status?.State == JobState.Running;
 
     protected override async Task OnInitializedAsync()
     {
+        Jobs.Changed += OnJobChanged;
         await Task.WhenAll(LoadMetricsAsync(), LoadRunsAsync());
     }
 
@@ -263,47 +265,25 @@
         }
 
         _rendered = true;
-        StartPolling();
+        _ = InvokeAsync(RefreshFromNotificationAsync);
     }
 
-    // Live updates only run while a job is active. The first tick adopts a job that
-    // was already running when the page loaded; after that the loop stops at the
-    // first non-running snapshot (so an idle Runner makes no requests).
-    private void StartPolling()
-    {
-        _pollCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _pollCts = cts;
-        _ = PollLoopAsync(cts);
-    }
+    // JobService raises Changed on progress and terminal transitions; the circuit
+    // re-reads status/log on that signal instead of polling on a timer.
+    private void OnJobChanged() => _ = InvokeAsync(RefreshFromNotificationAsync);
 
-    private async Task PollLoopAsync(CancellationTokenSource cts)
+    private async Task RetryAsync() => await RefreshFromNotificationAsync();
+
+    private async Task RefreshFromNotificationAsync()
     {
-        var cancellationToken = cts.Token;
+        await _refreshGate.WaitAsync();
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(750));
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                var running = await RefreshAsync(cancellationToken);
-                if (!running || !await timer.WaitForNextTickAsync(cancellationToken))
-                {
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Disposed or superseded by a newer poll loop.
+            await RefreshAsync(CancellationToken.None);
         }
         finally
         {
-            if (ReferenceEquals(_pollCts, cts))
-            {
-                _pollCts = null;
-            }
-
-            cts.Dispose();
+            _refreshGate.Release();
         }
     }
 
@@ -459,7 +439,7 @@
             {
                 _softError = null;
                 response.EnsureSuccessStatusCode();
-                StartPolling();
+                await RefreshFromNotificationAsync();
             }
         }
         catch (Exception ex)
@@ -525,6 +505,7 @@
 
     public void Dispose()
     {
-        _pollCts?.Cancel();
+        Jobs.Changed -= OnJobChanged;
+        _refreshGate.Dispose();
     }
 }

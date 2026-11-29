@@ -6,16 +6,16 @@ Tier: **T3** for read-model/query/circuit design; **T2** for the UI/asset work.
 
 ## Status
 
-P0 (deliverables 0–6) shipped and verified. See `PROGRESS.md` for observed output.
+P0 (0–6) and P1 (7–11 + async logging) shipped and verified. DuckDB pool (12) deferred.
+See `PROGRESS.md` for observed output.
 
-## Next slice (P1)
+## Next slice (P2)
 
-- 7 cached async `WebReadModel` (single-flight, invalidation, off-circuit exec).
-- 8 query rewrites for entities/coverage/snapshot to meet the latency budgets.
-- 9 in-process reads + `[StreamRendering]` on read-only pages.
-- 10 Builder incremental charts (dirty-set, `setOption`, shared datasets, downsample).
-- 11 server-push job updates (`JobNotifier`).
-- 12 DuckDB read-only pool + async logging.
+- 13 source-generated JSON + streaming large series/CSV.
+- 14 chat token streaming with cancellation.
+- 15 tree-shaken ECharts (needs a JS toolchain; still out of envelope).
+- Manual UI checklist: Builder incremental refresh, bounded DOM, idle-runner traffic.
+- DuckDB read-only pool with file-identity invalidation (deferred 12).
 
 ## Out of scope (all slices)
 

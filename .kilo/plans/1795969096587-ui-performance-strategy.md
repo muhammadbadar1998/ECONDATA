@@ -68,9 +68,10 @@ reads; Chat stays on the API because the model call is long-running and already 
 
 ## 3. Deliverables and ordered tasks
 
-Status (2026-11-29): **P0 (deliverables 0–6) shipped** on `perf/ui-responsiveness`.
-P1/P2 remain for follow-up slices; the baseline below confirms they are needed for the
-coverage/entities/snapshot budgets.
+Status (2026-11-29): **P0 (0–6) and P1 (7–11 + async logging) shipped** on
+`perf/ui-responsiveness`. The DuckDB read-only pool (12) is deferred: pooled connections
+would survive a `lake rebuild` file swap and serve stale gold, so it needs file-identity
+invalidation first. P2 remains for follow-up slices.
 
 Impact = user-perceived latency/responsiveness; effort = relative engineering risk.
 
@@ -334,6 +335,21 @@ Rows start as TODO; every row must hold observed output before the plan is compl
 | Mutation proof: no dashboard scripts | Re-add ECharts to `App.razor` | test fails | not run in this slice |
 | Mutation proof: cache invalidation | Skip invalidation | test fails | P1 |
 | SQLite/gold parity | Targeted analytics tests | pass on both | N/A (no query changes in P0) |
+
+### P1 verification (observed)
+
+| Deliverable | Command | Expected | Observed |
+|---|---|---|---|
+| Query rewrites (8) | `measure.sh --label p1-queries` | coverage<150, entities<200, snapshot<50 | 129 ms / 47 ms / 2 ms p95; series 156 ms |
+| Read model (7) + endpoints | `measure.sh --label p1-final` | cached reads < 5 ms | overview 1.5, coverage 1.4, entities 1.5, series 1.5, snapshot 1.2, freshness 1.4, lake 1.1 ms p95 |
+| In-process streaming pages (9) | Web suite + missing-DB tests | pages render without loopback | 158 Web tests pass incl. `MissingDatabasePagesTests`, HTTPS Chat/Data |
+| Read-model cache tests | `FullyQualifiedName~WebReadModelTests` | cache/TTL/single-flight/invalidate | 6 pass |
+| Invalidation on job end | `FullyQualifiedName~JobServiceTests` | callback fires once | pass |
+| Incremental charts (10) | manual UI (Builder) | only dirty widget re-renders | implemented (dirty set, `setOption` replaceMerge, ≤500-pt downsample, ResizeObserver); manual UI check not run |
+| Server-push job updates (11) | `JobServiceTests.Changed_RaisesForStartAndTerminal` + manual | circuit updates without polling | event test passes; manual circuit check not run |
+| Async logging (12, partial) | `LoggingSetupTests` | files still receive records | pass (file targets wrapped in `AsyncTargetWrapper`) |
+| DuckDB pool (12, deferred) | — | reuse read-only connections | not implemented; see status |
+| Coverage gate | `bash scripts/verify.sh --enforce-coverage` | 100% lines / >=90% branches | 100% / 100%; 567 tests; `verify: ok` |
 
 ## 7. Risks and mitigations
 

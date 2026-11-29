@@ -28,15 +28,22 @@ public sealed class JobService
         _onCompleted = onCompleted;
     }
 
+    /// <summary>Raised on progress and terminal transitions; used by the Runner circuit.</summary>
+    public event Action? Changed;
+
+    private void NotifyChanged() => Changed?.Invoke();
+
     public (bool started, string jobId) TryStart(JobRequest request)
     {
+        string id;
         lock (_lock)
         {
             if (_state == JobState.Running)
             {
                 return (false, _jobId ?? string.Empty);
             }
-            var id = $"job_{Interlocked.Increment(ref _counter)}";
+
+            id = $"job_{Interlocked.Increment(ref _counter)}";
             _jobId = id;
             _kind = request.Kind;
             _state = JobState.Running;
@@ -86,6 +93,8 @@ public sealed class JobService
                         }
                     }
                 }
+
+                NotifyChanged();
             });
             _runningTask = Task.Run(async () =>
             {
@@ -141,10 +150,13 @@ public sealed class JobService
                 finally
                 {
                     _onCompleted?.Invoke();
+                    NotifyChanged();
                 }
             });
-            return (true, id);
         }
+
+        NotifyChanged();
+        return (true, id);
     }
 
     public JobStatus Snapshot()
@@ -185,9 +197,10 @@ public sealed class JobService
             {
                 return false;
             }
-
-            return true;
         }
+
+        NotifyChanged();
+        return true;
     }
 }
 

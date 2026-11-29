@@ -2,13 +2,20 @@
 
 ## Open
 
-- **UI latency budgets not yet met (planned P1).** Baseline on 1M observations: coverage
-  p95 251 ms (budget 150), entities 866 ms (budget 200), snapshot 855 ms (budget 50).
-  These require the query rewrites in P1 (deliverable 8) and the cached read model
-  (deliverable 7) from `.kilo/plans/1795969096587-ui-performance-strategy.md`.
-- **Runner idle-poll and bounded-DOM checks are manual.** No live-circuit/Playwright
-  harness (decision 1a), so those ledger rows are verified by code reading + the manual
-  UI checklist, not an automated test.
+- **Manual UI checks pending.** Builder incremental refresh, bounded DOM (row count),
+  and server-push job updates have no live-circuit/Playwright harness (decision 1a).
+  Verified by code reading + the manual checklist, not an automated test.
+- **DuckDB read-only pool deferred (P1 item 12).** A pooled connection would survive a
+  `lake rebuild` file swap and serve stale gold. It needs file-identity (length/write
+  time) invalidation before pooling; until then analytics opens a fresh read-only
+  connection per query (correct, slightly slower on the gold path). Async file logging
+  from item 12 is implemented.
+
+## Resolved
+
+- **UI latency budgets (P1).** Query rewrites + cached read model: coverage 129→1.4 ms,
+  entities 47→1.5 ms, snapshot 2→1.2 ms p95 `measure.sh --label p1-final`; all under
+  the plan budgets.
 
 ## Accepted gaps
 

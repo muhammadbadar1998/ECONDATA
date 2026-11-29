@@ -3,6 +3,7 @@ using EconData.Core.Configuration;
 using NLog;
 using NLog.Config;
 using NLog.Targets;
+using NLog.Targets.Wrappers;
 
 namespace EconData.Core.Logging;
 
@@ -57,25 +58,27 @@ public static class LoggingSetup
 
         var config = new LoggingConfiguration();
 
-        var dated = new FileTarget("dated")
+        // File writes are the slow, contended sink; queue them so request/circuit threads
+        // never block on disk. The in-memory (job log) and console targets stay synchronous.
+        var dated = Async(new FileTarget("dated")
         {
             FileName = datedPath,
             Layout = LogTemplate,
             KeepFileOpen = true,
-        };
+        });
         config.AddRule(minimum, LogLevel.Fatal, dated);
 
-        var latest = new FileTarget("latest")
+        var latest = Async(new FileTarget("latest")
         {
             FileName = latestPath,
             Layout = LogTemplate,
             ArchiveAboveSize = MaxLatestBytes,
             MaxArchiveFiles = LatestBackupCount,
             KeepFileOpen = true,
-        };
+        });
         config.AddRule(minimum, LogLevel.Fatal, latest);
 
-        var solution = new FileTarget("solution")
+        var solution = Async(new FileTarget("solution")
         {
             FileName = solutionPath,
             Layout = LogTemplate,
@@ -83,7 +86,7 @@ public static class LoggingSetup
             ArchiveAboveSize = MaxSolutionBytes,
             MaxArchiveFiles = SolutionBackupCount,
             KeepFileOpen = true,
-        };
+        });
         config.AddRule(minimum, LogLevel.Fatal, solution);
 
         if (extraTarget is not null)
@@ -107,6 +110,12 @@ public static class LoggingSetup
 
     public static string SolutionLogPath()
         => Path.Combine(CliPaths.Root(), SolutionLogRelativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    private static Target Async(Target target)
+        => new AsyncTargetWrapper($"{target.Name}_async", target)
+        {
+            OverflowAction = AsyncTargetWrapperOverflowAction.Grow,
+        };
 
     public static LogLevel ParseLevel(string name)
     {

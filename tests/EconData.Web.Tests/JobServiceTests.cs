@@ -199,6 +199,34 @@ public class JobServiceTests
         Assert.Equal(1, Volatile.Read(ref completed));
     }
 
+    [Fact]
+    public async Task Changed_RaisesForStartAndTerminal()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.Succeed };
+        var service = new JobService(executor);
+        var signals = 0;
+        void Handler() => Interlocked.Increment(ref signals);
+
+        service.Changed += Handler;
+        try
+        {
+            service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+            await WaitForTerminalAsync(service);
+
+            var deadline = DateTimeOffset.UtcNow + Timeout;
+            while (Volatile.Read(ref signals) < 2 && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.True(Volatile.Read(ref signals) >= 2);
+        }
+        finally
+        {
+            service.Changed -= Handler;
+        }
+    }
+
     private static async Task<JobStatus> WaitForTerminalAsync(JobService service)
     {
         var deadline = DateTimeOffset.UtcNow + Timeout;

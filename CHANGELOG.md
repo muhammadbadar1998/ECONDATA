@@ -7,12 +7,18 @@ All notable changes to this project are documented here. Format loosely follows
 
 ### Changed
 - **UI responsiveness.** Dashboard Builder now lazy-loads GridStack/ECharts (they are no
-  longer served on every page); the Runner polls only while a job is running and renders
-  only when status/log changes; large Data/Entities tables virtualize; Chat input and
-  entity search are isolated/debounced; independent page sections load in parallel.
+  longer served on every page); the Runner updates from `JobService` change events instead
+  of polling and renders only when status/log changes; large Data/Entities tables
+  virtualize; Chat input and entity search are isolated/debounced; independent page
+  sections load in parallel. Read-only pages read the database in-process with streamed
+  rendering through a shared, single-flight cache that a completed job invalidates.
+- **Faster analytics.** Coverage, entity, and filtered-snapshot queries use pre-aggregated
+  CTEs and direct ranking; dashboard endpoints serve cached reads (~1–2 ms p95 on a
+  million-observation database). Builder charts update incrementally (dirty widgets only,
+  ≤500 display points, `ResizeObserver`).
 - **Compression and logging noise.** Responses are Brotli/Gzip compressed; HTTP logging
-  skips static assets and Runner job-poll routes; NLog file targets keep files open
-  instead of reopening per record.
+  skips static assets and Runner job-poll routes; file logs are written asynchronously
+  with files kept open.
 - Migrated to **C# 15 / .NET 11** (`net11.0`, SDK `11.0.100`). Target framework,
   language version, nullable, and analyzer settings now live only in
   `Directory.Build.props`; Microsoft runtime packages are on 11.0.0.
