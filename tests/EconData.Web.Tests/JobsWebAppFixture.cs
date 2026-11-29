@@ -51,7 +51,6 @@ public class JobsWebAppFixture : IAsyncLifetime
     {
         Client?.Dispose();
         _factory?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in DatabaseFileSuffixes)
         {
             var path = _dbPath + suffix;

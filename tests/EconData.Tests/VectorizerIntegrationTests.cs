@@ -72,7 +72,7 @@ public class VectorizerIntegrationTests : IDisposable
         var vecPath = Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath);
         var store = new VectorStore(_factory, vecPath);
 
-        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder(), forceReembed: true);
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder(), forceReembed: true);
         var stats = await vectorizer.VectorizeAllAsync();
 
         Assert.True(stats["embedded"] > 0, "expected documents to be embedded");
@@ -89,7 +89,7 @@ public class VectorizerIntegrationTests : IDisposable
         }
 
         // Idempotency: unchanged content embeds nothing new.
-        var secondRun = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder(), forceReembed: false);
+        var secondRun = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder(), forceReembed: false);
         var stats2 = await secondRun.VectorizeAllAsync();
         Assert.Equal(0, stats2["embedded"]);
         Assert.Equal(0, stats2["orphans_removed"]);
@@ -109,7 +109,7 @@ public class VectorizerIntegrationTests : IDisposable
         vector[0] = 1;
         store.Upsert(new[] { orphan }, new[] { vector });
 
-        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder());
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder());
         await vectorizer.VectorizeAllAsync();
 
         Assert.DoesNotContain(store.LoadExisting().Keys, key => key.DocKey == "orphan|metric");
@@ -164,7 +164,7 @@ public class VectorizerIntegrationTests : IDisposable
             var catalog = MetricsCatalog.Load(metricsPath);
             var seed = EntitySeed.Load(entitiesPath);
             var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
-            var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder());
+            var vectorizer = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder());
 
             var stats = await vectorizer.VectorizeAllAsync();
 
@@ -237,34 +237,4 @@ public class VectorizerIntegrationTests : IDisposable
             => throw new EmbeddingException("embedding failed");
     }
 
-    private sealed class FakeEmbedder : IEmbedder
-    {
-        public int BatchSize => 32;
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(Vector).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(Vector(text));
-
-        private static float[] Vector(string text)
-        {
-            var hash = 17;
-            foreach (var value in Encoding.UTF8.GetBytes(text))
-            {
-                hash = ((hash * 31) + value) & 0x7fffffff;
-            }
-
-            var vector = new float[VectorStore.EmbeddingDim];
-            for (var i = 0; i < vector.Length; i++)
-            {
-                vector[i] = (((hash >> (i % 7)) + i) % 1000 + 1) / 1000f;
-            }
-
-            return vector;
-        }
-    }
 }

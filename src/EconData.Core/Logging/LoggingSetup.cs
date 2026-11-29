@@ -109,7 +109,17 @@ public static class LoggingSetup
     }
 
     public static string SolutionLogPath()
-        => Path.Combine(CliPaths.Root(), SolutionLogRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        => SolutionLogPath(Environment.GetEnvironmentVariable("ECONDATA_LOG_DIR"), CliPaths.Root());
+
+    public static string SolutionLogPath(string? overrideDirectory, string root)
+    {
+        if (!string.IsNullOrWhiteSpace(overrideDirectory))
+        {
+            return Path.GetFullPath(Path.Combine(overrideDirectory, "econdata.txt"));
+        }
+
+        return Path.Combine(root, SolutionLogRelativePath.Replace('/', Path.DirectorySeparatorChar));
+    }
 
     private static Target Async(Target target)
         => new AsyncTargetWrapper($"{target.Name}_async", target)

@@ -1,28 +1,43 @@
-# Plan — UI Performance & Responsiveness
+# Plan — Simplify, Clean, Speed Up, and Harden Testing
 
-Source of record: `.kilo/plans/1795969096587-ui-performance-strategy.md`.
-Branch: `perf/ui-responsiveness` (from `main` @ `24d2b18`).
-Tier: **T3** for read-model/query/circuit design; **T2** for the UI/asset work.
+Source of record: `.kilo/plans/1795989532983-simplify-clean-speed-testing-plan.md`.
+Branch: `refactor/simplify-speed-testing` (from `origin/main` @ `8f0be1f`).
+Tier: **T3** for persistence/schema/query designs; **T2** for execution; **T1** for docs
+and mechanical test edits.
 
 ## Status
 
-P0 (0–6), P1 (7–12), and P2-13 shipped and verified. Browser checks automate the former
-manual UI checklist. P2-14/15 remain deferred per the plan envelope. See `PROGRESS.md`.
+- Phase 0 (baseline + test foundation) in progress.
+- Phases 1–7 not started.
 
-## Next slice (P2 remainder)
+## Phase 0 deliverables
 
-- 14 chat token streaming (SSE LLM contract + Ollama; optional).
-- 15 tree-shaken ECharts (needs a JS toolchain; out of envelope).
-- Optional: tighten Playwright into CI with `scripts/verify-ui.sh`.
+| ID | Deliverable | State |
+|---|---|---|
+| 0.1 | Baseline on `origin/main` @ `8f0be1f`: build, tests, format, coverage, UI, perf, TRX timings | done |
+| 0.2 | `scripts/test-timing.py` summarizes one or more TRX files | done |
+| 0.3 | `tests/Shared/` linked into both test projects; duplicate fakes/stubs removed | done |
+| 0.4 | Hermetic temp stores; `ClearAllPools` removed; no repo `output/`/`logs/` writes | done |
+| 0.5 | Fixed `Task.Delay` synchronization replaced with gates | done (JobService); UI waits left for Phase 7 |
+| 0.6 | Working documents initialized | this file |
 
-## Out of scope (all slices)
+## Baseline (observed)
 
-Blazor WASM/other UI frameworks, JS build toolchain, CDN assets, auth/multi-tenant,
-ETL/entity/unit/aggregation/chat semantic changes, Playwright/bUnit, Builder schema
-changes, non-additive API shape changes.
+- `origin/main` @ `8f0be1f`; delta since the plan's `d45a850` is docs/config only.
+- Build 0 warnings / 0 errors.
+- Tests: 446 Core + 167 Web pass; 3 Playwright skipped (168 Web after the hermeticity test).
+- Coverage: Core/Cli/Web 100% lines / 100% branches; `verify: ok`.
+- Perf (1M rows): overview 1.1/1.2 ms, coverage 1.3/1.4, entities 1.1/1.4, series 1.1/1.4,
+  snapshot 1.0/1.2, freshness 0.9/1.4, lake 0.9/1.0 (p50/p95).
+- Slowest classes: `LakeTierTests` 8.9 s, `ImportFromSqliteTests` 7.1 s,
+  `PipelineTierTests` 6.7 s, `PipelineJobExecutorTests` 6.2 s.
+
+## Out of scope (this plan)
+
+Unchanged from the source plan: no new data sources/UI frameworks/JS toolchain, no public
+contract changes beyond derived analytics, no `sqlite-vec` rebuild, no Bronze/Silver
+re-architecture.
 
 ## Done (archive)
 
-- UI performance P0 — P0 deliverables 0–6, tests, perf harness.
-- Close all open issues + enforce coverage.
-- Sprint 3 close-out; verification hardening; .NET 11 migration.
+- UI performance P0/P1, coverage hardening, sprint close-out (previous branches).

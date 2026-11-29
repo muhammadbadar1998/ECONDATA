@@ -34,6 +34,25 @@ public class LoggingSetupTests
     }
 
     [Fact]
+    public void SolutionLogPathUsesOverrideDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "econdata-log-override-" + Guid.NewGuid().ToString("N"));
+
+        var path = LoggingSetup.SolutionLogPath(directory, "/ignored-root");
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(directory, "econdata.txt")), path);
+    }
+
+    [Fact]
+    public void SolutionLogPathFallsBackToSolutionRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "econdata-log-root");
+
+        Assert.Equal(Path.Combine(root, "logs", "econdata.txt"), LoggingSetup.SolutionLogPath(null, root));
+        Assert.Equal(Path.Combine(root, "logs", "econdata.txt"), LoggingSetup.SolutionLogPath("  ", root));
+    }
+
+    [Fact]
     public void ParseLevelMapsPythonStyleNames()
     {
         Assert.Equal(LogLevel.Debug, LoggingSetup.ParseLevel("DEBUG"));

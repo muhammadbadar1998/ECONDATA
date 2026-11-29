@@ -183,20 +183,14 @@ public class JobServiceTests
     [Fact]
     public async Task Completion_InvokesInvalidationCallback()
     {
-        var completed = 0;
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var executor = new FakeJobExecutor { Behavior = FakeBehavior.Succeed };
-        var service = new JobService(executor, onCompleted: () => Interlocked.Increment(ref completed));
+        var service = new JobService(executor, onCompleted: () => completed.TrySetResult());
 
         service.TryStart(new JobRequest(JobKind.Check, null, true, false));
         await WaitForTerminalAsync(service);
 
-        var deadline = DateTimeOffset.UtcNow + Timeout;
-        while (Volatile.Read(ref completed) == 0 && DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(10);
-        }
-
-        Assert.Equal(1, Volatile.Read(ref completed));
+        await completed.Task.WaitAsync(Timeout);
     }
 
     [Fact]
@@ -205,21 +199,21 @@ public class JobServiceTests
         var executor = new FakeJobExecutor { Behavior = FakeBehavior.Succeed };
         var service = new JobService(executor);
         var signals = 0;
-        void Handler() => Interlocked.Increment(ref signals);
+        var bothRaised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler()
+        {
+            if (Interlocked.Increment(ref signals) >= 2)
+            {
+                bothRaised.TrySetResult();
+            }
+        }
 
         service.Changed += Handler;
         try
         {
             service.TryStart(new JobRequest(JobKind.Check, null, true, false));
             await WaitForTerminalAsync(service);
-
-            var deadline = DateTimeOffset.UtcNow + Timeout;
-            while (Volatile.Read(ref signals) < 2 && DateTimeOffset.UtcNow < deadline)
-            {
-                await Task.Delay(10);
-            }
-
-            Assert.True(Volatile.Read(ref signals) >= 2);
+            await bothRaised.Task.WaitAsync(Timeout);
         }
         finally
         {
@@ -229,18 +223,25 @@ public class JobServiceTests
 
     private static async Task<JobStatus> WaitForTerminalAsync(JobService service)
     {
-        var deadline = DateTimeOffset.UtcNow + Timeout;
-        while (DateTimeOffset.UtcNow < deadline)
+        var terminal = new TaskCompletionSource<JobStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler()
         {
             var status = service.Snapshot();
             if (status.State is JobState.Succeeded or JobState.Failed or JobState.Cancelled)
             {
-                return status;
+                terminal.TrySetResult(status);
             }
-
-            await Task.Delay(10);
         }
 
-        throw new TimeoutException($"Job did not finish: {service.Snapshot().State}");
+        service.Changed += Handler;
+        try
+        {
+            Handler();
+            return await terminal.Task.WaitAsync(Timeout);
+        }
+        finally
+        {
+            service.Changed -= Handler;
+        }
     }
 }

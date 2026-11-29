@@ -29,7 +29,7 @@ public class ChatCommandTests
         using var http = new HttpClient(handler);
         var embedder = new OllamaEmbedder(Config(), http, delayAsync: (_, _) => Task.CompletedTask);
 
-        var problem = await ChatCommand.PreflightAsync(embedder, new FakeChatModel());
+        var problem = await ChatCommand.PreflightAsync(embedder, new StubChatModel());
 
         Assert.NotNull(problem);
         Assert.Contains("OLLAMA_HOST", problem, StringComparison.Ordinal);
@@ -42,7 +42,7 @@ public class ChatCommandTests
         using var http = new HttpClient(handler);
         var llm = new LLMClient(Config(), http, delayAsync: (_, _) => Task.CompletedTask);
 
-        var problem = await ChatCommand.PreflightAsync(new FakeEmbedder(), llm);
+        var problem = await ChatCommand.PreflightAsync(StubEmbedder.Zero(batchSize: 8), llm);
 
         Assert.NotNull(problem);
         Assert.Contains("not reachable", problem, StringComparison.Ordinal);
@@ -55,14 +55,14 @@ public class ChatCommandTests
         using var http = new HttpClient(handler);
         var llm = new LLMClient(Config(), http, delayAsync: (_, _) => Task.CompletedTask);
 
-        Assert.Null(await ChatCommand.PreflightAsync(new FakeEmbedder(), llm));
+        Assert.Null(await ChatCommand.PreflightAsync(StubEmbedder.Zero(batchSize: 8), llm));
     }
 
     [Fact]
     public async Task PreflightRejectsNulls()
     {
-        await Assert.ThrowsAsync<ArgumentNullException>(() => ChatCommand.PreflightAsync(null!, new FakeChatModel()));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => ChatCommand.PreflightAsync(new FakeEmbedder(), null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ChatCommand.PreflightAsync(null!, new StubChatModel()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ChatCommand.PreflightAsync(StubEmbedder.Zero(batchSize: 8), null!));
     }
 
     [Fact]
@@ -95,32 +95,6 @@ public class ChatCommandTests
             CancellationToken.None);
 
         Assert.Equal(0, code);
-    }
-
-    private sealed class FakeEmbedder : IEmbedder
-    {
-        public int BatchSize => 8;
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(_ => new float[768]).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(new float[768]);
-    }
-
-    private sealed class FakeChatModel : IChatModel
-    {
-        public string Model => "fake";
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, CancellationToken cancellationToken = default)
-            => ChatAsync(messages, null, cancellationToken);
-
-        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, JsonElement? tools, CancellationToken cancellationToken = default)
-            => Task.FromResult(JsonDocument.Parse("""{"content":"answer"}""").RootElement.Clone());
     }
 
     private sealed class FakeAnswerer : IRagAnswerer

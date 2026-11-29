@@ -27,7 +27,6 @@ public class PipelineJobExecutorCheckTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in Suffixes)
         {
             var path = _dbPath + suffix;
@@ -49,7 +48,7 @@ public class PipelineJobExecutorCheckTests : IDisposable
             MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json")),
             EntitySeed.Load(TestPaths.ConfigFile("entities.json")),
             new FakeSource(),
-            new NoopEmbedder(),
+            StubEmbedder.Zero(),
             new VectorStore(_factory, vecPath, _logger),
             _schemaPath,
             _logger);
@@ -88,34 +87,4 @@ public class PipelineJobExecutorCheckTests : IDisposable
         Assert.Equal("garbage-not-sqlite", File.ReadAllText(_dbPath));
     }
 
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022" },
-                new[] { "100" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
-
-    private sealed class NoopEmbedder : IEmbedder
-    {
-        public int BatchSize => 32;
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(_ => new float[768]).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(new float[768]);
-    }
 }

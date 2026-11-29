@@ -70,6 +70,8 @@ public sealed class WebAppServer : IAsyncLifetime
         info.Environment["ECONDATA_SQLITE_PATH"] = dbPath;
         info.Environment["ECONDATA_SERVING_STORE"] = "sqlite";
         info.Environment["ECONDATA_LAKE_DIR"] = Path.Combine(_tempDir, "lake");
+        info.Environment["OUTPUT_DIR"] = Path.Combine(_tempDir, "output");
+        info.Environment["ECONDATA_LOG_DIR"] = Path.Combine(_tempDir, "logs");
         info.Environment["ASPNETCORE_URLS"] = baseUrl;
         info.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 

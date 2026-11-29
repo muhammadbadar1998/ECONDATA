@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **Shared test support and hermetic outputs.** The Core and Web suites share one set of
+  fakes/stubs (`tests/Shared/`), no longer clear global SQLite pools, and point hosts at
+  temporary output/lake/log directories; `scripts/test-timing.py` summarizes TRX timings.
+  `ECONDATA_LOG_DIR` can redirect the solution-wide log for isolated runs.
 - **CI gates every PR.** One workflow (`.github/workflows/ci.yml`) runs the full suite as
   three required checks — `build & test (coverage)`, `verification ledger`, and
   `browser tests (playwright)` — and `main` is protected until they are green. The

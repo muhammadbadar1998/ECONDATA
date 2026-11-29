@@ -280,7 +280,7 @@ public class CliProgramTests : IDisposable
             Paths("doctor"),
             out var output,
             out _,
-            new CliOverrides(Embedder: new FakeEmbedder(), Llm: new FakeChatModel()));
+            new CliOverrides(Embedder: new StubEmbedder(), Llm: new StubChatModel()));
 
         Assert.Equal(0, exit);
         Assert.Contains("Summary:", output.ToString(), StringComparison.Ordinal);
@@ -293,7 +293,7 @@ public class CliProgramTests : IDisposable
             Paths("vectorize"),
             out var output,
             out var error,
-            new CliOverrides(Embedder: new FakeEmbedder()));
+            new CliOverrides(Embedder: new StubEmbedder()));
 
         Assert.True(exit == 0, error.ToString());
         Assert.Contains("Vectorization complete", output.ToString(), StringComparison.Ordinal);
@@ -308,7 +308,7 @@ public class CliProgramTests : IDisposable
             Paths("chat", "--question", "what is GDP?"),
             out var output,
             out var error,
-            new CliOverrides(Embedder: new FakeEmbedder(), Llm: new FakeChatModel()));
+            new CliOverrides(Embedder: new StubEmbedder(), Llm: new StubChatModel()));
 
         Assert.True(exit == 0, error.ToString());
         Assert.Contains("answer", output.ToString(), StringComparison.Ordinal);
@@ -360,7 +360,7 @@ public class CliProgramTests : IDisposable
             Paths("vectorize", "--vec", Path.Combine(_dir, "missing.so")),
             out _,
             out _,
-            new CliOverrides(Embedder: new FakeEmbedder()));
+            new CliOverrides(Embedder: new StubEmbedder()));
 
         Assert.Equal(1, exit);
     }
@@ -375,68 +375,4 @@ public class CliProgramTests : IDisposable
             => throw new HttpRequestException("offline");
     }
 
-    private sealed class FakeEmbedder : IEmbedder
-    {
-        public int BatchSize => 32;
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(Vector).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(Vector(text));
-
-        private static float[] Vector(string text)
-        {
-            var hash = 17;
-            foreach (var value in System.Text.Encoding.UTF8.GetBytes(text))
-            {
-                hash = ((hash * 31) + value) & 0x7fffffff;
-            }
-
-            var vector = new float[VectorStore.EmbeddingDim];
-            for (var i = 0; i < vector.Length; i++)
-            {
-                vector[i] = (((hash >> (i % 7)) + i) % 1000 + 1) / 1000f;
-            }
-
-            return vector;
-        }
-    }
-
-    private sealed class FakeChatModel : IChatModel
-    {
-        public string Model => "fake";
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task<System.Text.Json.JsonElement> ChatAsync(
-            IReadOnlyList<ChatTurn> messages,
-            CancellationToken cancellationToken = default)
-            => ChatAsync(messages, null, cancellationToken);
-
-        public Task<System.Text.Json.JsonElement> ChatAsync(
-            IReadOnlyList<ChatTurn> messages,
-            System.Text.Json.JsonElement? tools,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(System.Text.Json.JsonDocument.Parse("""{"role":"assistant","content":"answer"}""").RootElement.Clone());
-    }
-
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022", "2023", "2024" },
-                new[] { "100", "200", "300" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
 }
