@@ -216,6 +216,9 @@ from period/series strings. The seed is validated on load: entity codes must be 
 and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
 every membership aggregate and member must be a declared entity, so a typo fails the
 load instead of silently dropping a row.
+Aliases, memberships, and metric synonyms are reconciled with config on every seed (keys
+absent from the catalog are deleted in the same transaction); entities, metrics, and sources
+remain append-only to protect observation foreign keys.
 Auto-registered entities are written in the same SQLite transaction as their observations,
 so a failed observation write leaves no orphan entity rows. Gold rebuild/import sweeps
 abandoned `econdata.rebuild.*` / `.econdata-import-*` stage files older than an hour before

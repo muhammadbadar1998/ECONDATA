@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Registry seeding reconciles aliases, aggregate memberships, and metric synonyms with the
+  JSON catalogs: entries removed from config are deleted in the same transaction, while
+  entities/metrics/sources stay append-only to protect observation foreign keys.
 - A gold upsert failure after SQLite has committed is reported as
   `PartiallySucceeded`/`PARTIAL` with the SQLite row count and the gold error, instead of
   marking the metric completely failed.

@@ -73,12 +73,21 @@ public sealed class DatabaseLoader
         var codeToId = CodeMap.Entities(_factory.Open);
 
         var aliasRows = RegistryRows.Aliases(aliases, codeToId);
-        WriteRows(
-            "dbe_entity_aliases",
-            new[] { "entity_id", "provider", "provider_code" },
-            aliasRows,
-            new[] { "provider", "provider_code" },
-            new[] { "entity_id" });
+        using (var connection = _factory.Open())
+        using (var transaction = connection.BeginTransaction())
+        {
+            BulkUpsert.Execute(
+                connection,
+                transaction,
+                "dbe_entity_aliases",
+                new[] { "entity_id", "provider", "provider_code" },
+                aliasRows,
+                new[] { "provider", "provider_code" },
+                new[] { "entity_id" },
+                BulkWriteDialect.SqliteNamed);
+            ReconcileAliases(connection, transaction, aliases);
+            transaction.Commit();
+        }
 
         _logger.Info("Seeded {Entities} entities and {Aliases} aliases.", entities.Count, aliasRows.Count);
     }
@@ -90,17 +99,22 @@ public sealed class DatabaseLoader
         var codeToId = CodeMap.Entities(_factory.Open);
         var rows = RegistryRows.Memberships(memberships, codeToId);
 
-        if (rows.Count == 0)
+        using (var connection = _factory.Open())
+        using (var transaction = connection.BeginTransaction())
         {
-            return;
+            BulkUpsert.Execute(
+                connection,
+                transaction,
+                "dbe_entity_membership",
+                new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
+                rows,
+                new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
+                Array.Empty<string>(),
+                BulkWriteDialect.SqliteNamed);
+            ReconcileMemberships(connection, transaction, rows);
+            transaction.Commit();
         }
 
-        WriteRows(
-            "dbe_entity_membership",
-            new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
-            rows,
-            new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
-            Array.Empty<string>());
         _logger.Info("Seeded {Count} aggregate memberships.", rows.Count);
     }
 
@@ -121,14 +135,20 @@ public sealed class DatabaseLoader
 
         var synonymRows = RegistryRows.MetricSynonyms(records, codeToId);
 
-        if (synonymRows.Count > 0)
+        using (var connection = _factory.Open())
+        using (var transaction = connection.BeginTransaction())
         {
-            WriteRows(
+            BulkUpsert.Execute(
+                connection,
+                transaction,
                 "dbe_metric_synonyms",
                 new[] { "metric_id", "synonym" },
                 synonymRows,
                 new[] { "metric_id", "synonym" },
-                Array.Empty<string>());
+                Array.Empty<string>(),
+                BulkWriteDialect.SqliteNamed);
+            ReconcileSynonyms(connection, transaction, synonymRows);
+            transaction.Commit();
         }
 
         _logger.Info("Upserted {Metrics} metrics and {Synonyms} synonyms.", records.Count, synonymRows.Count);
@@ -342,4 +362,115 @@ public sealed class DatabaseLoader
             conflictColumns,
             updateColumns,
             BulkWriteDialect.SqliteNamed);
+
+    private static void ReconcileAliases(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<EntitySeedAlias> aliases)
+    {
+        var keep = aliases
+            .Select(alias => (alias.Provider, alias.ProviderCode))
+            .ToHashSet();
+        var stale = new List<(string Provider, string ProviderCode)>();
+        using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = "SELECT provider, provider_code FROM dbe_entity_aliases;";
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                var key = (reader.GetString(0), reader.GetString(1));
+                if (!keep.Contains(key))
+                {
+                    stale.Add(key);
+                }
+            }
+        }
+
+        ReconcileRows(connection, transaction, "DELETE FROM dbe_entity_aliases WHERE provider = @p0 AND provider_code = @p1",
+            stale.Select(key => new object?[] { key.Provider, key.ProviderCode }).ToList());
+    }
+
+    private static void ReconcileMemberships(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<object?[]> rows)
+    {
+        var keep = rows
+            .Select(row => (
+                Convert.ToInt32(row[0], CultureInfo.InvariantCulture),
+                Convert.ToInt32(row[1], CultureInfo.InvariantCulture),
+                Convert.ToString(row[2], CultureInfo.InvariantCulture) ?? string.Empty))
+            .ToHashSet();
+        var stale = new List<(int Aggregate, int Member, string Start)>();
+        using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = "SELECT aggregate_entity_id, member_entity_id, start_date FROM dbe_entity_membership;";
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                var key = (reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2));
+                if (!keep.Contains(key))
+                {
+                    stale.Add(key);
+                }
+            }
+        }
+
+        ReconcileRows(connection, transaction,
+            "DELETE FROM dbe_entity_membership WHERE aggregate_entity_id = @p0 AND member_entity_id = @p1 AND start_date = @p2",
+            stale.Select(key => new object?[] { key.Aggregate, key.Member, key.Start }).ToList());
+    }
+
+    private static void ReconcileSynonyms(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<object?[]> rows)
+    {
+        var keep = rows
+            .Select(row => (
+                Convert.ToInt32(row[0], CultureInfo.InvariantCulture),
+                Convert.ToString(row[1], CultureInfo.InvariantCulture) ?? string.Empty))
+            .ToHashSet();
+        var stale = new List<(int MetricId, string Synonym)>();
+        using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = "SELECT metric_id, synonym FROM dbe_metric_synonyms;";
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                var key = (reader.GetInt32(0), reader.GetString(1));
+                if (!keep.Contains(key))
+                {
+                    stale.Add(key);
+                }
+            }
+        }
+
+        ReconcileRows(connection, transaction,
+            "DELETE FROM dbe_metric_synonyms WHERE metric_id = @p0 AND synonym = @p1",
+            stale.Select(key => new object?[] { key.MetricId, key.Synonym }).ToList());
+    }
+
+    private static void ReconcileRows(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql,
+        IReadOnlyList<object?[]> keys)
+    {
+        foreach (var key in keys)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = sql;
+            for (var i = 0; i < key.Length; i++)
+            {
+                command.Parameters.AddWithValue($"@p{i}", key[i] ?? DBNull.Value);
+            }
+
+            command.ExecuteNonQuery();
+        }
+    }
 }
