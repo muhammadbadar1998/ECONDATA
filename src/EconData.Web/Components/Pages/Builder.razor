@@ -2,7 +2,7 @@
 @rendermode InteractiveServer
 @using System.Text.Json
 @using EconData.Web.Services
-@inject HttpClient Http
+@inject WebDataClient Data
 @inject IJSRuntime JS
 @inject NLog.ILogger Logger
 @implements IAsyncDisposable
@@ -255,7 +255,7 @@ else
         await LoadLookupsAsync();
         try
         {
-            _layout = await Http.GetFromJsonAsync<DashboardLayout>("api/dashboard/layout");
+            _layout = Data.LoadLayout();
         }
         catch (Exception ex)
         {
@@ -356,11 +356,8 @@ else
     {
         try
         {
-            var metrics = Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics");
-            var entities = Http.GetFromJsonAsync<IReadOnlyList<EntitySummary>>("api/entities?limit=1000");
-            await Task.WhenAll(metrics, entities);
-            _metrics = await metrics ?? Array.Empty<MetricItem>();
-            _entities = await entities ?? Array.Empty<EntitySummary>();
+            _metrics = Data.GetMetrics();
+            _entities = await Data.GetEntitiesAsync(null, null, 1000);
         }
         catch (Exception ex)
         {
@@ -434,9 +431,7 @@ else
             return null;
         }
 
-        var points = await Http.GetFromJsonAsync<IReadOnlyList<SeriesPoint>>(
-            $"api/series?entity={Uri.EscapeDataString(widget.Config.Entity)}&metric={Uri.EscapeDataString(widget.Config.Metric)}")
-            ?? Array.Empty<SeriesPoint>();
+        var points = await Data.GetSeriesAsync(widget.Config.Entity, widget.Config.Metric);
         return LineOption(
             widget.Title,
             points.Select(point => point.Period).ToList(),
@@ -446,8 +441,7 @@ else
 
     private async Task<object> BuildCoverageOptionAsync(DashboardWidget widget)
     {
-        var coverage = await Http.GetFromJsonAsync<IReadOnlyList<MetricCoverage>>("api/coverage")
-            ?? Array.Empty<MetricCoverage>();
+        var coverage = await Data.GetCoverageAsync();
         return BarOption(
             widget.Title,
             "Observations",
@@ -462,9 +456,7 @@ else
             return null;
         }
 
-        var rows = await Http.GetFromJsonAsync<IReadOnlyList<LatestSnapshotRow>>(
-            $"api/snapshot?entity={Uri.EscapeDataString(widget.Config.Entity)}&limit=100")
-            ?? Array.Empty<LatestSnapshotRow>();
+        var rows = await Data.GetSnapshotAsync(widget.Config.Entity, null, null, 100);
         var latest = rows
             .GroupBy(row => row.MetricCode)
             .Select(group => group.OrderByDescending(row => row.Period, StringComparer.Ordinal).First())
@@ -480,8 +472,7 @@ else
 
     private async Task<object> BuildRunsOptionAsync(DashboardWidget widget)
     {
-        var runs = await Http.GetFromJsonAsync<IReadOnlyList<RunSummary>>("api/runs?limit=20")
-            ?? Array.Empty<RunSummary>();
+        var runs = await Data.GetRunsAsync(20);
         var ordered = runs.Reverse().ToList();
         return BarOption(
             widget.Title,
@@ -499,9 +490,7 @@ else
 
         var kind = string.IsNullOrEmpty(widget.Config.Kind) ? "yoy" : widget.Config.Kind;
         var periods = widget.Config.Periods ?? 10;
-        var points = await Http.GetFromJsonAsync<IReadOnlyList<GrowthPointDto>>(
-            $"api/analytics/growth?metric={Uri.EscapeDataString(widget.Config.Metric)}&entity={Uri.EscapeDataString(widget.Config.Entity)}&kind={Uri.EscapeDataString(kind)}&periods={periods}")
-            ?? Array.Empty<GrowthPointDto>();
+        var points = Data.GetGrowth(widget.Config.Metric, widget.Config.Entity, kind, periods);
         return LineOption(
             widget.Title,
             points.Select(point => point.Period).ToList(),
@@ -517,9 +506,7 @@ else
         }
 
         var direction = string.IsNullOrEmpty(widget.Config.Direction) ? "desc" : widget.Config.Direction;
-        var rows = await Http.GetFromJsonAsync<IReadOnlyList<RankingRowDto>>(
-            $"api/analytics/ranking?metric={Uri.EscapeDataString(widget.Config.Metric)}&period={Uri.EscapeDataString(widget.Config.Period)}&direction={Uri.EscapeDataString(direction)}&limit=10")
-            ?? Array.Empty<RankingRowDto>();
+        var rows = Data.GetRanking(widget.Config.Metric, widget.Config.Period, direction, 10);
         return BarOption(
             widget.Title,
             widget.Config.Metric,
@@ -535,9 +522,7 @@ else
             return null;
         }
 
-        var rows = await Http.GetFromJsonAsync<IReadOnlyList<CorrelationResult>>(
-            $"api/analytics/correlation?metricA={Uri.EscapeDataString(widget.Config.MetricA)}&metricB={Uri.EscapeDataString(widget.Config.MetricB)}&period={Uri.EscapeDataString(widget.Config.Period)}")
-            ?? Array.Empty<CorrelationResult>();
+        var rows = Data.GetCorrelation(widget.Config.MetricA, widget.Config.MetricB, widget.Config.Period);
         return BarOption(
             widget.Title,
             "Correlation",
@@ -547,8 +532,7 @@ else
 
     private async Task<object> BuildFreshnessOptionAsync(DashboardWidget widget)
     {
-        var rows = await Http.GetFromJsonAsync<IReadOnlyList<FreshnessDto>>("api/analytics/freshness")
-            ?? Array.Empty<FreshnessDto>();
+        var rows = await Data.GetFreshnessAsync();
         var stale = rows
             .OrderByDescending(row => row.LagYears ?? int.MaxValue)
             .Take(12)
@@ -768,8 +752,8 @@ else
         var layout = _layout;
         try
         {
-            using var response = await Http.PutAsJsonAsync("api/dashboard/layout", layout);
-            if (response.IsSuccessStatusCode)
+            var error = await Data.SaveLayoutAsync(layout);
+            if (error is null)
             {
                 _saveError = null;
                 if (ReferenceEquals(_layout, layout))
@@ -783,7 +767,7 @@ else
             }
             else
             {
-                _saveError = $"Save failed ({(int)response.StatusCode}).";
+                _saveError = $"Save failed: {error}.";
             }
         }
         catch (Exception ex)

@@ -1,8 +1,7 @@
 @page "/runner"
 @rendermode InteractiveServer
-@using System.Net
 @using EconData.Web.Services
-@inject HttpClient Http
+@inject WebDataClient Data
 @inject JobService Jobs
 @inject NLog.ILogger Logger
 @implements IDisposable
@@ -291,29 +290,23 @@
     {
         try
         {
-            var statusTask = Http.GetFromJsonAsync<JobStatus>("api/jobs/current", cancellationToken);
-            var logTask = string.IsNullOrEmpty(_logJobId)
-                ? Task.FromResult<List<LogEntry>?>(null)
-                : Http.GetFromJsonAsync<List<LogEntry>>(
-                    $"api/jobs/{_logJobId}/log?since={_lastSequence}",
-                    cancellationToken);
-
-            var status = await statusTask;
+            cancellationToken.ThrowIfCancellationRequested();
+            var status = Data.GetJobStatus();
             if (status is null)
             {
                 _pollError = null;
                 return false;
             }
 
-            var fresh = await logTask;
+            var fresh = string.IsNullOrEmpty(_logJobId)
+                ? new List<LogEntry>()
+                : Data.GetJobLog(_logJobId, _lastSequence).ToList();
             if (!string.IsNullOrEmpty(status.JobId) && status.JobId != _logJobId)
             {
                 _logJobId = status.JobId;
                 _lastSequence = 0;
                 _logs.Clear();
-                fresh = await Http.GetFromJsonAsync<List<LogEntry>>(
-                    $"api/jobs/{status.JobId}/log?since=0",
-                    cancellationToken);
+                fresh = Data.GetJobLog(status.JobId, 0).ToList();
             }
 
             var changed = ApplyStatus(status);
@@ -391,8 +384,7 @@
     {
         try
         {
-            _metrics = await Http.GetFromJsonAsync<IReadOnlyList<MetricItem>>("api/catalog/metrics")
-                ?? Array.Empty<MetricItem>();
+            _metrics = Data.GetMetrics();
         }
         catch (Exception ex)
         {
@@ -405,7 +397,7 @@
     {
         try
         {
-            _runs = await Http.GetFromJsonAsync<IReadOnlyList<RunSummary>>("api/runs?limit=20");
+            _runs = await Data.GetRunsAsync(20);
         }
         catch (Exception ex)
         {
@@ -430,15 +422,14 @@
         var request = new JobRequest(kind, metrics, _loadToDb, _reembed, _bronze, _silver, _gold);
         try
         {
-            using var response = await Http.PostAsJsonAsync("api/jobs", request);
-            if (response.StatusCode == HttpStatusCode.Conflict)
+            var (started, _) = Data.StartJob(request);
+            if (!started)
             {
                 _softError = "A job is already running.";
             }
             else
             {
                 _softError = null;
-                response.EnsureSuccessStatusCode();
                 await RefreshFromNotificationAsync();
             }
         }
@@ -459,8 +450,7 @@
         _cancelPending = true;
         try
         {
-            using var response = await Http.PostAsync($"api/jobs/{_status.JobId}/cancel", null);
-            if (!response.IsSuccessStatusCode)
+            if (!Data.CancelJob(_status.JobId))
             {
                 _softError = "Cancel request was not accepted.";
             }

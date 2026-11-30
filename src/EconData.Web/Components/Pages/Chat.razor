@@ -1,8 +1,9 @@
 @page "/chat"
 @rendermode InteractiveServer
+@using EconData.Core.Ai
 @using EconData.Core.Chat
 @using EconData.Web.Services
-@inject HttpClient Http
+@inject ChatAnswerService Answers
 @inject NLog.ILogger Logger
 
 <PageTitle>Chat</PageTitle>
@@ -86,23 +87,16 @@
             // turn in history duplicated every question in the model prompt.
             var history = _transcript
                 .SkipLast(1)
-                .Select(t => new { t.Role, t.Content })
+                .Select(t => new ChatTurn(t.Role, t.Content))
                 .ToList();
-            using var response = await Http.PostAsJsonAsync("/api/chat", new { question, history });
-            var body = await response.Content.ReadAsStringAsync();
-            if (!response.IsSuccessStatusCode)
+            var result = await Answers.AnswerAsync(question, history);
+            if (result.Intent == "error")
             {
-                _error = ReadFailure(body, response.StatusCode);
+                _error = result.Text;
             }
             else
             {
-                var result = System.Text.Json.JsonSerializer.Deserialize<ChatResponse>(
-                    body,
-                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-                if (result is not null)
-                {
-                    _transcript.Add(new TranscriptTurn("assistant", result.Answer, result.Intent, result.Sources ?? Array.Empty<string>(), result.ToolsUsed ?? Array.Empty<string>()));
-                }
+                _transcript.Add(new TranscriptTurn("assistant", result.Text, result.Intent, result.Sources, result.ToolsUsed));
             }
         }
         catch (Exception ex)
@@ -114,21 +108,6 @@
         {
             _isAsking = false;
             _status = ChatStatus.Idle;
-        }
-    }
-
-    private static string ReadFailure(string body, System.Net.HttpStatusCode status)
-    {
-        try
-        {
-            var failure = System.Text.Json.JsonSerializer.Deserialize<ChatResponse>(
-                body,
-                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-            return failure?.Answer ?? $"Request failed ({(int)status}).";
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return string.IsNullOrWhiteSpace(body) ? $"Request failed ({(int)status})." : body.Trim();
         }
     }
 
