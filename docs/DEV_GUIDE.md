@@ -96,6 +96,12 @@ answer. Do not add a page `HttpClient` or a loopback policy.
 `ISeriesSource` and `IEmbedder` still own their `HttpClient` instances because they mutate
 timeouts/headers; those are backend clients, not page self-calls.
 
+`WebReadModel` caches read-model snapshots through `ReadThroughCache` (single-flight,
+TTL). `Invalidate` bumps a generation and clears both the cache and the in-flight map, so
+a caller that starts after invalidation (for example on pipeline completion) starts a
+fresh load. A stale load still completes for waiters that already hold it, but it cannot
+cache its result or evict the newer in-flight entry.
+
 ### Jobs
 
 - `IJobExecutor.ExecuteAsync(JobRequest, IProgress<JobProgressUpdate>, CancellationToken)`
@@ -196,6 +202,14 @@ compiled defaults below apply.
 `LLM_TIMEOUT` is deliberately separate from `OLLAMA_TIMEOUT`: chat completions
 generate tokens and are far slower than embedding calls.
 
+### Extraction HTTP retries
+
+`HttpJsonFetcher` is the single retry path for DBnomics, FRED, and EIA. It retries only
+408, 429, 5xx, network/timeout errors, and malformed JSON; other 4xx responses throw
+`HttpStatusException` (an `HttpRequestException` carrying `StatusCode`) after one call.
+A `Retry-After` delta or date overrides exponential backoff, and caller cancellation is
+re-thrown without retrying or logging.
+
 ## Medallion lake
 
 Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):
@@ -204,11 +218,23 @@ Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):
 | :--- | :--- | :--- | :--- |
 | Bronze | `BronzeTier` | `bronze/<provider>/<dataset>/<metric>/<run>.parquet` | Append-only; one row per `RawSeries` with JSON `dimensions`/`periods`/`values` |
 | Silver | `SilverTier` | `silver/<metric>.parquet` | Whole-partition overwrite from `DataTransformer` output |
+
+Bronze and silver files are written to a sibling temporary file and atomically moved into
+place (the silver `.count` sidecar is written after the move), so an interrupted write or
+crash leaves the previous partition readable. `lake status` calls
+`BronzeTier.RowCountsAsync`/`SilverTier.RowCountsAsync`, which catch an unreadable
+partition, log a warning naming the metric, and continue rather than failing the page.
 | Gold | `GoldTier` | `gold/econdata.duckdb` | DuckDB `dbe_*` tables + views; chunked `ON CONFLICT` upserts |
 
 `PipelineRunner.RunAsync(metrics, loadToDb, PipelineTiers?)` drives all three with
 four section banners (Setup / per-metric Extract→Bronze→Silver / Gold / Audit). With no
 `PipelineTiers` the runner keeps the pre-lake contract: SQLite only, lake untouched.
+
+`GoldRebuilder` validates a staged rebuild by reading `COUNT(*)` per metric back from the
+staged DuckDB file (not the attempted upsert count), so a gold-side dedupe or drop blocks
+the swap. `GoldTier.ImportFromSqlite` compares natural-key sets and per-table value
+checksums (observation `val`/`raw_val`, derived `val`/`member_count`/`covered_count`);
+a value mismatch returns `IsMatch = false` and never replaces live gold.
 
 DuckDB constraints that shaped the implementation:
 
@@ -333,7 +359,7 @@ directory from the matching sqlite-vec release asset (see `native/sqlite-vec/REA
 
 ## Derived aggregates
 
-Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts.
+Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts; `GetSeriesForEntities` also labels derived rows. Ordering is deterministic across engines: series and rankings break ties on `entity_code`, `source_kind`, `end_date`, then `id` (the latest-series CTE already breaks on `start_date`/`end_date`/raw-first/`id`).
 
 `AggregationSql` is the single 50%-coverage CTE; SQLite `DerivedAggregator` and
 `GoldTier.Aggregate` both execute it. Growth, ranking, and correlation read
@@ -366,5 +392,4 @@ because it is not in the catalog is non-fatal and does not change the status.
 A run that extracts nothing (no requested metric succeeds) is recorded as `FAILED`
 with `metrics_extracted = 0`, never `SUCCESS`. The Web job resolves requested metrics
 against the catalog exactly like the CLI and surfaces "No valid metrics requested"
-when none resolve, so an all-unknown request never runs. `observations_skipped` is the row-level skip count (non-numeric
-or unparseable rows), distinct from metric-level skipped outcomes.
+when none resolve, so an all-unknown request never runs. `observations_skipped` is the row-level skip count (non-numeric, non-finite, or unparseable rows), distinct from metric-level skipped outcomes.

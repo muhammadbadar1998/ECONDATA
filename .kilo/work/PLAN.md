@@ -60,3 +60,17 @@ T3 only for schema/concurrency design decisions.
   5 SIMPLIFICATIONS, 4 ABSTRACTIONS) with evidence, priority, fix, acceptance, tier.
 - Phase 1 deliverable: docs-only Draft PR. Phase 2 fixes follow as stacked Draft PRs in
   priority order (P0/P1 first).
+
+## Active (2026-11-30) — Phase 2 fix execution
+
+Source: `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+Branch: `chore/phase2-preflight` from `origin/main` @
+`e6925471432f6dbe642a3b463039e58c0951e22a`. Tier: T2 execution; T3 only for the
+schema/concurrency/structural design items named in the plan.
+
+- Phase 1 audit merged: PR #12 at `e692547...` carries the six trackers and 81 findings
+  (66 ISS, 6 OPT, 5 SIM, 4 ABS) plus 4 pre-existing open items (aggregation perf, vector
+  perf, test polling, Web endpoint split).
+- Wave 0 preflight (this branch): fetched `origin/main`, verified six trackers, recorded the
+  baseline; docs-only diff.
+- Next: Wave 1 P1 data safety — 1.1 `fix/lake-atomicity` (ISS-001, ISS-005), then 1.2-1.6.

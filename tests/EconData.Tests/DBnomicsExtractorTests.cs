@@ -154,6 +154,20 @@ public class DBnomicsExtractorTests
     }
 
     [Fact]
+    public async Task PermanentClientError_IsNotRetried()
+    {
+        var handler = new SequenceHandler(HttpStatusCode.BadRequest);
+        using var http = new HttpClient(handler);
+        var extractor = new DBnomicsExtractor(http, retryDelay: _ => TimeSpan.Zero);
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+
+        var error = await Assert.ThrowsAsync<HttpStatusException>(() => extractor.FetchMetricSeriesAsync("gdp_usd", catalog));
+
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public async Task TransientServerError_RetriesAndSucceeds()
     {
         var handler = new SequenceHandler(HttpStatusCode.InternalServerError, Page(1, numFound: 1));
@@ -178,7 +192,7 @@ public class DBnomicsExtractorTests
         var extractor = new DBnomicsExtractor(http, retryDelay: _ => TimeSpan.Zero);
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => extractor.FetchMetricSeriesAsync("gdp_usd", catalog));
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => extractor.FetchMetricSeriesAsync("gdp_usd", catalog));
         Assert.Equal(3, handler.Calls);
     }
 

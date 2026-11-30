@@ -190,7 +190,7 @@ public sealed class AnalyticsService : IDisposable
             JOIN dbe_entities e ON o.entity_id = e.entity_id
             JOIN dbe_metrics m ON o.metric_id = m.metric_id
             WHERE e.entity_code = @entity AND m.metric_code = @metric
-            ORDER BY o.start_date;
+            ORDER BY o.start_date, o.source_kind, o.end_date, o.id;
             """;
 
         var list = new List<SeriesPoint>();
@@ -224,7 +224,7 @@ public sealed class AnalyticsService : IDisposable
             JOIN dbe_entities e ON o.entity_id = e.entity_id
             JOIN dbe_metrics m ON o.metric_id = m.metric_id
             WHERE m.metric_code = @metric AND e.entity_code IN ({names})
-            ORDER BY e.entity_code, o.start_date;
+            ORDER BY e.entity_code, o.start_date, o.source_kind, o.end_date, o.id;
             """;
         command.Bind("@metric", metric);
         for (var i = 0; i < entities.Count; i++)
@@ -235,7 +235,7 @@ public sealed class AnalyticsService : IDisposable
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            list.Add(Series(reader, withSourceKind: false));
+            list.Add(Series(reader, withSourceKind: true));
         }
 
         return list;
@@ -308,7 +308,7 @@ public sealed class AnalyticsService : IDisposable
               AND e.is_active = 1
               AND e.is_aggregate = 0
               AND e.entity_name <> e.entity_code
-            ORDER BY value {order}
+            ORDER BY value {order}, country_code, source_kind
             LIMIT @limit;
             """;
         command.Bind("@metric", metric);
@@ -536,7 +536,7 @@ public sealed class AnalyticsService : IDisposable
               AND e.is_active = 1
               AND e.is_aggregate = 0
               AND e.entity_name <> e.entity_code
-            ORDER BY o.val " + order + @"
+            ORDER BY o.val " + order + @", e.entity_code, o.source_kind, o.end_date, o.id
             LIMIT @limit";
         command.Bind("@metric", metricCode);
         command.Bind("@period", period);

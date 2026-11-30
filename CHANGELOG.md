@@ -96,6 +96,47 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Entity membership references are validated on load: every aggregate and member must be
+  a declared entity. Removed the stray `CL` from CPTPP (Chile is `CHL`, already present),
+  so all 95 membership pairs now resolve instead of one being silently dropped.
+- Catalog and entity seeds are validated on load. Metrics now reject duplicate or empty
+  codes, unknown providers, missing `metric_name`/`dataset`/`indicator_code`/`unit`, and
+  unparsable `unit_normalization`. Entities reject duplicate codes, duplicate aliases,
+  aliases to unknown entities, empty alias fields, and unresolved memberships. Each error
+  is an `InvalidDataException` naming the entry.
+- `aggregation` is validated at load (`none`/`sum`/`mean`); an unknown value now fails
+  with `InvalidDataException` instead of silently producing no derived rows. The DuckDB
+  derived table gains the same `CHECK` as SQLite.
+- `RAG_RECENT_POINTS` now controls CLI and Web vectorization, and
+  `pipeline_settings.default_start_year`/`default_end_year` bound metrics that omit their
+  own years. Removed the unused `include_forecasts` and `db_batch_size` keys.
+- The CLI now handles Ctrl+C: a cancellation token is threaded through `extract`,
+  `vectorize`, `chat`, and `lake` commands; cancellation returns exit code 130 and leaves
+  atomic tier writes/rebuild stages cleanly unwound.
+- `extract --dry-run` is rejected with exit code 2 and no side effects; preview mode is
+  only implemented by `lake import-from-sqlite`.
+- Bronze and silver Parquet partitions are written to a sibling temp file and atomically
+  moved into place, so a crash, disk-full, or kill mid-write leaves the previous partition
+  readable. `lake status` skips an unreadable partition with a warning that names the
+  metric instead of failing the page.
+- Gold rebuild validation now reads per-metric `COUNT(*)` back from the staged DuckDB
+  file, so a gold-side dedupe or drop cannot pass on an attempted-row count. `lake
+  import-from-sqlite` also compares per-table value checksums (observation and derived
+  payloads) and leaves the live gold untouched on a mismatch.
+- Multi-entity series now label derived rows with `source_kind = "derived"` (they
+  previously reported every row as raw). Series and ranking ties now break on
+  `entity_code`, `source_kind`, `end_date`, and `id`, so SQLite and DuckDB return the same
+  order for equal values or same-date raw/derived rows.
+- The Web read-through cache no longer serves pre-invalidation data to callers that start
+  after `Invalidate`: in-flight loads are generation-tagged, so a pipeline-completion
+  invalidation forces a fresh read while existing waiters still receive their result.
+- Infinite and overflowing values are no longer persisted: `DataTransformer` rejects
+  `Infinity`/`-Infinity`/`NaN` tokens and any value that overflows during unit
+  normalization, counting them as skipped rows.
+- Extraction HTTP calls now retry only transient failures (408/429/5xx, network/timeout,
+  malformed JSON) and fail fast on other 4xx responses with a typed
+  `HttpStatusException` carrying the status. `Retry-After` overrides backoff, caller
+  cancellation is no longer retried, and DBnomics uses the shared `HttpJsonFetcher`.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of
