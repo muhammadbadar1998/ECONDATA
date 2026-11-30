@@ -791,3 +791,11 @@
   ~50 ms and fails if the timeout is ignored. Evidence:
   `DiagnosticsServiceTests.ProbeTimeoutIsBounded`; Tier 1 mutation (force 3 s) failed,
   restored. Commit `ae35f67`.
+- [2026-11-30] [DONE] ISS-058: `WebAppFixture` tracks its temp gold directory and deletes it
+  on disposal. Evidence: `ApiEndpointsTests` run leaves no `/tmp/econdata-web-gold-*`
+  (`find -mmin -2`). Commit `d71e5e9`.
+- [2026-11-30] [DONE] ISS-059: every CI job has `timeout-minutes` (build 30, ledger 5, UI
+  30, perf 20). Evidence: `.github/workflows/ci.yml`. Commit `d71e5e9`.
+- [2026-11-30] [DONE] ISS-060: Playwright cache key hashes the csproj; perf selects an
+  ephemeral free port (occupied `--port` exits early); `verify.sh --uat` traps EXIT cleanup.
+  Evidence: syntax checks, occupied-port run, `--iterations 1` smoke run. Commit `d71e5e9`.

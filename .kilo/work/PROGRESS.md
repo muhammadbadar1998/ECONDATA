@@ -638,3 +638,15 @@ IDs: OPT-001, OPT-002, OPT-003. Branch `fix/audit-remaining`. Tier: T2.
   100% lines/branches, `verify: ok`.
 - Commit `a299da0`; docs updated (EXPLAINER, DEV_GUIDE, docs/CI, CHANGELOG, OPTIMIZATIONS).
 - Wave 3.2/3.3 (aggregation-target, vector-document) deferred with baselines; no win claimed.
+
+## Phase 2 — Wave 4 `test/ci-hardening` (2026-11-30)
+
+IDs: ISS-058, ISS-059, ISS-060 (ISS-057 done earlier). Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: Web fixture deletes its gold temp dir; CI timeouts 30/5/30/20; Playwright
+  cache key on the csproj; perf ephemeral port with early-fail; UAT EXIT trap.
+- Observed: `bash -n` on scripts, occupied-port exits early, ephemeral-port smoke run,
+  fixture test leaves no `/tmp/econdata-web-gold-*`; full verify green (Core 6588, Cli 387,
+  Web 1164; 100% lines/branches).
+- Commit `d71e5e9`; docs updated (docs/CI, CHANGELOG).
+- Next: Wave 5.1 `refactor/latest-rule` (SIM-001).
