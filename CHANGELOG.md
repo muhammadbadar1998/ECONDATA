@@ -99,6 +99,11 @@ All notable changes to this project are documented here. Format loosely follows
 - Entity membership references are validated on load: every aggregate and member must be
   a declared entity. Removed the stray `CL` from CPTPP (Chile is `CHL`, already present),
   so all 95 membership pairs now resolve instead of one being silently dropped.
+- Catalog and entity seeds are validated on load. Metrics now reject duplicate or empty
+  codes, unknown providers, missing `metric_name`/`dataset`/`indicator_code`/`unit`, and
+  unparsable `unit_normalization`. Entities reject duplicate codes, duplicate aliases,
+  aliases to unknown entities, empty alias fields, and unresolved memberships. Each error
+  is an `InvalidDataException` naming the entry.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of

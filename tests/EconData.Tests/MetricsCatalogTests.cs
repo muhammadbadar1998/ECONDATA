@@ -54,6 +54,9 @@ public class MetricsCatalogTests
               "metrics": [
                 {
                   "metric_code": "commodity_price_usd",
+                  "metric_name": "Commodity price",
+                  "indicator_code": "PALUM",
+                  "unit": "USD",
                   "provider": "IMF",
                   "dataset": "PCPS",
                   "entity_type": "commodity",
@@ -76,18 +79,39 @@ public class MetricsCatalogTests
     }
 
     [Theory]
-    [InlineData("""{ "metric_code": "m", "fixed_entity_code": "USA", "entity_dimension": "geo" }""",
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "fixed_entity_code": "USA", "entity_dimension": "geo" }""",
         "fixed_entity_code and entity_dimension")]
-    [InlineData("""{ "metric_code": "m", "entity_type": "planet" }""", "invalid entity_type")]
-    [InlineData("""{ "metric_code": "m", "category": "nonsense" }""", "invalid category")]
-    [InlineData("""{ "metric_code": "m", "frequency": "Hourly" }""", "invalid frequency")]
-    [InlineData("""{ "metric_code": "m", "provider": "FRED", "dimension_filters": { "FREQ": ["D"] } }""", "dimension_filters")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "entity_type": "planet" }""", "invalid entity_type")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "category": "nonsense" }""", "invalid category")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "frequency": "Hourly" }""", "invalid frequency")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "provider": "FRED", "dimension_filters": { "FREQ": ["D"] } }""", "dimension_filters")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "provider": "NOPE" }""", "invalid provider")]
+    [InlineData("""{ "metric_code": "", "metric_name": "M", "indicator_code": "I", "unit": "U" }""", "empty metric_code")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "", "unit": "U" }""", "missing required field 'indicator_code'")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "", "indicator_code": "I", "unit": "U" }""", "missing required field 'metric_name'")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "unit_normalization": "x/0" }""", "invalid unit_normalization")]
     public void InvalidCatalogCombinationsAreRejected(string metricJson, string expectedMessage)
     {
         var path = WriteConfig($$"""{ "metrics": [{{metricJson}}] }""");
 
         var exception = Assert.Throws<InvalidDataException>(() => MetricsCatalog.Load(path));
         Assert.Contains(expectedMessage, exception.Message);
+    }
+
+    [Fact]
+    public void DuplicateMetricCodesAreRejected()
+    {
+        var path = WriteConfig("""
+            {
+              "metrics": [
+                { "metric_code": "dup", "metric_name": "A", "indicator_code": "I1", "unit": "U" },
+                { "metric_code": "dup", "metric_name": "B", "indicator_code": "I2", "unit": "U" }
+              ]
+            }
+            """);
+
+        var exception = Assert.Throws<InvalidDataException>(() => MetricsCatalog.Load(path));
+        Assert.Contains("Duplicate metric_code 'dup'", exception.Message);
     }
 
     [Fact]

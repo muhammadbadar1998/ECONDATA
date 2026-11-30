@@ -82,6 +82,128 @@ public class EntitySeedTests
         }
     }
 
+    [Fact]
+    public void RejectsEmptyEntityCode()
+    {
+        var path = WriteSeed("""
+            { "entities": [ { "entity_code": "", "entity_name": "Empty", "entity_type": "country" } ] }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("empty entity_code", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsDuplicateEntityCodes()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [
+                { "entity_code": "USA", "entity_name": "United States", "entity_type": "country" },
+                { "entity_code": "USA", "entity_name": "United States again", "entity_type": "country" }
+              ]
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("Duplicate entity_code 'USA'", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsAliasToUnknownEntity()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [ { "entity_code": "USA", "entity_name": "United States", "entity_type": "country" } ],
+              "aliases": [ { "provider": "WB", "provider_code": "US", "entity_code": "MISSING" } ]
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("references unknown entity 'MISSING'", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsDuplicateAliases()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [ { "entity_code": "USA", "entity_name": "United States", "entity_type": "country" } ],
+              "aliases": [
+                { "provider": "WB", "provider_code": "US", "entity_code": "USA" },
+                { "provider": "WB", "provider_code": "US", "entity_code": "USA" }
+              ]
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("Duplicate alias 'WB:US'", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsAliasWithEmptyProvider()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [ { "entity_code": "USA", "entity_name": "United States", "entity_type": "country" } ],
+              "aliases": [ { "provider": "", "provider_code": "US", "entity_code": "USA" } ]
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("empty provider or provider_code", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsAliasWithEmptyProviderCode()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [ { "entity_code": "USA", "entity_name": "United States", "entity_type": "country" } ],
+              "aliases": [ { "provider": "WB", "provider_code": "", "entity_code": "USA" } ]
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("empty provider or provider_code", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string WriteSeed(string json)
     {
         var path = Path.Combine(Path.GetTempPath(), "econdata-entities-" + Guid.NewGuid().ToString("N") + ".json");

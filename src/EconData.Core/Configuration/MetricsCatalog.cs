@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EconData.Core.Serialization;
+using EconData.Core.Transform;
 
 namespace EconData.Core.Configuration;
 
@@ -46,8 +47,32 @@ public sealed class MetricsCatalog
     /// <summary>Rejects catalog combinations that cannot be fetched or resolved consistently.</summary>
     internal static void Validate(IEnumerable<MetricDefinition> metrics)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var metric in metrics)
         {
+            if (string.IsNullOrWhiteSpace(metric.MetricCode))
+            {
+                throw new InvalidDataException("Metric entry has an empty metric_code.");
+            }
+
+            if (!seen.Add(metric.MetricCode))
+            {
+                throw new InvalidDataException($"Duplicate metric_code '{metric.MetricCode}'.");
+            }
+
+            Require(metric, metric.MetricName, "metric_name");
+            Require(metric, metric.Provider, "provider");
+            Require(metric, metric.Dataset, "dataset");
+            Require(metric, metric.IndicatorCode, "indicator_code");
+            Require(metric, metric.Unit, "unit");
+
+            if (!Vocabulary.Providers.Contains(metric.Provider))
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' has invalid provider '{metric.Provider}'. " +
+                    $"Expected one of: {string.Join(", ", Vocabulary.Providers)}.");
+            }
+
             if (!Vocabulary.Categories.Contains(metric.Category))
             {
                 throw new InvalidDataException(
@@ -81,6 +106,28 @@ public sealed class MetricsCatalog
                 throw new InvalidDataException(
                     $"Metric '{metric.MetricCode}' declares dimension_filters for provider '{metric.Provider}', which fetches by series id.");
             }
+
+            if (!string.IsNullOrWhiteSpace(metric.UnitNormalization))
+            {
+                try
+                {
+                    UnitNormalizer.Normalize(1, metric.UnitNormalization);
+                }
+                catch (UnitNormalizationException ex)
+                {
+                    throw new InvalidDataException(
+                        $"Metric '{metric.MetricCode}' has invalid unit_normalization '{metric.UnitNormalization}': {ex.Message}");
+                }
+            }
+        }
+    }
+
+    private static void Require(MetricDefinition metric, string value, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidDataException(
+                $"Metric '{metric.MetricCode}' is missing required field '{field}'.");
         }
     }
 

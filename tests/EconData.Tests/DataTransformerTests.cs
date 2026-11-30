@@ -39,7 +39,7 @@ public class DataTransformerTests
     [Fact]
     public void UnsafeUnitNormalizationSkipsRow()
     {
-        var catalog = LoadSingleMetric(startYear: null, endYear: null, normalization: "x/0");
+        var catalog = LoadSingleMetric(startYear: null, endYear: null, normalization: "x/(x-10)");
         var raw = new List<RawSeries>
         {
             new(

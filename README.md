@@ -342,6 +342,12 @@ contain API keys. Main variables:
 | `LLM_MODEL` | `qwen2.5:7b-instruct` |
 | `LOG_LEVEL` | `INFO` |
 
+Both JSON catalogs are validated before anything runs. Metrics require a unique,
+non-empty `metric_code`, a known `provider`, `metric_name`/`dataset`/`indicator_code`/`unit`,
+and a parsable `unit_normalization`. Entities require unique codes, resolvable
+aliases/memberships, and no duplicate aliases. A bad entry throws `InvalidDataException`
+naming it.
+
 ## Project layout
 
 ```

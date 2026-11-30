@@ -54,8 +54,19 @@ public sealed class EntitySeed
         var file = JsonSerializer.Deserialize<EntitySeedFile>(stream, JsonDefaults.Options)
                    ?? throw new InvalidDataException($"Entity seed file is empty or invalid: {path}");
 
+        var codes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entity in file.Entities)
         {
+            if (string.IsNullOrWhiteSpace(entity.EntityCode))
+            {
+                throw new InvalidDataException("Entity entry has an empty entity_code.");
+            }
+
+            if (!codes.Add(entity.EntityCode))
+            {
+                throw new InvalidDataException($"Duplicate entity_code '{entity.EntityCode}'.");
+            }
+
             if (!Vocabulary.EntityTypes.Contains(entity.EntityType))
             {
                 throw new InvalidDataException(
@@ -64,7 +75,27 @@ public sealed class EntitySeed
             }
         }
 
-        var codes = new HashSet<string>(file.Entities.Select(entity => entity.EntityCode), StringComparer.Ordinal);
+        var aliasKeys = new HashSet<(string Provider, string ProviderCode)>();
+        foreach (var alias in file.Aliases)
+        {
+            if (string.IsNullOrWhiteSpace(alias.Provider) || string.IsNullOrWhiteSpace(alias.ProviderCode))
+            {
+                throw new InvalidDataException(
+                    $"Alias for entity '{alias.EntityCode}' has an empty provider or provider_code.");
+            }
+
+            if (!codes.Contains(alias.EntityCode))
+            {
+                throw new InvalidDataException(
+                    $"Alias '{alias.Provider}:{alias.ProviderCode}' references unknown entity '{alias.EntityCode}'.");
+            }
+
+            if (!aliasKeys.Add((alias.Provider, alias.ProviderCode)))
+            {
+                throw new InvalidDataException($"Duplicate alias '{alias.Provider}:{alias.ProviderCode}'.");
+            }
+        }
+
         foreach (var (aggregate, members) in file.Memberships)
         {
             if (!codes.Contains(aggregate))

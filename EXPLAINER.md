@@ -92,7 +92,11 @@ old free-text period column, so chronological ordering is correct.
 ## Extending via JSON (`config/metrics.json`)
 
 All metrics, indicators, providers, and period ranges are defined in
-`config/metrics.json`. No code changes are needed to add a metric.
+`config/metrics.json`. No code changes are needed to add a metric. The catalog is
+validated on load: codes must be unique and non-empty, `provider` must be known,
+`metric_name`/`dataset`/`indicator_code`/`unit` are required, and
+`unit_normalization` is parsed up front; an invalid entry throws `InvalidDataException`
+naming it.
 
 | Field | Purpose |
 | :--- | :--- |
@@ -197,9 +201,10 @@ Provider dimension codes are resolved to canonical entities in this order:
 curated alias cache (`config/entities.json`), live `dbe_entity_aliases` lookup, an
 ISO-3 heuristic for WB/OECD/IMF, then deterministic registration of unknowns.
 Non-entity codes (`ANNUAL`, `NA`, ...) are refused. No human name is fabricated
-from period/series strings. The seed is validated on load: every membership aggregate
-and member must be a declared entity, so a typo fails the load instead of silently
-dropping a member.
+from period/series strings. The seed is validated on load: entity codes must be unique
+and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
+every membership aggregate and member must be a declared entity, so a typo fails the
+load instead of silently dropping a row.
 
 ---
 

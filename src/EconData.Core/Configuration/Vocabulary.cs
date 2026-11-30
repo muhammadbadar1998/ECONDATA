@@ -20,4 +20,9 @@ public static class Vocabulary
     {
         "Annual", "Quarterly", "Monthly", "Weekly", "Daily",
     };
+
+    public static IReadOnlySet<string> Providers { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "WB", "OECD", "IMF", "Eurostat", "FRED", "EIA",
+    };
 }
