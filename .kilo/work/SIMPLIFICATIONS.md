@@ -64,3 +64,12 @@
   failures and stdout claims success on a non-zero run. Proposed fix: route Error/Fatal to
   stderr and print the completion line only on success. Acceptance: a failing extract prints
   the failure on stderr and not "Extraction complete". Verification: Tier 2. Status: open.
+
+## Phase 2 status (2026-11-30)
+
+- [DONE] SIM-001: removed `v_dated_execution_snapshot`; the latest-per-series rule is
+  guarded by a raw/derived tie equivalence test. Commit `6737c4d`.
+- [DONE] SIM-002: DBnomics now uses the shared `HttpJsonFetcher`; its duplicate retry loop
+  is deleted. Commit `655787d`.
+- [OPEN] SIM-003/004/005: observation-write seam, one pipeline execution contract / endpoint
+  split, and CLI fatal-error stream remain.

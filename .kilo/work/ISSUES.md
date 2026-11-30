@@ -817,3 +817,19 @@
   latest or Overwrite this tab. Evidence:
   `DashboardLayoutStoreTests.TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged`;
   Playwright UI suite 3/3. Commit `4ed56e0`.
+
+- [2026-11-30] [DONE] ISS-061: README/EXPLAINER now define `auto` as ready gold (schema +
+  at least one observation), matching `IsReady`/`UsesGold`. Tier 3: code/readiness tests.
+  Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-062: DEPLOY scale text now references the 46-metric catalog and
+  provider-dependent observation counts instead of stale 9/75k/1,892 figures. Commit
+  `5566c96`.
+- [2026-11-30] [DONE] ISS-063: already fixed by ISS-023; EXPLAINER lists only
+  `none`/`sum`/`mean` (verified by grep). Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-064: README/DEV_GUIDE inventories now include `/chat`, `/lake`,
+  `/api/chat` and match the `@page` directives. Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-065: README workflow is "Commit & Draft PR" and "any commit on a
+  work branch", matching AGENTS/WORKFLOW. Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-066: `check-db` sample shows `schema_version=2; missing=none`;
+  one `[Unreleased]` section; CLI usage is generated from `CliCommands.All` +
+  `LakeCommands.Order` with a test covering every command/subcommand. Commit `5566c96`.

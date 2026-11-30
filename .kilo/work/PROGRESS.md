@@ -676,3 +676,14 @@ IDs: ISS-041 (decision recorded). Branch `fix/audit-remaining`. Tier: T2. Antisl
   3/3 after the change.
 - Observed: tests 545 Core + 187 Web (analyzers off due baseline); whitespace format clean.
 - Commit `4ed56e0`.
+
+## Phase 2 — Wave 6 `docs/reconcile` (2026-11-30)
+
+IDs: ISS-061..ISS-066. Branch `fix/audit-remaining`. Tier: T1/T3 (docs + usage text).
+
+- Fixed `auto` serving definition, stale DEPLOY counts, `/chat`/`/lake` inventories,
+  merge-only workflow wording, duplicate `[Unreleased]`, `check-db` sample, and generated
+  CLI usage from the canonical command lists.
+- Observed: `scripts/check-ledger.sh` -> ok; CLI usage test passes; whitespace format clean;
+  full tests 546 Core + 187 Web (analyzers off because of the acknowledged baseline).
+- Commit `5566c96`.

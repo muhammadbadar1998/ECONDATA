@@ -108,3 +108,10 @@ cold query timings and plans via `python3` `sqlite3` on the same 1M-row file.
 - [DONE] OPT-006: Web creates its three backend `HttpClient`s with a `SocketsHttpHandler`
   whose `PooledConnectionLifetime` is 5 minutes, so DNS/IP changes and connection pools are
   rotated without changing callers. Extract/chat/embedder tests green.
+
+## Phase 2 status (2026-11-30)
+
+All six optimization findings are closed with evidence: OPT-001/002 (bounded snapshot and
+entity queries, measured), OPT-003 (cold/warm harness), OPT-004 (redundant indexes),
+OPT-005 (JsonDocument disposal), OPT-006 (HTTP handler lifetime). Remaining perf work is
+the pre-existing aggregation-target/vector-perf notes, not these IDs.
