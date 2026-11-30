@@ -64,6 +64,25 @@ public sealed class EntitySeed
             }
         }
 
+        var codes = new HashSet<string>(file.Entities.Select(entity => entity.EntityCode), StringComparer.Ordinal);
+        foreach (var (aggregate, members) in file.Memberships)
+        {
+            if (!codes.Contains(aggregate))
+            {
+                throw new InvalidDataException(
+                    $"Aggregate membership references unknown entity '{aggregate}'.");
+            }
+
+            foreach (var member in members)
+            {
+                if (!codes.Contains(member))
+                {
+                    throw new InvalidDataException(
+                        $"Aggregate '{aggregate}' membership references unknown entity '{member}'.");
+                }
+            }
+        }
+
         var memberships = file.Memberships.ToDictionary(
             entry => entry.Key,
             entry => (IReadOnlyList<string>)entry.Value);

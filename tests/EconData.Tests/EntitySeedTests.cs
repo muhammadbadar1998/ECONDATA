@@ -20,7 +20,73 @@ public class EntitySeedTests
 
         Assert.Equal(218, seed.Entities.Count);
         Assert.Equal(261, seed.Aliases.Count);
-        Assert.Equal(96, seed.MembershipCount);
+        Assert.Equal(95, seed.MembershipCount);
+    }
+
+    [Fact]
+    public void EveryMembershipReferenceResolvesAndCPTPPContainsChile()
+    {
+        var seed = Load();
+        var codes = seed.Entities.Select(entity => entity.EntityCode).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(seed.Memberships, pair =>
+        {
+            Assert.Contains(pair.Key, codes);
+            Assert.All(pair.Value, member => Assert.Contains(member, codes));
+        });
+        Assert.Contains("CHL", seed.Memberships["CPTPP"]);
+        Assert.DoesNotContain("CL", seed.Memberships["CPTPP"]);
+    }
+
+    [Fact]
+    public void RejectsUnknownMembershipMember()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [
+                { "entity_code": "AGG", "entity_name": "Agg", "entity_type": "aggregate", "is_aggregate": true }
+              ],
+              "memberships": { "AGG": [ "MISSING" ] }
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("membership references unknown entity 'MISSING'", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RejectsUnknownAggregateInMemberships()
+    {
+        var path = WriteSeed("""
+            {
+              "entities": [
+                { "entity_code": "USA", "entity_name": "United States", "entity_type": "country", "is_aggregate": false }
+              ],
+              "memberships": { "MISSING": [ "USA" ] }
+            }
+            """);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => EntitySeed.Load(path));
+            Assert.Contains("unknown entity 'MISSING'", exception.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static string WriteSeed(string json)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-entities-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+        return path;
     }
 
     [Fact]

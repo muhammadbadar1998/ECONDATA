@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Entity membership references are validated on load: every aggregate and member must be
+  a declared entity. Removed the stray `CL` from CPTPP (Chile is `CHL`, already present),
+  so all 95 membership pairs now resolve instead of one being silently dropped.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of

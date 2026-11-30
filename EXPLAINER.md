@@ -197,7 +197,9 @@ Provider dimension codes are resolved to canonical entities in this order:
 curated alias cache (`config/entities.json`), live `dbe_entity_aliases` lookup, an
 ISO-3 heuristic for WB/OECD/IMF, then deterministic registration of unknowns.
 Non-entity codes (`ANNUAL`, `NA`, ...) are refused. No human name is fabricated
-from period/series strings.
+from period/series strings. The seed is validated on load: every membership aggregate
+and member must be a declared entity, so a typo fails the load instead of silently
+dropping a member.
 
 ---
 
