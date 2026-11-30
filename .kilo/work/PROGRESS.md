@@ -192,3 +192,20 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 1.6 `fix/extraction-retries` (2026-11-30)
+
+IDs: ISS-016 (was `needs-decision`, decision recorded), ISS-017. Branch
+`fix/extraction-retries` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: 400 calls once; 500 retries three times; 429 waits per `Retry-After`;
+  caller cancellation throws once without retrying.
+- Implementation: `HttpJsonFetcher` retries only 408/429/5xx, network/timeout, and JSON
+  errors; throws `HttpStatusException` (derived `HttpRequestException`) for non-retryable
+  statuses; honors `Retry-After` delta/date; DBnomics now uses the shared fetcher.
+- Tier 1 mutation: treating 4xx as transient failed the permanent-error tests; ignoring
+  `Retry-After` failed the 429 test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 482 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `655787d`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 2.1 `fix/cptpp-membership` (ISS-021).

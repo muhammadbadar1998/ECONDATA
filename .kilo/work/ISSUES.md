@@ -521,3 +521,25 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DECISION] ISS-016 (was `needs-decision`): adopt the tracker's proposed
+  policy. Retry only 408/429/5xx, network/timeout errors, and malformed JSON; other 4xx
+  throw `HttpStatusException` (derives from `HttpRequestException`, carries `StatusCode`
+  and `RetryAfter`) after one call; `Retry-After` delta/date overrides backoff; DBnomics
+  routes through the shared `HttpJsonFetcher`. No schema change; the new exception type is
+  additive and existing `HttpRequestException` handling still covers it.
+- [2026-11-30] [DONE] ISS-016: transient-only retry, typed permanent status, `Retry-After`,
+  and a single fetcher shared by DBnomics/FRED/EIA. Evidence:
+  `HttpJsonFetcherTests.PermanentClientError_IsNotRetried`,
+  `TransientServerError_RetriesThreeTimesThenThrowsStatus`, `RequestTimeout_IsRetried`,
+  `TooManyRequests_HonorsRetryAfterDelta`, `TooManyRequests_HonorsRetryAfterDate`,
+  `ServerErrorWithoutRetryAfter_UsesBackoff`, `MalformedJson_IsRetried`,
+  `DBnomicsExtractorTests.PermanentClientError_IsNotRetried`. Tier 1 mutations
+  (treat 4xx as transient; ignore `Retry-After`) failed the tests, restored. Commit
+  `655787d`.
+- [2026-11-30] [DONE] ISS-017: caller cancellation is re-thrown before the retry catch, so
+  a cancelled request does not retry or log. Evidence:
+  `HttpJsonFetcherTests.CallerCancellation_IsNotRetried` (one handler call,
+  `OperationCanceledException`). Commit `655787d`.
