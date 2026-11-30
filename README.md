@@ -220,6 +220,8 @@ from transformed records and does not require `--silver`); `vectorize` accepts
 `--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
 Press Ctrl+C to cancel a running command: it unwinds gracefully, returns exit code 130,
 and leaves no partial lake partition or rebuild stage (tier writes are atomic).
+`--dry-run` is supported only by `lake import-from-sqlite`; `extract --dry-run` exits 2
+without touching the database or lake.
 
 ### Medallion lake
 

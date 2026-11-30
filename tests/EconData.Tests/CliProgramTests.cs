@@ -376,6 +376,22 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task ExtractDryRun_IsRejectedWithoutSideEffects()
+    {
+        var exit = await Run(
+            Paths("extract", "--dry-run", "--metrics", "gdp_usd", "--db"),
+            out _,
+            out var error,
+            new CliOverrides(Source: new FailingSource()));
+
+        Assert.Equal(2, exit);
+        Assert.Contains("--dry-run", error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+        var lakeDir = Path.Combine(_outputDir, "lake");
+        Assert.False(Directory.Exists(lakeDir) && Directory.GetFiles(lakeDir, "*.parquet", SearchOption.AllDirectories).Length > 0);
+    }
+
+    [Fact]
     public async Task CancelledExtract_Returns130AndLeavesNoSilverPartition()
     {
         using var cancellation = new CancellationTokenSource();

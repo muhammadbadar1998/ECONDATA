@@ -113,6 +113,8 @@ All notable changes to this project are documented here. Format loosely follows
 - The CLI now handles Ctrl+C: a cancellation token is threaded through `extract`,
   `vectorize`, `chat`, and `lake` commands; cancellation returns exit code 130 and leaves
   atomic tier writes/rebuild stages cleanly unwound.
+- `extract --dry-run` is rejected with exit code 2 and no side effects; preview mode is
+  only implemented by `lake import-from-sqlite`.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of
