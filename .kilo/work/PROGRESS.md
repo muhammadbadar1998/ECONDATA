@@ -767,3 +767,13 @@ IDs: ISS-006 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
 - Tier 1 mutation: dropping partial from `FailedMetrics` failed the status test.
 - Observed: 553 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `914fd17`.
+
+## Phase 2 — Wave 5.12 `fix/registry-reconcile` (2026-11-30)
+
+IDs: ISS-003 (decision recorded). Branch `fix/audit-remaining`. Tier: T2/T3.
+
+- Aliases, memberships, and synonyms now upsert + delete-absent in one transaction;
+  entities/metrics/sources documented append-only for FK safety.
+- Tier 1 mutation: skipping alias reconcile failed the removal test.
+- Observed: 554 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `46064ed`.

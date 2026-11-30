@@ -902,3 +902,11 @@
   count as failures for status/failed-metric reporting without losing committed SQLite
   rows. Evidence: `PipelineRunnerTests.PartialOutcome_ReportsCommittedRowsAndPartialStatus`;
   Tier 1 mutation (partial not treated as failed) failed, restored. Commit `914fd17`.
+
+- [2026-11-30] [DECISION] ISS-003 (was `needs-decision`): reconcile aliases, memberships, and
+  metric synonyms with config; keep entities/metrics/sources append-only to avoid deleting
+  observation parents.
+- [2026-11-30] [DONE] ISS-003: `SeedEntities`/`SeedMemberships`/`UpsertMetrics` upsert and
+  delete absent aliases/memberships/synonyms in one transaction. Evidence:
+  `DatabaseLoaderIntegrationTests.ReconcilesAliasesMembershipsAndSynonymsWithConfig`;
+  Tier 1 mutation (skip alias reconcile) failed, restored. Commit `46064ed`.
