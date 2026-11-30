@@ -835,4 +835,7 @@ Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
 - Live eval run: **un-runnable in this environment** — no `ollama` binary and nothing
   listening on `127.0.0.1:11434`.
 - Combined Phase 1 + Phase 2 into PR #30 per user request; docs and CHANGELOG updated.
+- Commits: Phase 1 `b78a7fd` (composer) + `6311c3b` (plan), Phase 2 `efb8e0e`.
+  PR: https://github.com/muhammadbadar1998/ECONDATA/pull/30 (ready for review).
+  CI: verification ledger, build & test (coverage), browser tests, perf report all pass.
 
