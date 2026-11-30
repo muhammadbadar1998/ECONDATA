@@ -172,3 +172,23 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 - [2026-11-30] A14 cross-cutting: 8 checks; clean: no `.Result`/`.Wait` in async paths,
   ConfigureAwait consistent, no culture-sensitive compares, guarded null suppressions;
   findings: OPT-005, OPT-006, SIM-002/SIM-003 (shared), ABS-001 (paired with SIM-003).
+
+### Phase 1 — verification ledger (observed)
+
+- Trackers populated: `grep -c '^- \*\*\[ISS-'` = 66; `OPT-` = 6; `SIM-` = 5;
+  `ABS-` = 4; each entry carries priority, evidence, impact, fix, acceptance, tier.
+- Docs-only diff: `git diff --stat origin/main...HEAD` -> 7 files, `.kilo/work/*.md` plus
+  `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+- `git diff --check` -> clean; `git status --short` -> clean after commit `f5200b8`.
+- Existing items retained: aggregation CTE/index, vector timing, polling windows, endpoint
+  split, deferred P2-14/P2-15 (unchanged in OPTIMIZATIONS/SIMPLIFICATIONS/ABSTRACTIONS).
+- Draft PR: https://github.com/muhammadbadar1998/ECONDATA/pull/12 (open, Draft).
+- CI (`gh pr checks 12`): build & test (coverage) pass 1m44s; verification ledger pass 6s;
+  browser tests (playwright) pass 1m35s; perf report (non-blocking) pass 36s; GitGuardian
+  pass 1s.
+- shellcheck remains un-runnable (not installed); Phase 0/1 build, test, format, coverage,
+  UI, and perf checks all ran and are recorded above.
+
+Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
+(ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
+audit branch, after the user reviews the audit PR.
