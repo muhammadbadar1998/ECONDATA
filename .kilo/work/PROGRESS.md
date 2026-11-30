@@ -80,4 +80,5 @@ EXPLAINER, DEV_GUIDE, CI, AGENTS, WORKFLOW, CHANGELOG.
 
 Final gates: `verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100% lines/branches,
 `verify: ok`; `verify-ui.sh` -> 3/3; `check-ledger.sh` -> ok; 3 consecutive full runs green;
-no repo output/log writes.
+no repo output/log writes. CI run 46328034252: build & test, ledger, Playwright, and
+the non-blocking perf job all pass.

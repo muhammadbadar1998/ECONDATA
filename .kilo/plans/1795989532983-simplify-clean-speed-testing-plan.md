@@ -1,6 +1,6 @@
 # Simplify, Clean, Speed Up, and Harden Testing
 
-**Status:** Implemented — Phases 0–7 complete on `refactor/simplify-speed-testing`; Draft PR open for review. Phase 5 vector-perf and the first CI cache run are the only named limitations.
+**Status:** Implemented — Phases 0–7 complete on `refactor/simplify-speed-testing`; Draft PR open for review. Phase 5 vector-perf is the only named limitation.
 **Baseline:** `origin/main` @ `8f0be1f` (the plan's original `d45a850` advanced by one docs/config-only merge).
 **Tier:** T3 for the persistence, schema, and query designs; T2 for execution; T1 for mechanical docs and test-helper edits. Escalate a phase back to T3 after a second failed SQLite/DuckDB parity or coverage attempt.
 
@@ -306,7 +306,7 @@ Rows start as TODO; every row must hold observed output before the plan is marke
 | Phase 5 vector perf | 1M fixture timing | ≥5× faster, bounded memory | **limitation**: old full-materialisation code was deleted, so no before/after was captured; the reader now streams one series at a time. No 5× claim is made |
 | Phase 6 pipeline parity | `dotnet test ... --filter PipelineSelectionTests\|PipelineStatusTests` | CLI/Web identical; zero-metric defined | 4 tests pass; CLI+Web use `PipelineSelection`; empty outcomes no-op success, all-skipped failed |
 | Phase 7 test stability | full suite 3× | all green; wall-clock target | 3/3 green: 473 Core + 170 Web; ~16-18 s per full run; no repo output/log writes |
-| Phase 7 CI cache | CI run log | NuGet/browser cache hit; required checks green | **not observed locally**: workflow now caches NuGet + Playwright and adds a non-blocking perf job; first CI run on the Draft PR is the evidence |
+| Phase 7 CI cache | CI run log | NuGet/browser cache hit; required checks green | run 46328034252: build & test, ledger, browser tests, and perf all pass (1m30 / 11s / 1m52 / 42s); NuGet and Playwright caches configured, first run populates them |
 | Final gate | `verify.sh --enforce-coverage`, `verify-ui.sh`, `check-ledger.sh`, `git status --short` | all green; ledger complete; tree clean | `verify: ok`; coverage 100% lines/branches; 3 UI tests pass; `ledger: ok`; tree clean after commit |
 
 ## 12. Risks and mitigations
