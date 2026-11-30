@@ -139,7 +139,7 @@ public static class DataTransformer
                     continue;
                 }
 
-                if (!double.TryParse(valueToken, NumberStyles.Float, CultureInfo.InvariantCulture, out var rawVal) || double.IsNaN(rawVal))
+                if (!double.TryParse(valueToken, NumberStyles.Float, CultureInfo.InvariantCulture, out var rawVal) || !double.IsFinite(rawVal))
                 {
                     skipped++;
                     continue;
@@ -177,6 +177,12 @@ public static class DataTransformer
                     continue;
                 }
 
+                if (!double.IsFinite(val))
+                {
+                    skipped++;
+                    continue;
+                }
+
                 records.Add(new ObservationRecord(entityCode, entityName, startDate, endDate, val, rawVal, baseUnit, periodStr, extractedAt));
             }
         }
@@ -190,7 +196,7 @@ public static class DataTransformer
         var final = deduped.Values.ToList();
         if (skipped > 0)
         {
-            log.Info("Skipped {Skipped} non-numeric/unparseable rows for '{Metric}'.", skipped, metricCode);
+            log.Info("Skipped {Skipped} non-finite/unparseable rows for '{Metric}'.", skipped, metricCode);
         }
 
         if (final.Count != records.Count)

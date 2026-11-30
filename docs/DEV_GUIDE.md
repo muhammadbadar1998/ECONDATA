@@ -366,5 +366,4 @@ because it is not in the catalog is non-fatal and does not change the status.
 A run that extracts nothing (no requested metric succeeds) is recorded as `FAILED`
 with `metrics_extracted = 0`, never `SUCCESS`. The Web job resolves requested metrics
 against the catalog exactly like the CLI and surfaces "No valid metrics requested"
-when none resolve, so an all-unknown request never runs. `observations_skipped` is the row-level skip count (non-numeric
-or unparseable rows), distinct from metric-level skipped outcomes.
+when none resolve, so an all-unknown request never runs. `observations_skipped` is the row-level skip count (non-numeric, non-finite, or unparseable rows), distinct from metric-level skipped outcomes.

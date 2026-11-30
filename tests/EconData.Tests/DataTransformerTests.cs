@@ -53,6 +53,43 @@ public class DataTransformerTests
     }
 
     [Fact]
+    public void SkipsInfiniteAndOverflowingValues()
+    {
+        var catalog = LoadSingleMetric(startYear: null, endYear: null, normalization: "x");
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["country"] = "USA" },
+                new[] { "2020", "2021", "2022", "2023" },
+                new[] { "Infinity", "-Infinity", "1e999", "10" },
+                "United States"),
+        };
+
+        var record = Assert.Single(DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, CreateResolver()));
+
+        Assert.Equal(10, record.Val);
+    }
+
+    [Fact]
+    public void SkipsValuesThatOverflowDuringNormalization()
+    {
+        var normalization = "x * 1" + new string('0', 308);
+        var catalog = LoadSingleMetric(startYear: null, endYear: null, normalization: normalization);
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["country"] = "USA" },
+                new[] { "2020", "2021" },
+                new[] { "10", "0" },
+                "United States"),
+        };
+
+        var record = Assert.Single(DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, CreateResolver()));
+
+        Assert.Equal(0, record.Val);
+    }
+
+    [Fact]
     public void WithoutResolverUsesProviderCodeDirectly()
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));

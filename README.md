@@ -18,7 +18,8 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
   OECD), 2 IMF commodity price sets (PCPS prices and indices for ~110 commodities),
   7 Eurostat oil-stock inventories, 5 FRED daily benchmarks, and 6 EIA weekly
   inventories. The country metrics cover ~265 economies and aggregates. Typed dates,
-  unit normalization, and bulk UPSERTs throughout.
+  unit normalization, and bulk UPSERTs throughout; non-finite values (NaN,
+  `Infinity`/`-Infinity`, or overflow before/after normalization) are skipped and counted.
 - **Medallion lake** (optional): append-only **bronze** Parquet, typed **silver**
   partitions, and a **DuckDB gold** serving database with idempotent upserts,
   derived aggregates, and run auditing.
