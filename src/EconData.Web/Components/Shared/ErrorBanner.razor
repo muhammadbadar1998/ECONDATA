@@ -1,0 +1,15 @@
+<div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between" role="alert">
+    <span>@Message</span>
+    @if (OnRetry.HasDelegate)
+    {
+        <button type="button" class="btn btn-sm btn-outline-dark" @onclick="OnRetry">Retry</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+}

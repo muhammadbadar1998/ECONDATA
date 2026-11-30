@@ -104,6 +104,10 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Overview shows lake/freshness failures as explicit errors with Retry instead of
+  "Loading..." / "No data"; Metrics, Runs, and Lake share a retryable error banner. Key
+  search, chat, data, builder, and progress controls now have associated labels or ARIA
+  values.
 - Builder disposes a dashboard module that finishes importing after navigation and shows a
   **Retry dashboard scripts** action when the dashboard bundle is temporarily unavailable,
   instead of leaving the page stuck for the session.

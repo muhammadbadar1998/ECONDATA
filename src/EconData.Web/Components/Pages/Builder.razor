@@ -65,8 +65,8 @@
     <div class="card-header">Add widget</div>
     <div class="card-body d-flex flex-wrap gap-2 align-items-end">
         <div>
-            <label class="form-label small mb-1">Type</label>
-            <select class="form-select form-select-sm" @bind="_newType">
+            <label class="form-label small mb-1" for="builder-type">Type</label>
+            <select id="builder-type" class="form-select form-select-sm" @bind="_newType">
                 <option value="series">Series (line)</option>
                 <option value="coverage">Coverage (bar)</option>
                 <option value="snapshot">Latest value by metric (bar)</option>
@@ -80,8 +80,8 @@
         @if (_newType is "series" or "snapshot" or "growth")
         {
             <div>
-                <label class="form-label small mb-1">Entity</label>
-                <select class="form-select form-select-sm" @bind="_newEntity">
+                <label class="form-label small mb-1" for="builder-entity">Entity</label>
+                <select id="builder-entity" class="form-select form-select-sm" @bind="_newEntity">
                     @foreach (var entity in _entities)
                     {
                         <option value="@entity.EntityCode">@entity.EntityCode - @entity.EntityName</option>
@@ -92,8 +92,8 @@
         @if (_newType is "series" or "growth")
         {
             <div>
-                <label class="form-label small mb-1">Metric</label>
-                <select class="form-select form-select-sm" @bind="_newMetric">
+                <label class="form-label small mb-1" for="builder-metric">Metric</label>
+                <select id="builder-metric" class="form-select form-select-sm" @bind="_newMetric">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -104,26 +104,26 @@
         @if (_newType == "growth")
         {
             <div>
-                <label class="form-label small mb-1">Kind</label>
-                <select class="form-select form-select-sm" @bind="_newKind">
+                <label class="form-label small mb-1" for="builder-kind">Kind</label>
+                <select id="builder-kind" class="form-select form-select-sm" @bind="_newKind">
                     <option value="yoy">Year-over-year</option>
                     <option value="cagr">Compound annual growth rate</option>
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Periods</label>
-                <input class="form-control form-control-sm" @bind="_newPeriods" type="number" min="1" />
+                <label class="form-label small mb-1" for="builder-periods">Periods</label>
+                <input id="builder-periods" class="form-control form-control-sm" @bind="_newPeriods" type="number" min="1" />
             </div>
         }
         else if (_newType == "ranking")
         {
             <div>
-                <label class="form-label small mb-1">Period</label>
-                <input class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
+                <label class="form-label small mb-1" for="builder-ranking-period">Period</label>
+                <input id="builder-ranking-period" class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
             </div>
             <div>
-                <label class="form-label small mb-1">Direction</label>
-                <select class="form-select form-select-sm" @bind="_newDirection">
+                <label class="form-label small mb-1" for="builder-direction">Direction</label>
+                <select id="builder-direction" class="form-select form-select-sm" @bind="_newDirection">
                     <option value="desc">Descending</option>
                     <option value="asc">Ascending</option>
                 </select>
@@ -132,8 +132,8 @@
         else if (_newType == "correlation")
         {
             <div>
-                <label class="form-label small mb-1">Metric A</label>
-                <select class="form-select form-select-sm" @bind="_newMetricA">
+                <label class="form-label small mb-1" for="builder-metric-a">Metric A</label>
+                <select id="builder-metric-a" class="form-select form-select-sm" @bind="_newMetricA">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -141,8 +141,8 @@
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Metric B</label>
-                <select class="form-select form-select-sm" @bind="_newMetricB">
+                <label class="form-label small mb-1" for="builder-metric-b">Metric B</label>
+                <select id="builder-metric-b" class="form-select form-select-sm" @bind="_newMetricB">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -150,8 +150,8 @@
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Period</label>
-                <input class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
+                <label class="form-label small mb-1" for="builder-correlation-period">Period</label>
+                <input id="builder-correlation-period" class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
             </div>
         }
         <button class="btn btn-outline-primary" @onclick="AddWidgetAsync" disabled="@(_metrics.Count == 0)">Add widget</button>

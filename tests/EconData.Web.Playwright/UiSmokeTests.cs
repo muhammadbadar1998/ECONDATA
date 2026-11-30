@@ -20,6 +20,29 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
     }
 
     [UiFact]
+    public async Task KeyControls_HaveAccessibleNames()
+    {
+        await using var context = await _server.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{_server.BaseUrl}/entities", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Search entities").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/chat", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Ask the catalog").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/data", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Entity").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/builder", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Type").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+    }
+
+    [UiFact]
     public async Task Entities_VirtualizesLongList()
     {
         await using var context = await _server.Browser.NewContextAsync();

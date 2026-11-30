@@ -121,7 +121,7 @@
             {
                 <div class="alert alert-danger py-2 mb-2">@_status.Error</div>
             }
-            <div class="progress mb-2" role="progressbar">
+            <div class="progress mb-2" role="progressbar" aria-label="Pipeline progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@ProgressPercent()">
                 <div class="progress-bar" style="width: @ProgressPercent()%">@ProgressPercent()%</div>
             </div>
             <p class="text-muted small mb-3">@_status.Current / @_status.Total</p>
