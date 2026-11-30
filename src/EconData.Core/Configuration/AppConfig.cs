@@ -45,6 +45,8 @@ public sealed class AppConfig
     public int RagTopK { get; init; } = 8;
     public int RagRecentPoints { get; init; } = 5;
     public double RagMinSimilarity { get; init; }
+    public int RagContextMaxChars { get; init; } = 12000;
+    public int LlmMaxTokens { get; init; } = 1024;
     public string LogLevel { get; init; } = "INFO";
     public ServingStore ServingStore { get; init; } = ServingStores.Parse(DefaultServingStore);
 
@@ -74,6 +76,8 @@ public sealed class AppConfig
             RagTopK = GetInt(configuration, "RAG_TOP_K", 8),
             RagRecentPoints = GetInt(configuration, "RAG_RECENT_POINTS", 5),
             RagMinSimilarity = GetDouble(configuration, "RAG_MIN_SIMILARITY", 0.0),
+            RagContextMaxChars = GetInt(configuration, "RAG_CONTEXT_MAX_CHARS", 12000),
+            LlmMaxTokens = GetInt(configuration, "LLM_MAX_TOKENS", 1024),
             LogLevel = (configuration["LOG_LEVEL"] ?? "INFO").ToUpperInvariant(),
             ServingStore = ServingStores.Parse(configuration["ECONDATA_SERVING_STORE"] ?? DefaultServingStore),
         };

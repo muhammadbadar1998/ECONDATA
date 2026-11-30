@@ -122,7 +122,8 @@ builder.Services.AddSingleton<IRagAnswerer>(sp => new RagAnswerer(
     sp.GetRequiredService<IDocumentSearcher>(),
     sp.GetRequiredService<IChatModel>(),
     k: config.RagTopK,
-    minSimilarity: config.RagMinSimilarity));
+    minSimilarity: config.RagMinSimilarity,
+    maxContextChars: config.RagContextMaxChars));
 builder.Services.AddSingleton<WebDataClient>();
 builder.Services.AddSingleton<ChatAnswerService>();
 builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(

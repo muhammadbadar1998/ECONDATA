@@ -205,6 +205,8 @@ compiled defaults below apply.
 | `LLM_TEMPERATURE` | `0.2` | Lower = more factual |
 | `RAG_TOP_K` | `8` | Documents retrieved per question |
 | `RAG_RECENT_POINTS` | `5` | Trailing observations per `entity_metric` document |
+| `LLM_MAX_TOKENS` | `1024` | `max_tokens` on chat-completion requests (`0` omits it) |
+| `RAG_CONTEXT_MAX_CHARS` | `12000` | Maximum characters of retrieved context sent to the LLM; longer context is truncated |
 | `RAG_MIN_SIMILARITY` | `0.0` | Minimum cosine similarity for a retrieved document; below it the answerer returns its no-context reply without an LLM call |
 | `LOG_LEVEL` | `INFO` | NLog minimum level |
 

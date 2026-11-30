@@ -44,11 +44,13 @@ public sealed class RagAnswerer : IRagAnswerer
 
     public double MinSimilarity { get; }
 
+    public int MaxContextChars { get; }
+
     public string SystemPrompt { get; }
 
     public string Model => _llm.Model;
 
-    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = 8, string? systemPrompt = null, ILogger? logger = null, double minSimilarity = 0.0)
+    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = 8, string? systemPrompt = null, ILogger? logger = null, double minSimilarity = 0.0, int maxContextChars = 12000)
     {
         ArgumentNullException.ThrowIfNull(searcher);
         ArgumentNullException.ThrowIfNull(llm);
@@ -56,6 +58,7 @@ public sealed class RagAnswerer : IRagAnswerer
         _llm = llm;
         K = k > 0 ? k : 8;
         MinSimilarity = Math.Clamp(minSimilarity, 0.0, 1.0);
+        MaxContextChars = maxContextChars > 0 ? maxContextChars : 12000;
         SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultSystemPrompt : systemPrompt;
         _logger = logger ?? LogManager.CreateNullLogger();
     }
@@ -75,12 +78,13 @@ public sealed class RagAnswerer : IRagAnswerer
         return docs;
     }
 
-    public static string FormatContext(IReadOnlyList<SearchHit> docs)
+    public static string FormatContext(IReadOnlyList<SearchHit> docs, int maxChars = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(docs);
         var blocks = docs.Select((doc, index) =>
             $"[{index + 1}] doc_key={doc.DocKey} doc_type={doc.DocType}\n{doc.Content.Trim()}");
-        return "CONTEXT DOCUMENTS:\n\n" + string.Join("\n\n", blocks);
+        var text = "CONTEXT DOCUMENTS:\n\n" + string.Join("\n\n", blocks);
+        return text.Length <= maxChars ? text : text[..maxChars];
     }
 
     public IReadOnlyList<ChatTurn> BuildMessages(string question, IReadOnlyList<SearchHit> docs, IReadOnlyList<ChatTurn>? history = null)
@@ -89,7 +93,7 @@ public sealed class RagAnswerer : IRagAnswerer
         var messages = new List<ChatTurn>
         {
             new("system", SystemPrompt),
-            new("user", FormatContext(docs)),
+            new("user", FormatContext(docs, MaxContextChars)),
         };
         messages.AddRange(Tail(history, DefaultHistoryTurns * 2));
         messages.Add(new ChatTurn("user", question));

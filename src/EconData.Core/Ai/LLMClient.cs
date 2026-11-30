@@ -48,8 +48,11 @@ public sealed class LLMClient : IChatModel
         Model = config.LlmModel;
         TimeoutSeconds = config.LlmTimeout;
         Temperature = config.LlmTemperature;
+        MaxTokens = config.LlmMaxTokens;
         MaxRetries = Math.Max(1, maxRetries);
     }
+
+    public int MaxTokens { get; }
 
     public string ChatUrl => $"{BaseUrl}/chat/completions";
 
@@ -66,6 +69,11 @@ public sealed class LLMClient : IChatModel
             ["temperature"] = Temperature,
             ["stream"] = false,
         };
+
+        if (MaxTokens > 0)
+        {
+            payload["max_tokens"] = MaxTokens;
+        }
 
         if (tools is not null)
         {

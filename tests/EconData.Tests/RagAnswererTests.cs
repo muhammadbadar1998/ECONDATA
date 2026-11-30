@@ -17,6 +17,25 @@ public class RagAnswererTests
     private static SearchHit DocMetric() => new("gdp_growth", "metric", "GDP Growth Rate (Annual %)", Json("{}"), 0.62);
 
     [Fact]
+    public void Constructor_ClampsNonPositiveContextBudgetToDefault()
+    {
+        var answerer = new RagAnswerer(new FakeSearcher(), new FakeChat(), maxContextChars: 0);
+
+        Assert.Equal(12000, answerer.MaxContextChars);
+    }
+
+    [Fact]
+    public void BuildMessages_TruncatesOversizedContext()
+    {
+        var answerer = new RagAnswerer(new FakeSearcher(), new FakeChat(), maxContextChars: 40);
+        var doc = new SearchHit("k", "metric", new string('x', 500), Json("{}"), 0.9);
+
+        var messages = answerer.BuildMessages("q", new[] { doc });
+
+        Assert.Equal(40, messages[1].Content.Length);
+    }
+
+    [Fact]
     public async Task Answer_BelowThreshold_ReturnsNoContextWithoutCallingLlm()
     {
         var chat = new FakeChat();

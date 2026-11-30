@@ -30,6 +30,7 @@ public class LLMClientTests
         Assert.Equal("hi", body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
         Assert.False(body.RootElement.GetProperty("stream").GetBoolean());
         Assert.Equal(0.2, body.RootElement.GetProperty("temperature").GetDouble());
+        Assert.Equal(1024, body.RootElement.GetProperty("max_tokens").GetInt32());
         Assert.False(body.RootElement.TryGetProperty("tools", out _));
     }
 
@@ -340,6 +341,16 @@ public class LLMClientTests
     }
 
     [Fact]
+    public void BuildPayload_OmitsMaxTokensWhenZero()
+    {
+        var client = new LLMClient(Config(maxTokens: 0), new HttpClient(), delayAsync: NoDelay);
+
+        var json = JsonSerializer.Serialize(client.BuildPayload(Hello));
+
+        Assert.DoesNotContain("max_tokens", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CallerCancellation_IsNotRetried()
     {
         using var cancellation = new CancellationTokenSource();
@@ -368,7 +379,7 @@ public class LLMClientTests
         }
     }
 
-    private static AppConfig Config(string apiKey = "")
+    private static AppConfig Config(string apiKey = "", int maxTokens = 1024)
         => new()
         {
             LlmBaseUrl = "http://llm.test/v1",
@@ -376,5 +387,6 @@ public class LLMClientTests
             LlmModel = "qwen2.5:7b-instruct",
             LlmTimeout = 7,
             LlmTemperature = 0.2,
+            LlmMaxTokens = maxTokens,
         };
 }
