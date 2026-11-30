@@ -20,6 +20,7 @@ public sealed class DiagnosticsService
     private readonly IEmbedder? _embedder;
     private readonly Func<CancellationToken, Task<bool>>? _llmProbe;
     private readonly string _root;
+    private readonly TimeSpan _probeTimeout;
 
     public DiagnosticsService(
         AppConfig config,
@@ -27,7 +28,8 @@ public sealed class DiagnosticsService
         ILogger? logger = null,
         IEmbedder? embedder = null,
         Func<CancellationToken, Task<bool>>? llmProbe = null,
-        string? root = null)
+        string? root = null,
+        TimeSpan? probeTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(factory);
@@ -37,6 +39,7 @@ public sealed class DiagnosticsService
         _embedder = embedder;
         _llmProbe = llmProbe;
         _root = root ?? CliPaths.Root();
+        _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(3);
     }
 
     public async Task<DoctorReport> RunAsync(CancellationToken cancellationToken = default)
@@ -270,17 +273,17 @@ public sealed class DiagnosticsService
     private async Task RunProbeAsync(List<CheckResult> checks, string name, Func<CancellationToken, Task<bool>> probe, CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(TimeSpan.FromSeconds(3));
+        cts.CancelAfter(_probeTimeout);
 
         var probeTask = SafeProbe(probe, cts.Token);
-        var delayTask = Task.Delay(TimeSpan.FromSeconds(3), cts.Token);
+        var delayTask = Task.Delay(_probeTimeout, cts.Token);
 
         var winner = await Task.WhenAny(probeTask, delayTask).ConfigureAwait(false);
         if (winner == delayTask)
         {
             cts.Cancel();
             _ = probeTask.ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
-            checks.Add(new CheckResult(name, Diagnosis.Warn, "timed out after 3s"));
+            checks.Add(new CheckResult(name, Diagnosis.Warn, $"timed out after {_probeTimeout.TotalSeconds:0.###}s"));
             return;
         }
 

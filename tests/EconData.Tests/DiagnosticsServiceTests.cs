@@ -194,11 +194,12 @@ public class DiagnosticsServiceTests : IDisposable
             AppConfig.Load(TestPaths.RepoRoot),
             _factory,
             _logger,
-            llmProbe: _ => gate.Task);
+            llmProbe: _ => gate.Task,
+            probeTimeout: TimeSpan.FromMilliseconds(50));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var report = await service.RunAsync();
         sw.Stop();
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), $"took {sw.Elapsed}");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.Elapsed}");
         var llm = report.Checks.Single(c => c.Name == "llm");
         Assert.Equal(Diagnosis.Warn, llm.Diagnosis);
         Assert.Contains("timed out", llm.Detail, StringComparison.OrdinalIgnoreCase);
