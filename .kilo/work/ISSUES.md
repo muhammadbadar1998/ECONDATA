@@ -833,3 +833,9 @@
 - [2026-11-30] [DONE] ISS-066: `check-db` sample shows `schema_version=2; missing=none`;
   one `[Unreleased]` section; CLI usage is generated from `CliCommands.All` +
   `LakeCommands.Order` with a test covering every command/subcommand. Commit `5566c96`.
+
+- [2026-11-30] [DONE] ISS-036: Runner uses a disposal CTS, tokenised `WaitAsync`, checks
+  `_disposed` before `StateHasChanged`, and cancels refresh work in `Dispose` instead of
+  disposing the gate. Evidence: new Playwright
+  `Runner_NavigatingAwayMidRun_HasNoDisposedErrors` (passes) and full UI suite. Commit
+  `0be3832`.

@@ -687,3 +687,13 @@ IDs: ISS-061..ISS-066. Branch `fix/audit-remaining`. Tier: T1/T3 (docs + usage t
 - Observed: `scripts/check-ledger.sh` -> ok; CLI usage test passes; whitespace format clean;
   full tests 546 Core + 187 Web (analyzers off because of the acknowledged baseline).
 - Commit `5566c96`.
+
+## Phase 2 — Wave 5.6b `fix/runner-teardown` (2026-11-30)
+
+IDs: ISS-036. Branch `fix/audit-remaining`. Tier: T2. Antislop: during (no visual change).
+
+- Implementation: disposal CTS + `_disposed` guards; tokenised refresh gate; cancel on
+  dispose rather than disposing the semaphore.
+- Playwright: new navigate-away test passes; full UI suite 4/4.
+- Observed: 546 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `0be3832`.
