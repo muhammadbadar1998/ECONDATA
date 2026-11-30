@@ -33,6 +33,23 @@ public class CsvExportTests : IClassFixture<WebAppFixture>
     }
 
     [Fact]
+    public async Task WriteAsync_QuotesNewlinesAndNeutralizesFormulas()
+    {
+        var points = new[]
+        {
+            new SeriesPoint("=cmd", "gdp_usd", "2024", -1.5, "line\r\nbreak", "=1+1", "raw"),
+            new SeriesPoint("+USA", "gdp_usd", "2024", 2, null, null, "raw"),
+        };
+        var writer = new StringWriter();
+
+        await CsvExport.WriteAsync(writer, points);
+
+        var csv = writer.ToString();
+        Assert.Contains("'=cmd,gdp_usd,2024,-1.5,\"line\r\nbreak\",'=1+1,raw", csv, StringComparison.Ordinal);
+        Assert.Contains("'+USA,gdp_usd,2024,2,,,raw", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Export_ReturnsStreamedCsv()
     {
         var response = await _client.GetAsync("/api/series/export?entity=USA&metric=gdp_usd");
