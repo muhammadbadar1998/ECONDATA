@@ -888,3 +888,9 @@
   observations and warns when gold drifts from SQLite. Evidence:
   `DiagnosticsServiceTests.WarnsWhenGoldObservationDriftsFromSqlite`; Tier 1 mutation
   (skip mismatch branch) failed, restored. Commit `df97550`.
+
+- [2026-11-30] [DECISION] ISS-056 (was `needs-decision`): cap the dated log at 50 MB with
+  five archives and discard async overflow beyond 10,000 queued entries.
+- [2026-11-30] [DONE] ISS-056: `LoggingSetup` bounds the dated `FileTarget` and the
+  `AsyncTargetWrapper`. Evidence: `LoggingSetupTests.DatedLogAndAsyncQueue_AreBounded`;
+  Tier 1 mutation (drop the archive limit) failed, restored. Commit `e549bdb`.

@@ -748,3 +748,12 @@ IDs: ISS-053 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
 - Tier 1 mutation: skipping the mismatch branch failed the drift test.
 - Observed: 551 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `df97550`.
+
+## Phase 2 — Wave 5.10 `fix/log-bounds` (2026-11-30)
+
+IDs: ISS-056 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Dated log: 50 MB / 5 archives; async queue: 10,000 entries, discard overflow.
+- Tier 1 mutation: dropping the archive limit failed the config test.
+- Observed: 552 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `e549bdb`.
