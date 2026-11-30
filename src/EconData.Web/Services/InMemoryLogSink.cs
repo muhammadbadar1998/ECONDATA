@@ -29,11 +29,14 @@ public sealed class InMemoryLogSink : TargetWithLayout
 
     protected override void Write(LogEventInfo logEvent)
     {
+        var message = logEvent.Exception is null
+            ? logEvent.FormattedMessage
+            : $"{logEvent.FormattedMessage}{Environment.NewLine}{logEvent.Exception}";
         var entry = new LogEntry(
             Interlocked.Increment(ref _sequence),
             logEvent.TimeStamp,
             logEvent.Level.Name,
-            logEvent.FormattedMessage,
+            message,
             Volatile.Read(ref _jobId));
         _queue.Enqueue(entry);
         while (_queue.Count > _capacity && _queue.TryDequeue(out _))

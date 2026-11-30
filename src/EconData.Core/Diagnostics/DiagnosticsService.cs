@@ -19,13 +19,15 @@ public sealed class DiagnosticsService
     private readonly ILogger _logger;
     private readonly IEmbedder? _embedder;
     private readonly Func<CancellationToken, Task<bool>>? _llmProbe;
+    private readonly string _root;
 
     public DiagnosticsService(
         AppConfig config,
         SqliteConnectionFactory factory,
         ILogger? logger = null,
         IEmbedder? embedder = null,
-        Func<CancellationToken, Task<bool>>? llmProbe = null)
+        Func<CancellationToken, Task<bool>>? llmProbe = null,
+        string? root = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(factory);
@@ -34,6 +36,7 @@ public sealed class DiagnosticsService
         _logger = logger ?? LogManager.CreateNullLogger();
         _embedder = embedder;
         _llmProbe = llmProbe;
+        _root = root ?? CliPaths.Root();
     }
 
     public async Task<DoctorReport> RunAsync(CancellationToken cancellationToken = default)
@@ -49,9 +52,8 @@ public sealed class DiagnosticsService
         // 2. Config
         try
         {
-            var root = CliPaths.Root();
-            MetricsCatalog.Load(CliPaths.Resolve(root, _config.MetricsConfigPath));
-            EntitySeed.Load(CliPaths.Resolve(root, _config.EntitiesConfigPath));
+            MetricsCatalog.Load(CliPaths.Resolve(_root, _config.MetricsConfigPath));
+            EntitySeed.Load(CliPaths.Resolve(_root, _config.EntitiesConfigPath));
             checks.Add(new CheckResult("config", Diagnosis.Pass, "metrics and entity seed loaded"));
         }
         catch (Exception ex)
@@ -167,7 +169,7 @@ public sealed class DiagnosticsService
     /// <summary>Reports lake readiness from the same predicate the serving path uses.</summary>
     private void AddLakeCheck(List<CheckResult> checks)
     {
-        var paths = LakePaths.Resolve(Directory.GetCurrentDirectory(), _config.LakeDir);
+        var paths = LakePaths.Resolve(_root, _config.LakeDir);
 
         if (!paths.GoldExists)
         {
@@ -185,7 +187,7 @@ public sealed class DiagnosticsService
             paths.GoldExists ? "gold" : null,
         }.Where(t => t is not null));
 
-        var schemaPath = CliPaths.Resolve(CliPaths.Root(), "sql/duckdb/schema.sql");
+        var schemaPath = CliPaths.Resolve(_root, "sql/duckdb/schema.sql");
         var gold = new GoldTier(paths.GoldPath, schemaPath, _logger);
         if (!gold.IsReady)
         {
@@ -201,7 +203,7 @@ public sealed class DiagnosticsService
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)
     {
-        var vecPath = CliPaths.Resolve(CliPaths.Root(), _config.SqliteVecExtensionPath);
+        var vecPath = CliPaths.Resolve(_root, _config.SqliteVecExtensionPath);
         var fileExists = File.Exists(vecPath);
 
         bool vecTableExists;

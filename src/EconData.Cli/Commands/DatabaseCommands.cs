@@ -99,7 +99,8 @@ internal static partial class Program
             factory,
             logger,
             embedder,
-            ct => llm.VerifyConnectivityAsync(ct));
+            ct => llm.VerifyConnectivityAsync(ct),
+            root);
 
         var report = await service.RunAsync(CancellationToken.None).ConfigureAwait(false);
 

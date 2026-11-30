@@ -206,6 +206,34 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task LakeCheckUsesExplicitRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "econdata-doctor-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var baseCfg = AppConfig.Load(TestPaths.RepoRoot);
+            var cfg = new AppConfig
+            {
+                SqlitePath = baseCfg.SqlitePath,
+                MetricsConfigPath = baseCfg.MetricsConfigPath,
+                EntitiesConfigPath = baseCfg.EntitiesConfigPath,
+                SqliteVecExtensionPath = baseCfg.SqliteVecExtensionPath,
+                LakeDir = "lake",
+            };
+
+            var report = await new DiagnosticsService(cfg, _factory, _logger, root: root).RunAsync();
+
+            var lake = report.Checks.Single(check => check.Name == "lake");
+            Assert.Contains(Path.Combine(root, "lake"), lake.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WarnsWhenLakeAbsent()
     {
         var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-lake-" + Guid.NewGuid().ToString("N"));

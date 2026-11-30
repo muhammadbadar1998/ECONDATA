@@ -58,6 +58,19 @@ public class InMemoryLogSinkTests
     }
 
     [Fact]
+    public void ErrorWithException_IncludesExceptionDetail()
+    {
+        var sink = new InMemoryLogSink();
+        var logger = TestLog.For(sink);
+
+        logger.Error(new InvalidOperationException("boom-detail"), "failed");
+
+        var entry = Assert.Single(sink.Snapshot(0));
+        Assert.Contains("boom-detail", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("InvalidOperationException", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EndJob_ClearsTagButNotANewerJob()
     {
         var sink = new InMemoryLogSink();

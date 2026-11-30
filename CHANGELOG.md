@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- `doctor` resolves config/schema/vector/lake paths from its explicit root (CLI `--root`
+  or solution root) instead of the process CWD, and job log entries include exception
+  detail for failed pipeline steps.
 - `doctor` and `check-db` treat a dropped snapshot view as a blocker (not a warning), and
   HTTP errors are logged even for `/api/jobs` and static paths that are normally filtered.
 - `VectorStore` validates 768-dimensional vectors before touching SQLite and wraps
