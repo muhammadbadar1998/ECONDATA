@@ -357,37 +357,63 @@ public sealed class PipelineRunner
             return;
         }
 
+        if (useGold && _gold is not null && metricIds.Count > 0)
+        {
+            foreach (var code in optIn)
+            {
+                var metric = _catalog.Get(code)!;
+                AggregateMetric(
+                    code,
+                    () => _gold.Aggregate(code, metric.Aggregation, metric.EffectiveBaseUnit, metricIds),
+                    failedMetrics,
+                    outcomes);
+            }
+
+            return;
+        }
+
+        if (_factory is not null)
+        {
+            var loader = new DatabaseLoader(_factory, _schemaPath, _logger);
+            var agg = _aggregator ?? new Aggregation.DerivedAggregator(_factory, loader, _logger);
+            var records = DataTransformer.CreateMetricsRecords(_catalog);
+            foreach (var code in optIn)
+            {
+                AggregateMetric(
+                    code,
+                    () => agg.Aggregate(new[] { code }, records, metricIds).RowsWritten,
+                    failedMetrics,
+                    outcomes);
+            }
+        }
+    }
+
+    private void AggregateMetric(
+        string code,
+        Func<long> aggregate,
+        List<string> failedMetrics,
+        List<MetricOutcome> outcomes)
+    {
         try
         {
-            if (useGold && _gold is not null && metricIds.Count > 0)
-            {
-                foreach (var code in optIn)
-                {
-                    var metric = _catalog.Get(code)!;
-                    var rows = _gold.Aggregate(code, metric.Aggregation, metric.EffectiveBaseUnit, metricIds);
-                    _logger.Info("Derived aggregation wrote {Rows} rows for '{Metric}'.", rows, code);
-                }
-
-                return;
-            }
-
-            if (_factory is not null)
-            {
-                var loader = new DatabaseLoader(_factory, _schemaPath, _logger);
-                var agg = _aggregator ?? new Aggregation.DerivedAggregator(_factory, loader, _logger);
-                var res = agg.Aggregate(optIn, DataTransformer.CreateMetricsRecords(_catalog), metricIds);
-                _logger.Info("Derived aggregation wrote {Rows} rows for {Metrics}.", res.RowsWritten, string.Join(", ", res.Metrics));
-            }
+            var rows = aggregate();
+            _logger.Info("Derived aggregation wrote {Rows} rows for '{Metric}'.", rows, code);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.Error(ex, "Derived aggregation failed.");
-            foreach (var code in optIn)
-            {
-                failedMetrics.Add($"aggregate:{code}");
-                outcomes.Add(new MetricOutcome($"aggregate:{code}", PipelineOutcome.Failed, 0, "aggregation failed"));
-            }
+            RecordAggregationFailure(code, ex, failedMetrics, outcomes);
         }
+    }
+
+    private void RecordAggregationFailure(
+        string code,
+        Exception exception,
+        List<string> failedMetrics,
+        List<MetricOutcome> outcomes)
+    {
+        _logger.Error(exception, "Derived aggregation failed for '{Metric}'.", code);
+        failedMetrics.Add($"aggregate:{code}");
+        outcomes.Add(new MetricOutcome($"aggregate:{code}", PipelineOutcome.Failed, 0, "aggregation failed"));
     }
 }
 
