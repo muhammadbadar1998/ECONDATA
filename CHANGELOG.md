@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Vectorization now persists each successful embedding batch instead of waiting for the
+  whole change set; a later batch failure keeps earlier paid embeddings and a retry only
+  embeds the remainder.
 - RAG retrieval has a configurable similarity floor (`RAG_MIN_SIMILARITY`, default `0.0`);
   below it, `RagAnswerer` returns its no-context answer without calling the LLM.
 - `POST /api/jobs` now returns a resolvable `Location` (`/api/jobs/current`), read/export
