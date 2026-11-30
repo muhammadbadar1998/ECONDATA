@@ -43,6 +43,30 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
     }
 
     [UiFact]
+    public async Task Chat_ComposerAcceptsTypedInput()
+    {
+        await using var context = await _server.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        var circuit = page.WaitForWebSocketAsync(new PageWaitForWebSocketOptions { Timeout = (float)Wait.TotalMilliseconds });
+        await page.GotoAsync($"{_server.BaseUrl}/chat", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await circuit;
+        await WaitForBlazorAsync(page);
+
+        var input = page.GetByLabel("Ask the catalog");
+        await input.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+        await input.ClickAsync();
+        await input.PressSequentiallyAsync("hello", new LocatorPressSequentiallyOptions { Delay = 60 });
+        await Microsoft.Playwright.Assertions.Expect(input).ToHaveValueAsync(
+            "hello",
+            new LocatorAssertionsToHaveValueOptions { Timeout = (float)Wait.TotalMilliseconds });
+
+        await input.PressAsync("Enter");
+        await Microsoft.Playwright.Assertions.Expect(page.Locator("div.bg-primary.text-white.rounded").Last)
+            .ToHaveTextAsync("hello", new LocatorAssertionsToHaveTextOptions { Timeout = (float)Wait.TotalMilliseconds });
+    }
+
+    [UiFact]
     public async Task Entities_VirtualizesLongList()
     {
         await using var context = await _server.Browser.NewContextAsync();

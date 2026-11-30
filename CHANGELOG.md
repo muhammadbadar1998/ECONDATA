@@ -5,6 +5,20 @@ All notable changes to this project are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+- **Chat composer typing.** The chat input uses native `<form>` submit with
+  `@bind:event="oninput"`; removed the per-keystroke `@onkeypress` handler and the
+  `ShouldRender` suppression that made the visible value lag one character behind.
+
+### Added
+- **Golden-answer chat evals.** `tests/EconData.Web.Tests/ChatEvals` seeds a pinned
+  4-country x 4-metric x 5-year catalog through the real pipeline and runs the real chat
+  stack (Ollama, `sqlite-vec`, RAG, orchestrator) over a random, category-stratified subset
+  of 22 cases with deterministic numeric/phrase/order/tool/source assertions. Opt in with
+  `ECONDATA_CHAT_EVALS=1`; reproduce with `ECONDATA_CHAT_EVAL_SEED`, run all with
+  `ECONDATA_CHAT_EVAL_ALL=1`, and size the sample with `ECONDATA_CHAT_EVAL_SAMPLE`. The case,
+  sampler, and assertion tests run in normal CI without Ollama.
+
 ### Changed
 ### Removed
 - **DuckDB gold tier and serving-mode switch.** SQLite (`output/econdata.db`) is the only
