@@ -449,3 +449,29 @@ IDs: ISS-010. Branch `fix/audit-remaining`. Tier: T2.
   100% lines/branches, `verify: ok`.
 - Commit `282a7c6`.
 - Next: Wave 3.4 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.4 `fix/aggregation-isolation` (2026-11-30)
+
+IDs: ISS-004. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: one guarded aggregation call per metric for SQLite and gold; shared
+  `AggregateMetric` catch records only the failing `aggregate:<code>`.
+- Tier 1 mutation: reverting to the all-in-one catch failed the isolation test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `f2a62ba`.
+- Next: Wave 3.5 `fix/job-lifecycle` (ISS-028, ISS-029).
+
+## Phase 2 — Wave 3.5 `fix/job-lifecycle` (2026-11-30)
+
+IDs: ISS-028, ISS-029 (029 was `needs-decision`, decision recorded). Branch
+`fix/audit-remaining`. Tier: T2.
+
+- Implementation: `EndJob` clears the log tag in the job `finally`; `StopAsync` cancels and
+  awaits the running task, wired to `ApplicationStopping`; terminal CTS disposed.
+- Tier 1 mutations: removing `EndJob` failed the post-job test; no-op `StopAsync` failed
+  the shutdown test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1132,
+  100% lines/branches, `verify: ok`.
+- Commit `21a1756`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.6 `fix/csv-export` (ISS-030).

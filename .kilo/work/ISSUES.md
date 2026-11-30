@@ -677,3 +677,21 @@
   and asserts the `aggregation_method` CHECK exists on both SQLite and DuckDB. Evidence:
   `FreshSchemaMatchesMigratedSchema`, `AggregationConstraintExistsOnBothEngines`; Tier 1
   mutation (drop the DuckDB CHECK) failed the parity test, restored. Commit `282a7c6`.
+- [2026-11-30] [DONE] ISS-004: derived aggregation now runs one guarded call per metric in
+  both SQLite and gold paths; a failure records only `aggregate:<code>` and healthy metrics
+  still write derived rows. Evidence:
+  `PipelineRunnerTests.AggregationFailure_IsIsolatedPerMetric` (population derived rows
+  exist while gdp_usd fails); Tier 1 mutation (revert to all-in-one catch) failed, restored.
+  Commit `f2a62ba`.
+- [2026-11-30] [DONE] ISS-028: `InMemoryLogSink.EndJob` clears the job tag in the job
+  `finally` (leaving a newer job's tag intact), so post-job lines are untagged. Evidence:
+  `JobServiceTests.PostJobLogs_AreNotTaggedWithTheFinishedJob`,
+  `InMemoryLogSinkTests.EndJob_ClearsTagButNotANewerJob`; Tier 1 mutation (remove `EndJob`)
+  failed, restored. Commit `21a1756`.
+- [2026-11-30] [DECISION] ISS-029 (was `needs-decision`): dispose each terminal CTS and
+  cancel+await the running task from `ApplicationStopping`.
+- [2026-11-30] [DONE] ISS-029: `JobService` owns `IAsyncDisposable`/`StopAsync`, clears and
+  disposes the per-job CTS in `finally`, and Program registers `StopAsync` on
+  `ApplicationStopping`. Evidence:
+  `JobServiceTests.StopAsync_CancelsAndAwaitsBlockingJob`; Tier 1 mutation (no-op
+  `StopAsync`) failed, restored. Commit `21a1756`.
