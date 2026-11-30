@@ -105,9 +105,17 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
 
     private static async Task<string> WaitForTerminalBadgeAsync(ILocator badge, TimeSpan timeout)
     {
-        await Microsoft.Playwright.Assertions.Expect(badge.First).ToHaveTextAsync(
-            new System.Text.RegularExpressions.Regex("^(Succeeded|Failed|Cancelled)$"),
-            new LocatorAssertionsToHaveTextOptions { Timeout = (float)timeout.TotalMilliseconds });
+        try
+        {
+            await Microsoft.Playwright.Assertions.Expect(badge.First).ToHaveTextAsync(
+                new System.Text.RegularExpressions.Regex("^(Succeeded|Failed|Cancelled)$"),
+                new LocatorAssertionsToHaveTextOptions { Timeout = (float)timeout.TotalMilliseconds });
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
+        {
+            throw new TimeoutException("Job status did not reach a terminal state.", ex);
+        }
+
         return (await badge.First.TextContentAsync())?.Trim() ?? string.Empty;
     }
 }

@@ -112,8 +112,9 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
 - Write unit/integration tests **and** UAT assertions before implementation. Express UAT as
   executable checks where possible (`check-db` against a scratch `--db-path`, `curl` against
   the Web API) and as a written checklist otherwise.
-- Tests must exercise real implementation — hermetic temp SQLite, fake HTTP handlers for
-  DBnomics, no mocks of Core logic, real `sqlite-vec` for vector paths.
+- Tests must exercise real implementation — hermetic temp SQLite/DuckDB, `tests/Shared/`
+  fakes, no mocks of Core logic, real `sqlite-vec` for vector paths. Hosts must use
+  `TempStore`/`TestEnvironment` so nothing is written under repo `output/` or `logs/`.
 - Confirm the new tests fail for the right reason, and record that in `PROGRESS.md` (for T2/T3).
 
 ### 2. Implement

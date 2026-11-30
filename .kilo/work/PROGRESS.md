@@ -50,3 +50,34 @@ Observed:
   400 members/48k rows was parity/slower. See ISSUES.md.
 
 Next: commit Phase 1, update the Draft PR, then Phase 2.
+
+## Phases 2-6 — analytics, schema, web, vector, wiring
+
+Phase 2 (done): `AnalyticsQueries.LatestSeries` one CTE (ROW_NUMBER, raw wins);
+`GetSeriesForEntities` one IN query; `GetOverview` one command; growth/ranking/
+correlation use `v_observations_all`; ranking filters inactive/aggregate/placeholder;
+self-correlation 1.0; `AnalyticsQueryParityTests` + `AnalyticsDerivedTests`.
+
+Phase 3 (done): SQLite dead views removed; `dbe_schema_meta` v2 both stores; latest
+views use ROW_NUMBER; `SchemaInitializer` backup + transactional rebuild + FK check,
+no-op after v2; `Vocabulary` validation at JSON load; `SchemaParityTests`; failed
+migration rollback covered.
+
+Phase 4 (done): AppPaths, one GoldTier, WebDataClient/ChatAnswerService, direct
+Runner/Builder/Chat, loopback removal, EndpointResults.DatabaseUnavailable.
+
+Phase 5 (done): typed `CoverageReader` streaming one series at a time, one SQL shape;
+Vectorizer uses it; stats.updated = changed docs; `CoverageReaderTests` (parity,
+bounded points, schema-only gold error).
+
+Phase 6 (done except Web endpoint split): `PipelineSelection` + `PipelineStatus`
+shared; CLI handlers split into `src/EconData.Cli/Commands/*` with Program.cs
+dispatch-only.
+
+Phase 7 (done): CI caches + TRX timing + non-blocking perf job; Playwright auto-waiting;
+tests share `TestEnvironment` and never write repo output; docs updated across README,
+EXPLAINER, DEV_GUIDE, CI, AGENTS, WORKFLOW, CHANGELOG.
+
+Final gates: `verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100% lines/branches,
+`verify: ok`; `verify-ui.sh` -> 3/3; `check-ledger.sh` -> ok; 3 consecutive full runs green;
+no repo output/log writes.

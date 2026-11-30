@@ -42,7 +42,7 @@ configuration plumbing.
 
 - **SDK**: .NET SDK **11.0.1xx** is pinned by `global.json` (`11.0.100`, `rollForward: latestFeature`). Do not change the pin to make a build work; install the SDK instead.
 - **Build**: `dotnet build EconData.slnx`
-- **Test**: `dotnet test EconData.slnx` (all suites)
+- **Test**: `dotnet test EconData.slnx` (all suites); add `--logger trx` and inspect with `python3 scripts/test-timing.py <dir>` for slow tests
 - **Single test**: `dotnet test EconData.slnx --filter "FullyQualifiedName~ClassName"`
 - **Format**: `dotnet format EconData.slnx --verify-no-changes` (CI-style check); drop `--verify-no-changes` to apply.
 - **Init schema**: `dotnet run --project src/EconData.Cli -- init-db`
@@ -51,6 +51,10 @@ configuration plumbing.
 - **Lake**: `lake init` (gold schema), `lake status`, `lake build-gold`, `lake rebuild` (rebuild-and-swap), `lake import-from-sqlite` (one-way backfill)
 - **Web UI**: `dotnet run --project src/EconData.Web` -> `http://127.0.0.1:5000`
 - **Vectorize / chat**: require a running Ollama (`ollama serve`, `nomic-embed-text`); they are not needed for the test suite.
+- **Hermetic tests**: use `tests/Shared/` (`FakeSource`, `StubEmbedder`, `StubChatModel`, `StubHttpHandler`, `TempStore`, `SeededPipeline`); never delete WAL files or clear global SQLite pools. Tests must not write repo `output/` or `logs/` (`TestEnvironment` redirects those to a temp root).
+- **Schema changes**: `dbe_schema_meta.schema_version` gates migrations; v1 → v2 backs up to `<db>.pre-v2.bak`, rebuilds vocabularies without CHECKs in a transaction, and is a no-op after. Validate closed vocabularies in `Configuration/Vocabulary.cs`, not in DDL.
+- **Analytics semantics**: derived aggregate rows are part of growth/ranking/correlation; ranking excludes aggregates/placeholders, freshness is raw-only, and the latest snapshot prefers raw on a tie. Keep SQLite and DuckDB parity tests green.
+- **Web pages**: call `WebDataClient`/`ChatAnswerService`/`WebReadModel` in-process; no page `HttpClient`, loopback policy, or self-calls to `/api/*`.
 
 ## Quality Checks
 

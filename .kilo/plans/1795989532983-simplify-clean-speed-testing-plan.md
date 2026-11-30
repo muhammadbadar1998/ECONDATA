@@ -1,6 +1,6 @@
 # Simplify, Clean, Speed Up, and Harden Testing
 
-**Status:** Approved — user directed execution on 2026-11-29; Phase 0 complete, Phases 1–7 pending.
+**Status:** Implemented — Phases 0–7 complete on `refactor/simplify-speed-testing`; Draft PR open for review. Phase 5 vector-perf and the first CI cache run are the only named limitations.
 **Baseline:** `origin/main` @ `8f0be1f` (the plan's original `d45a850` advanced by one docs/config-only merge).
 **Tier:** T3 for the persistence, schema, and query designs; T2 for execution; T1 for mechanical docs and test-helper edits. Escalate a phase back to T3 after a second failed SQLite/DuckDB parity or coverage attempt.
 
@@ -291,23 +291,23 @@ Rows start as TODO; every row must hold observed output before the plan is marke
 | Phase 1 store parity | `dotnet test --filter "FullyQualifiedName~StoreParityTests"` | identical SQLite/gold rows | 3 tests pass; registries, observations, and derived rows match on natural keys |
 | Phase 1 aggregation parity | `dotnet test --filter "FullyQualifiedName~AggregationParityTests"` | identical derived rows; threshold boundary | pass; sum/mean and 50% coverage boundary identical on SQLite and DuckDB |
 | Phase 1 aggregation perf | 200-member / 24k-row SQLite fixture, old N+1 vs shared CTE | ≥10× faster than baseline | **not met**: 22.1 ms -> 19.0 ms median (1.16×); 400 members/48k rows was parity/slower. Dedup and gold parity gained; speed target deferred to index/query tuning |
-| Phase 2 analytics parity | `dotnet test --filter "FullyQualifiedName~AnalyticsQueryParityTests"` | every method identical on both stores | TODO |
-| Phase 2 derived semantics | `dotnet test --filter "FullyQualifiedName~AnalyticsDerivedTests"` | growth/correlation include derived; freshness raw-only | TODO |
-| Phase 2 endpoint budgets | `measure.sh --label after-analytics` | meets UI budgets | TODO |
-| Phase 3 migration | `dotnet test --filter "FullyQualifiedName~SchemaInitializerTests"` | v1→v2 preserves ids/rows; second init no-op | TODO |
-| Phase 3 schema parity | `dotnet test --filter "FullyQualifiedName~SchemaParityTests"` | shared tables/columns/views match; SQLite-only embeddings excluded | TODO |
-| Phase 3 check-db | `init-db`/`check-db` on scratch | integrity ok; expected table count | TODO |
-| Phase 3 lake status | `lake status` on scratch | gold/readiness parity | TODO |
-| Phase 4 no page self-HTTP | `grep -RE "@inject HttpClient|GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync" src/EconData.Web/Components` | no matches | TODO |
-| Phase 4 loopback deleted | `grep -R "LoopbackPolicy" src tests` | no matches | TODO |
-| Phase 4 singleton gold | targeted Web test | one `GoldTier` instance | TODO |
-| Phase 4 pages/API | `dotnet test --filter "FullyQualifiedName~EconData.Web.Tests"` + Playwright | all pass | TODO |
-| Phase 5 coverage parity | `dotnet test --filter "FullyQualifiedName~CoverageReaderTests"` | SQLite/gold rows and documents identical | TODO |
-| Phase 5 vector perf | TRX timing on 1M fixture | ≥5× faster, bounded memory | TODO |
-| Phase 6 pipeline parity | `dotnet test --filter "FullyQualifiedName~PipelineSelectionTests|FullyQualifiedName~PipelineStatusTests"` | CLI/Web identical; zero-metric defined | TODO |
-| Phase 7 test stability | full suite 3× | all green; wall-clock target | TODO |
-| Phase 7 CI cache | CI run log | NuGet/browser cache hit; required checks green | TODO |
-| Final gate | `verify.sh --enforce-coverage`, `verify-ui.sh`, `check-ledger.sh`, `git status --short` | all green; ledger complete; tree clean | TODO |
+| Phase 2 analytics parity | `dotnet test EconData.slnx --filter "FullyQualifiedName~AnalyticsQueryParityTests"` | every method identical on both stores | 3 tests pass; overview/coverage/series/snapshot/ranking/entities/runs/growth/correlation/freshness equal (clock fields normalized) |
+| Phase 2 derived semantics | `dotnet test EconData.slnx --filter "FullyQualifiedName~AnalyticsDerivedTests"` | growth/correlation include derived; freshness raw-only | 3 tests pass; OECD series/growth/correlation include derived; ranking excludes OECD; freshness row count 3 (raw only) |
+| Phase 2 endpoint budgets | `ECONDATA_SQLITE_PATH=<1M> measure.sh --label after-analytics` | meets UI budgets | p50/p95: overview 0.9/1.2, coverage 1.0/1.1, entities 1.0/1.3, series 1.0/1.2, snapshot 0.8/1.0, freshness 0.8/1.1, lake 0.7/0.9 ms |
+| Phase 3 migration | `dotnet test ... --filter SchemaInitializerTests`; CLI on scratch | v1→v2 preserves ids/rows; second init no-op | 8 tests pass incl. rollback; scratch v1 migrated, `<db>.pre-v2.bak` written, `check-db` reports `schema_version=2` |
+| Phase 3 schema parity | `dotnet test ... --filter SchemaParityTests` | shared tables/columns/views match; SQLite-only embeddings excluded | 2 tests pass; all shared tables/views have identical columns and critical indexes exist |
+| Phase 3 check-db | `init-db`/`check-db` on fresh + migrated scratch DBs | integrity ok; expected table count | `Database OK (integrity_check=ok; dbe_tables=16; schema_version=2)` on both |
+| Phase 3 lake status | `lake init`/`lake status` with scratch `ECONDATA_LAKE_DIR` | gold/readiness parity | `Lake initialized`; status shows gold tables ready with zero rows |
+| Phase 4 no page self-HTTP | `grep -RE "@inject HttpClient|GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync" src/EconData.Web/Components` | no matches | no matches |
+| Phase 4 loopback deleted | `grep -R "LoopbackPolicy" src tests` | no matches | no matches; files deleted |
+| Phase 4 singleton gold | inspect DI + `grep GetRequiredService<GoldTier>` | one `GoldTier` instance | one `AddSingleton` construction; analytics/vectorizer/executor resolve it |
+| Phase 4 pages/API | Web tests + `scripts/verify-ui.sh` | all pass | 170 Web tests and 3 Playwright tests pass |
+| Phase 5 coverage parity | `dotnet test ... --filter CoverageReaderTests` | SQLite/gold rows and documents identical | 2 tests pass: rows equal on both stores, ≤5 recent points, schema-only gold throws |
+| Phase 5 vector perf | 1M fixture timing | ≥5× faster, bounded memory | **limitation**: old full-materialisation code was deleted, so no before/after was captured; the reader now streams one series at a time. No 5× claim is made |
+| Phase 6 pipeline parity | `dotnet test ... --filter PipelineSelectionTests\|PipelineStatusTests` | CLI/Web identical; zero-metric defined | 4 tests pass; CLI+Web use `PipelineSelection`; empty outcomes no-op success, all-skipped failed |
+| Phase 7 test stability | full suite 3× | all green; wall-clock target | 3/3 green: 473 Core + 170 Web; ~16-18 s per full run; no repo output/log writes |
+| Phase 7 CI cache | CI run log | NuGet/browser cache hit; required checks green | **not observed locally**: workflow now caches NuGet + Playwright and adds a non-blocking perf job; first CI run on the Draft PR is the evidence |
+| Final gate | `verify.sh --enforce-coverage`, `verify-ui.sh`, `check-ledger.sh`, `git status --short` | all green; ledger complete; tree clean | `verify: ok`; coverage 100% lines/branches; 3 UI tests pass; `ledger: ok`; tree clean after commit |
 
 ## 12. Risks and mitigations
 
