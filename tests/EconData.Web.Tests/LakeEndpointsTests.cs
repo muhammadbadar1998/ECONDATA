@@ -14,16 +14,14 @@ public class LakeEndpointsTests : IClassFixture<WebAppFixture>
     }
 
     [Fact]
-    public async Task GetLakeStatus_ReturnsAllThreeTiers()
+    public async Task GetLakeStatus_ReturnsBothTiers()
     {
         var status = await _client.GetFromJsonAsync<LakeStatus>("/api/lake/status");
 
         Assert.NotNull(status);
         Assert.Equal("bronze", status!.Bronze.Tier);
         Assert.Equal("silver", status.Silver.Tier);
-        Assert.Equal("gold", status.Gold.Tier);
         Assert.False(string.IsNullOrEmpty(status.Directory));
-        Assert.False(string.IsNullOrEmpty(status.GoldPath));
     }
 
     [Fact]
@@ -32,12 +30,10 @@ public class LakeEndpointsTests : IClassFixture<WebAppFixture>
         var status = await _client.GetFromJsonAsync<LakeStatus>("/api/lake/status");
 
         Assert.NotNull(status);
-        Assert.NotNull(status!.Tables);
-        Assert.NotNull(status.Partitions);
-        if (!status.Gold.Present)
+        Assert.NotNull(status!.Partitions);
+        if (!status.Bronze.Present)
         {
-            Assert.Equal("not built yet", status.Gold.Detail);
-            Assert.Empty(status.Tables);
+            Assert.Equal("not built yet", status.Bronze.Detail);
         }
     }
 

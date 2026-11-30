@@ -1,59 +1,40 @@
 using EconData.Core.Catalog;
 using EconData.Core.Data;
-using EconData.Core.Lake;
+using EconData.TestSupport;
 using NLog;
 
 namespace EconData.Tests;
 
 /// <summary>
-/// The typed coverage reader returns the same series summaries from SQLite and gold, keeps
-/// recent points bounded, and refuses to treat a schema-only gold file as empty coverage.
+/// The typed coverage reader returns series summaries from SQLite and keeps the recent
+/// points bounded.
 /// </summary>
-public class CoverageReaderTests : IClassFixture<AnalyticsParityFixture>
+public sealed class CoverageReaderTests : IDisposable
 {
-    private readonly AnalyticsParityFixture _fixture;
+    private readonly TempStore _store = new();
+    private readonly ILogger _logger = LogManager.CreateNullLogger();
 
-    public CoverageReaderTests(AnalyticsParityFixture fixture)
+    public void Dispose()
     {
-        _fixture = fixture;
-    }
-
-    private static string Key(CoverageRow row)
-        => string.Join('|', row.EntityCode, row.MetricCode, row.ObsCount, row.MinYear, row.MaxYear,
-            row.LatestVal, row.LatestYear, row.MinVal, row.MinValYear, row.MaxVal, row.MaxValYear);
-
-    [Fact]
-    public void SqliteAndGoldReturnTheSameCoverage()
-    {
-        var sqlite = new CoverageReader(_fixture.Factory).Read(5);
-        var gold = new CoverageReader(_fixture.Factory, _fixture.GoldTier).Read(5);
-
-        Assert.NotEmpty(sqlite);
-        Assert.Equal(sqlite.Select(Key), gold.Select(Key));
-        Assert.All(sqlite, row => Assert.True(row.RecentPoints.Count <= 5));
-        Assert.Contains(sqlite, row => row.RecentPoints.Count == 3);
+        (_logger as IDisposable)?.Dispose();
+        _store.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     [Fact]
-    public void SchemaOnlyGoldWithEmptySqliteThrows()
+    public async Task ReturnsCoverageWithBoundedRecentPoints()
     {
-        using var store = new TempStore();
-        var factory = new SqliteConnectionFactory(store.DatabasePath);
-        var logger = LogManager.CreateNullLogger();
-        try
-        {
-            Assert.True(new SchemaInitializer(factory, logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql")));
-            var gold = new GoldTier(store.PathFor("empty.duckdb"), Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), logger);
-            gold.EnsureSchema();
+        var factory = await SeededPipeline.CreateAsync(
+            _store,
+            Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql"),
+            Path.GetDirectoryName(TestPaths.ConfigFile("metrics.json"))!,
+            new[] { "gdp_usd" },
+            _logger);
 
-            var reader = new CoverageReader(factory, gold);
+        var rows = new CoverageReader(factory).Read(5);
 
-            var exception = Assert.Throws<InvalidOperationException>(() => reader.Read(5));
-            Assert.Contains("Gold exists but is not ready", exception.Message);
-        }
-        finally
-        {
-            (logger as IDisposable)?.Dispose();
-        }
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.True(row.RecentPoints.Count <= 5));
+        Assert.Contains(rows, row => row.RecentPoints.Count == 3);
     }
 }

@@ -8,8 +8,7 @@ public enum JobKind
     Init,
     Extract,
     Vectorize,
-    RunAll,
-    Rebuild
+    RunAll
 }
 
 public sealed record JobRequest(
@@ -18,8 +17,7 @@ public sealed record JobRequest(
     [property: JsonPropertyName("load_to_db")] bool LoadToDb,
     [property: JsonPropertyName("reembed")] bool Reembed,
     [property: JsonPropertyName("bronze")] bool Bronze = false,
-    [property: JsonPropertyName("silver")] bool Silver = false,
-    [property: JsonPropertyName("gold")] bool Gold = false);
+    [property: JsonPropertyName("silver")] bool Silver = false);
 
 public sealed record JobProgressUpdate(
     [property: JsonPropertyName("phase")] string Phase,

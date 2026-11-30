@@ -7,7 +7,6 @@ namespace EconData.Core.Configuration;
 public sealed record AppPaths(
     string Root,
     string SchemaPath,
-    string GoldSchemaPath,
     string SqliteVectorPath,
     string SqlitePath,
     string MetricsConfigPath,
@@ -24,7 +23,6 @@ public sealed record AppPaths(
         return new AppPaths(
             Root: root,
             SchemaPath: CliPaths.Resolve(root, "sql/sqlite/schema.sql"),
-            GoldSchemaPath: CliPaths.Resolve(root, "sql/duckdb/schema.sql"),
             SqliteVectorPath: CliPaths.Resolve(root, config.SqliteVecExtensionPath),
             SqlitePath: CliPaths.Resolve(root, config.SqlitePath),
             MetricsConfigPath: CliPaths.Resolve(root, config.MetricsConfigPath),

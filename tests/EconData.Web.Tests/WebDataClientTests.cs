@@ -27,9 +27,8 @@ public class WebDataClientTests : IDisposable
         Assert.True(new SchemaInitializer(factory, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql")));
         var lake = new LakePaths(_store.LakeRoot);
         lake.EnsureDirectories();
-        var gold = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
         var analytics = new AnalyticsService(factory);
-        var read = new WebReadModel(analytics, new LakeStatusService(lake, gold, _logger));
+        var read = new WebReadModel(analytics, new LakeStatusService(lake, _logger));
         return new WebDataClient(
             read,
             analytics,

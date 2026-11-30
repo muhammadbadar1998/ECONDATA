@@ -4,18 +4,8 @@ using NLog;
 
 namespace EconData.Core.Data;
 
-/// <summary>How a store binds statement parameters.</summary>
-public enum BulkWriteDialect
-{
-    /// <summary>SQLite: named <c>@p0_0</c> placeholders.</summary>
-    SqliteNamed,
-
-    /// <summary>DuckDB: positional <c>?</c> placeholders bound in order.</summary>
-    DuckDbPositional,
-}
-
 /// <summary>
-/// The single chunked <c>INSERT … ON CONFLICT</c> implementation shared by SQLite and gold.
+/// The single chunked <c>INSERT … ON CONFLICT</c> implementation for SQLite.
 /// Callers open the connection; this helper owns one transaction and splits large row sets
 /// so no statement exceeds <see cref="MaxParametersPerStatement"/> bound parameters.
 /// </summary>
@@ -30,7 +20,6 @@ public static class BulkUpsert
         IReadOnlyList<object?[]> rows,
         IReadOnlyList<string>? conflictColumns = null,
         IReadOnlyList<string>? updateColumns = null,
-        BulkWriteDialect dialect = BulkWriteDialect.SqliteNamed,
         ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(open);
@@ -50,7 +39,7 @@ public static class BulkUpsert
 
         using var connection = open();
         using var transaction = connection.BeginTransaction();
-        var total = ExecuteCore(connection, transaction, table, columns, rows, conflict, action, dialect);
+        var total = ExecuteCore(connection, transaction, table, columns, rows, conflict, action);
         transaction.Commit();
         logger?.Debug("Wrote {Count} row(s) into {Table} (conflict: {Conflict}).", total, table, conflict ?? "none");
         return total;
@@ -64,8 +53,7 @@ public static class BulkUpsert
         IReadOnlyList<string> columns,
         IReadOnlyList<object?[]> rows,
         IReadOnlyList<string>? conflictColumns = null,
-        IReadOnlyList<string>? updateColumns = null,
-        BulkWriteDialect dialect = BulkWriteDialect.SqliteNamed)
+        IReadOnlyList<string>? updateColumns = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
@@ -80,7 +68,7 @@ public static class BulkUpsert
         var action = updateColumns is { Count: > 0 }
             ? "DO UPDATE SET " + string.Join(", ", updateColumns.Select(c => $"{c} = excluded.{c}"))
             : "DO NOTHING";
-        return ExecuteCore(connection, transaction, table, columns, rows, conflict, action, dialect);
+        return ExecuteCore(connection, transaction, table, columns, rows, conflict, action);
     }
 
     private static int ExecuteCore(
@@ -90,8 +78,7 @@ public static class BulkUpsert
         IReadOnlyList<string> columns,
         IReadOnlyList<object?[]> rows,
         string? conflict,
-        string action,
-        BulkWriteDialect dialect)
+        string action)
     {
         var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
         var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Count);
@@ -118,16 +105,8 @@ public static class BulkUpsert
                     }
 
                     var parameter = command.CreateParameter();
-                    if (dialect == BulkWriteDialect.SqliteNamed)
-                    {
-                        parameter.ParameterName = $"@p{i}_{c}";
-                        sql.Append(parameter.ParameterName);
-                    }
-                    else
-                    {
-                        sql.Append('?');
-                    }
-
+                    parameter.ParameterName = $"@p{i}_{c}";
+                    sql.Append(parameter.ParameterName);
                     parameter.Value = rows[offset + i][c] ?? DBNull.Value;
                     command.Parameters.Add(parameter);
                 }

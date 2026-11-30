@@ -18,7 +18,6 @@ public class WebAppFixture : IAsyncLifetime
     private static readonly string[] DatabaseFileSuffixes = { "", "-wal", "-shm" };
 
     private readonly string _dbPath;
-    private readonly string _goldDir = Path.Combine(Path.GetTempPath(), "econdata-web-gold-" + Guid.NewGuid().ToString("N"));
     private readonly ILogger _logger = LogManager.CreateNullLogger();
     private WebApplicationFactory<Program>? _factory;
 
@@ -55,11 +54,6 @@ public class WebAppFixture : IAsyncLifetime
                 {
                     services.RemoveAll<SqliteConnectionFactory>();
                     services.AddSingleton(new SqliteConnectionFactory(_dbPath));
-                    services.RemoveAll<GoldTier>();
-                    services.AddSingleton(new GoldTier(
-                        Path.Combine(_goldDir, "econdata.duckdb"),
-                        Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
-                        _logger));
                 });
             });
 
@@ -78,11 +72,6 @@ public class WebAppFixture : IAsyncLifetime
             {
                 File.Delete(path);
             }
-        }
-
-        if (Directory.Exists(_goldDir))
-        {
-            Directory.Delete(_goldDir, recursive: true);
         }
 
         GC.SuppressFinalize(this);

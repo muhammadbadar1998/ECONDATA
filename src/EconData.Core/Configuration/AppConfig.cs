@@ -20,7 +20,6 @@ public sealed class AppConfig
     public const string DefaultLlmBaseUrl = "http://127.0.0.1:11434/v1";
     public const string DefaultLlmModel = "qwen2.5:7b-instruct";
     public const string DefaultDbNomicsBaseUrl = "https://api.db.nomics.world/v22";
-    public const string DefaultServingStore = "auto";
 
     public static string DefaultSqliteVecExtensionPath { get; } = ComputeSqliteVecExtensionPath();
 
@@ -48,7 +47,6 @@ public sealed class AppConfig
     public int RagContextMaxChars { get; init; } = 12000;
     public int LlmMaxTokens { get; init; } = 1024;
     public string LogLevel { get; init; } = "INFO";
-    public ServingStore ServingStore { get; init; } = ServingStores.Parse(DefaultServingStore);
 
     public static AppConfig FromConfiguration(IConfiguration configuration)
     {
@@ -79,7 +77,6 @@ public sealed class AppConfig
             RagContextMaxChars = GetInt(configuration, "RAG_CONTEXT_MAX_CHARS", 12000),
             LlmMaxTokens = GetInt(configuration, "LLM_MAX_TOKENS", 1024),
             LogLevel = (configuration["LOG_LEVEL"] ?? "INFO").ToUpperInvariant(),
-            ServingStore = ServingStores.Parse(configuration["ECONDATA_SERVING_STORE"] ?? DefaultServingStore),
         };
     }
 

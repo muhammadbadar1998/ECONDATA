@@ -5,8 +5,8 @@
 `ECONDATA` is a **C# 15 / .NET 11** ETL, analytics, and chat service. The pipeline
 extracts normalized macro-economic series from the DBnomics REST API, transforms
 them (entity resolution, typed dates, unit normalization, dedupe), and performs
-idempotent bulk UPSERTs into a **local SQLite** database (`dbe_*` schema) or a
-DuckDB gold tier. Chat is **tool-first**: objective questions run fixed,
+idempotent bulk UPSERTs into a **local SQLite** database (`dbe_*` schema), with an
+optional bronze/silver Parquet staging lake. Chat is **tool-first**: objective questions run fixed,
 parameterized queries; an optional semantic layer embeds metric/entity/series
 summaries for explanatory questions (read-only).
 
@@ -83,8 +83,8 @@ dotnet run --project src/EconData.Web    # http://127.0.0.1:5000
 ### Web DI and services
 
 `Program.cs` is the composition root. `AppPaths.Resolve(root, config)` computes every
-path once (schema, gold schema, sqlite-vec, database, metrics/entities, output, dashboard,
-lake); DI registers them plus one `GoldTier` that both analytics and the vectorizer share.
+path once (schema, sqlite-vec, database, metrics/entities, output, dashboard, lake); DI
+registers them and constructs `AnalyticsService`, `LakeStatusService`, and `Vectorizer`.
 
 Interactive pages do not call the public API. They inject `WebDataClient`, which delegates
 to `WebReadModel`, `AnalyticsService`, `MetricsCatalog`, `DashboardLayoutStore`,
@@ -172,7 +172,7 @@ Layouts persist to `output/dashboards.json`:
 | :--- | :--- |
 | UI unstyled / charts missing | Verify `wwwroot/vendor/**` exists and `App.razor` uses the `vendor/` paths |
 | `sqlite-vec` fails to load | The exception names the resolved path and `ECONDATA_SQLITE_VEC_PATH`; restore `native/sqlite-vec/<rid>/vec0.*` or point the env var at it. `init-db` and `doctor` report this without crashing. |
-| Doctor says gold observations differ | Rebuild the tier (`lake rebuild`) or re-import (`lake import-from-sqlite --write-silver`) before serving analytics from gold. |
+| Doctor warns the Parquet tiers are missing | Run `extract --metrics all --db --bronze --silver` (staging is optional; SQLite serves analytics). |
 | Dashboard resets to defaults | Check write access to `output/`; a corrupt layout is quarantined as `.corrupt-<utc>.bak` and the Builder asks for acknowledgment before autosaving |
 | Job start returns `409` | Another job is running; wait or cancel it on `/runner` |
 | No live logs | Confirm the NLog target is registered via `LoggingSetup.Build`/`AddNLog` in `Program.cs` |
@@ -193,8 +193,7 @@ compiled defaults below apply.
 | :--- | :--- | :--- |
 | `ECONDATA_SQLITE_PATH` | `./output/econdata.db` | SQLite database file |
 | `OUTPUT_DIR` | `./output` | Log directory |
-| `ECONDATA_LAKE_DIR` | `./output/lake` | Medallion lake root (bronze/silver/gold) |
-| `ECONDATA_SERVING_STORE` | `auto` | Where structured analytics read: `auto` (gold if present, else SQLite), `gold` (fail fast if missing), `sqlite` (force SQLite). Chat/vectors always use SQLite |
+| `ECONDATA_LAKE_DIR` | `./output/lake` | Parquet lake root (bronze/silver) |
 | `ECONDATA_SQLITE_VEC_PATH` | `./native/sqlite-vec/<rid>/vec0.{dll,so,dylib}` | sqlite-vec extension |
 | `CONFIG_PATH` | `./config/metrics.json` | Metric catalog |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` | Entity/alias/membership seed |
@@ -237,9 +236,10 @@ bypassing the read-through cache, so cold query cost is measured instead of seri
 The report also covers growth, ranking, correlation, unfiltered snapshot, and filtered
 entity search.
 
-## Medallion lake
+## Parquet staging lake
 
-Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):
+Data can be staged as bronze → silver (`src/EconData.Core/Lake/`); SQLite is the sole
+serving store:
 
 | Tier | Class | Storage | Semantics |
 | :--- | :--- | :--- | :--- |
@@ -251,32 +251,10 @@ place (the silver `.count` sidecar is written after the move), so an interrupted
 crash leaves the previous partition readable. `lake status` calls
 `BronzeTier.RowCountsAsync`/`SilverTier.RowCountsAsync`, which catch an unreadable
 partition, log a warning naming the metric, and continue rather than failing the page.
-| Gold | `GoldTier` | `gold/econdata.duckdb` | DuckDB `dbe_*` tables + views; chunked `ON CONFLICT` upserts |
-
-`PipelineRunner.RunAsync(metrics, loadToDb, PipelineTiers?)` drives all three with
-four section banners (Setup / per-metric Extract→Bronze→Silver / Gold / Audit). With no
-`PipelineTiers` the runner keeps the pre-lake contract: SQLite only, lake untouched.
-
-`GoldRebuilder` validates a staged rebuild by reading `COUNT(*)` per metric back from the
-staged DuckDB file (not the attempted upsert count), so a gold-side dedupe or drop blocks
-the swap. `GoldTier.ImportFromSqlite` compares natural-key sets and per-table value
-checksums (observation `val`/`raw_val`, derived `val`/`member_count`/`covered_count`);
-a value mismatch returns `IsMatch = false` and never replaces live gold.
-
-DuckDB constraints that shaped the implementation:
-
-- Surrogate ids use `CREATE SEQUENCE` + `DEFAULT nextval(...)`; DuckDB's
-  `INTEGER PRIMARY KEY` is **not** auto-increment.
-- All view columns must be qualified — DuckDB rejects ambiguous references that
-  SQLite resolved silently.
-- `DuckDB.NET` binds **only positional `?`** placeholders and has no
-  `AddWithValue`; use `new DuckDBParameter { Value = ... }`.
-- No `FOREIGN KEY` constraints: DuckDB's `ON CONFLICT` rewrites rows, which trips FK
-  checks on an idempotent re-seed. Natural `UNIQUE` keys provide the stability.
-- `strftime` needs a real temporal type, so `VARCHAR` dates are cast first.
-
-`AnalyticsService` reads gold through `GoldTier.OpenReadOnly()` when the gold file
-exists and falls back to SQLite otherwise, so the `/api/*` JSON contract is unchanged.
+`PipelineRunner.RunAsync(metrics, loadToDb, PipelineTiers?)` drives the bronze/silver
+staging tiers. With no `PipelineTiers` the runner writes SQLite only and leaves the lake
+untouched. `AnalyticsService` always reads SQLite (read-only), so the `/api/*` JSON
+contract is unchanged.
 
 ## Logging
 
@@ -296,7 +274,7 @@ A read-only assistant. `ChatOrchestrator` classifies each question as **objectiv
 
 | Question | Path | Source of truth |
 | :--- | :--- | :--- |
-| Values, latest/earliest, comparisons, rankings, catalog lists | Tool calls | Gold or SQLite analytics |
+| Values, latest/earliest, comparisons, rankings, catalog lists | Tool calls | SQLite analytics |
 | Definitions, explanations, "why"/"how" | RAG | `dbe_embeddings` documents |
 
 Intent classification is an LLM call that must return `{"intent":"objective"}` or
@@ -386,10 +364,9 @@ directory from the matching sqlite-vec release asset (see `native/sqlite-vec/REA
 
 ## Derived aggregates
 
-Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts; `GetSeriesForEntities` also labels derived rows. Ordering is deterministic across engines: series and rankings break ties on `entity_code`, `source_kind`, `end_date`, then `id` (the latest-series CTE already breaks on `start_date`/`end_date`/raw-first/`id`).
+Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts; `GetSeriesForEntities` also labels derived rows. Ordering is deterministic: series and rankings break ties on `entity_code`, `source_kind`, `end_date`, then `id` (the latest-series CTE already breaks on `start_date`/`end_date`/raw-first/`id`).
 
-`AggregationSql` is the single 50%-coverage CTE; SQLite `DerivedAggregator` and
-`GoldTier.Aggregate` both execute it. Growth, ranking, and correlation read
+`AggregationSql` is the single 50%-coverage CTE executed by SQLite `DerivedAggregator`. Growth, ranking, and correlation read
 `v_observations_all` and therefore include derived aggregate entities; ranking filters
 inactive/aggregate/placeholder entities and freshness stays raw-only. The latest snapshot
 uses `ROW_NUMBER` with raw preferred over derived at the newest period, so one series yields

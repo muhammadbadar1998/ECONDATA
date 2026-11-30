@@ -50,7 +50,7 @@ else
     <div class="card">
         <div class="card-body">
             <div class="d-flex gap-3 flex-wrap align-items-center">
-                @foreach (var tier in new[] { _lake.Bronze, _lake.Silver, _lake.Gold })
+                @foreach (var tier in new[] { _lake.Bronze, _lake.Silver })
                 {
                     <span class="badge @(tier.Present ? "bg-success" : "bg-secondary")" data-tier="@tier.Tier">
                         @tier.Tier: @(tier.Present ? $"{tier.Rows:N0} rows" : "not built")
@@ -58,7 +58,7 @@ else
                 }
             </div>
             <p class="mt-2 mb-0 text-muted">
-                Newest: @(_lake.Gold.Newest ?? _lake.Silver.Newest ?? _lake.Bronze.Newest ?? "-")
+                Newest: @(_lake.Silver.Newest ?? _lake.Bronze.Newest ?? "-")
                 &middot; <a href="lake">Open Lake page</a>
             </p>
         </div>

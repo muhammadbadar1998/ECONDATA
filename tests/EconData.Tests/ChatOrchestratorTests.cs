@@ -27,7 +27,7 @@ public class ChatOrchestratorTests : IDisposable
         _sqlite = new SqliteConnectionFactory(Path.Combine(_dir, "econdata.db"));
         new SchemaInitializer(_sqlite, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql/sqlite/schema.sql"));
         Seed();
-        _analytics = new AnalyticsService(_sqlite, gold: null, ServingStore.Sqlite);
+        _analytics = new AnalyticsService(_sqlite);
         _catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
         _seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
     }

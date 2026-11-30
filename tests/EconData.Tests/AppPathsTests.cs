@@ -22,7 +22,6 @@ public class AppPathsTests
 
         Assert.Equal(root, paths.Root);
         Assert.Equal(Path.Combine(root, "sql", "sqlite", "schema.sql"), paths.SchemaPath);
-        Assert.Equal(Path.Combine(root, "sql", "duckdb", "schema.sql"), paths.GoldSchemaPath);
         Assert.Equal(Path.Combine(root, "out"), paths.OutputDir);
         Assert.Equal(Path.Combine(root, "out", "dashboards.json"), paths.DashboardPath);
         Assert.Equal(Path.Combine(root, "db", "econdata.db"), paths.SqlitePath);

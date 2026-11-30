@@ -1,6 +1,6 @@
 # EconData — Architecture & Codebase Explainer
 
-Developer/architecture manual for the .NET 11 + SQLite/DuckDB implementation of the
+Developer/architecture manual for the .NET 11 + SQLite implementation of the
 Global Economic Data Extraction Pipeline.
 
 ---
@@ -11,13 +11,11 @@ Global Economic Data Extraction Pipeline.
 | :--- | :--- |
 | Build | `dotnet build EconData.slnx` |
 | Init SQLite schema | `dotnet run --project src/EconData.Cli -- init-db` |
-| Init gold schema | `dotnet run --project src/EconData.Cli -- lake init` |
 | Check schema | `dotnet run --project src/EconData.Cli -- check-db` |
 | Readiness check | `dotnet run --project src/EconData.Cli -- doctor` |
 | Full pipeline into SQLite | `dotnet run --project src/EconData.Cli -- extract --metrics all --db` |
-| Full pipeline into the lake | `dotnet run --project src/EconData.Cli -- extract --metrics all --bronze --silver --gold` |
-| Lake status / rebuild | `dotnet run --project src/EconData.Cli -- lake status` · `... lake rebuild` |
-| Backfill gold from SQLite | `dotnet run --project src/EconData.Cli -- lake import-from-sqlite` |
+| Full pipeline into SQLite + Parquet | `dotnet run --project src/EconData.Cli -- extract --metrics all --db --bronze --silver` |
+| Lake status | `dotnet run --project src/EconData.Cli -- lake status` |
 | Vectorize catalog | `dotnet run --project src/EconData.Cli -- vectorize` |
 | Ask a question | `dotnet run --project src/EconData.Cli -- chat --question "..."` |
 | Tests | `dotnet test EconData.slnx` |
@@ -35,10 +33,9 @@ config/
   entities.json                # canonical entities + aliases + memberships
   appsettings.example.json     # template; copy to appsettings.json (gitignored, may hold API keys)
 sql/sqlite/schema.sql          # normalized SQLite DDL + views
-sql/duckdb/schema.sql          # DuckDB gold DDL + views
 native/sqlite-vec/             # vendored sqlite-vec loadable extension (v0.1.9)
 src/EconData.Core/             # class library: all domain + services
-src/EconData.Core/Lake/        # bronze/silver Parquet + DuckDB gold
+src/EconData.Core/Lake/        # bronze/silver Parquet staging
 src/EconData.Cli/              # console app: command dispatch (Program.cs)
 tests/EconData.Tests/          # xUnit tests
 output/                        # econdata.db, lake/, logs (gitignored)
@@ -66,10 +63,10 @@ output/                        # econdata.db, lake/, logs (gitignored)
 ## Idempotent UPSERT strategy
 
 The pipeline is safe for recurring runs; it never wipes existing data and
-incrementally upserts via `ON CONFLICT` clauses keyed on stable natural keys. SQLite and
-DuckDB share one chunked implementation (`Data/BulkUpsert`) with a named/positional dialect,
-one registry-row builder (`Data/RegistryRows`), one code→id loader (`Data/CodeMap`), and one
-derived-aggregation CTE (`Aggregation/AggregationSql`).
+incrementally upserts via `ON CONFLICT` clauses keyed on stable natural keys. One chunked
+implementation (`Data/BulkUpsert`), one registry-row builder (`Data/RegistryRows`), one
+code→id loader (`Data/CodeMap`), and one derived-aggregation CTE
+(`Aggregation/AggregationSql`) serve SQLite.
 
 - `dbe_observations` dedupe key: `(metric_id, entity_id, start_date, end_date)`
   (`DO UPDATE` on `val`, `raw_val`, `unit`, `period_str`, `extracted_at`).
@@ -77,15 +74,7 @@ derived-aggregation CTE (`Aggregation/AggregationSql`).
   `dbe_metric_synonyms`, `dbe_sources`, `dbe_entity_membership`) are upserted from
   `config/entities.json` + `config/metrics.json`.
 - Unknown provider codes are registered deterministically (never fabricated names).
-- Bulk upserts are chunked to stay under the bound-parameter limit of the target store
-  (SQLite **and** DuckDB).
-- Gold (DuckDB) uses the same natural keys but binds **positional `?`** parameters and
-  declares no `FOREIGN KEY` constraints — DuckDB's `ON CONFLICT` rewrite trips them.
-  Stale rows are reconciled with `lake rebuild` (temporary file, validate, swap), never
-  with `DELETE`. Validation reads `COUNT(*)` per metric back from the staged DuckDB file,
-  so a gold-side dedupe or drop cannot pass on an attempted-row count. `lake
-  import-from-sqlite` additionally compares per-table value checksums (observation and
-  derived payloads), and any mismatch leaves the live gold untouched.
+- Bulk upserts are chunked to stay under the SQLite bound-parameter limit.
 - Bronze and silver Parquet partitions are written to a sibling temporary file and
   atomically moved into place; the silver `.count` sidecar follows the move. An
   interrupted write therefore leaves the previous partition intact, and `lake status`
@@ -220,21 +209,16 @@ Aliases, memberships, and metric synonyms are reconciled with config on every se
 absent from the catalog are deleted in the same transaction); entities, metrics, and sources
 remain append-only to protect observation foreign keys.
 Auto-registered entities are written in the same SQLite transaction as their observations,
-so a failed observation write leaves no orphan entity rows. Gold rebuild/import sweeps
-abandoned `econdata.rebuild.*` / `.econdata-import-*` stage files older than an hour before
-starting.
+so a failed observation write leaves no orphan entity rows.
 
 ---
 
-## Serving model (SQLite vs DuckDB gold)
+## Serving model (SQLite only)
 
-`ECONDATA_SERVING_STORE` selects where **structured analytics** read:
-
-| Value | Behaviour |
-| :--- | :--- |
-| `auto` (default) | Gold when `output/lake/gold/econdata.duckdb` is ready (schema + at least one observation), else SQLite |
-| `gold` | Gold only; fail fast if it is missing |
-| `sqlite` | SQLite only, even when gold exists |
+`output/econdata.db` is the single structured serving store. Analytics, chat tool calls,
+the vectorizer, and the dashboard all read it, and derived aggregates are written back to
+it. There is no serving-mode switch; analytics opens the database read-only. The optional
+lake is Parquet staging only (bronze/silver) and is never queried by the serving path.
 
 The unfiltered snapshot first limits the entity/metric pairs with index probes and ranks
 only those; entity search computes alias/observation counts only for the limited entity
@@ -243,11 +227,8 @@ set, so neither query scans the full observation tables.
 Backend HTTP clients use a `SocketsHttpHandler` with a five-minute
 `PooledConnectionLifetime`, so provider connection pools rotate without changing callers.
 
-SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
-regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived
-aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`). Structured analytics
-return the same `source_kind` labels and deterministic ordering on both engines: series
-and rankings break value/date ties on `entity_code`, `source_kind`, `end_date`, then `id`.
+Structured analytics break value/date ties on `entity_code`, `source_kind`, `end_date`,
+then `id` for deterministic ordering.
 
 ## Semantic catalog & vector search
 

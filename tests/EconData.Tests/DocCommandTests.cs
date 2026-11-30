@@ -14,7 +14,6 @@ public class DocCommandTests
     private static readonly string[] Docs =
     [
         "README.md",
-        "CHANGELOG.md",
         "EXPLAINER.md",
         "AGENTS.md",
         Path.Combine("docs", "DEPLOY.md"),
@@ -86,7 +85,7 @@ public class DocCommandTests
     public void GuardAcceptsDocumentedInvocations()
     {
         Assert.Empty(FindUnknown("dotnet run --project src/EconData.Cli -c Release -- extract --metrics all --db"));
-        Assert.Empty(FindUnknown("dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver"));
+        Assert.Empty(FindUnknown("dotnet run --project src/EconData.Cli -- lake status"));
         Assert.Empty(FindUnknown("dotnet run --project src/EconData.Cli -- backup --to out.db"));
     }
 
@@ -119,16 +118,13 @@ public class DocCommandTests
     public void LakeCommandsExposeOrderAndUsage()
     {
         Assert.Equal(LakeCommands.Order, LakeCommands.All.ToList());
-        Assert.Equal("init|status|build-gold|rebuild|import-from-sqlite", LakeCommands.Usage);
+        Assert.Equal("status", LakeCommands.Usage);
     }
 
     [Fact]
     public void LakeCommands_ContainsImplementedSubcommands()
     {
-        Assert.Contains("init", LakeCommands.All);
         Assert.Contains("status", LakeCommands.All);
-        Assert.Contains("build-gold", LakeCommands.All);
-        Assert.Contains("rebuild", LakeCommands.All);
-        Assert.Contains("import-from-sqlite", LakeCommands.All);
+        Assert.Single(LakeCommands.All);
     }
 }

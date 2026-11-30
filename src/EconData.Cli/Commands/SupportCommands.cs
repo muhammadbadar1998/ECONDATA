@@ -45,7 +45,7 @@ internal static partial class Program
 
     private static readonly HashSet<string> BooleanFlags = new(StringComparer.OrdinalIgnoreCase)
     {
-        "db", "bronze", "silver", "gold", "reembed", "show-sources", "write-silver", "dry-run",
+        "db", "bronze", "silver", "reembed", "show-sources", "dry-run",
     };
 
     private static readonly Dictionary<string, (HashSet<string> Allowed, HashSet<string> Required)> CommandSpecs =
@@ -55,8 +55,8 @@ internal static partial class Program
             ["check-db"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
             ["backup"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }),
             ["doctor"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
-            ["extract"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics", "db", "bronze", "silver", "gold", "dry-run", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics" }),
-            ["lake"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "write-silver", "dry-run" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["extract"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics", "db", "bronze", "silver", "dry-run", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics" }),
+            ["lake"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
             ["vectorize"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reembed", "recent-points", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
             ["chat"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "k", "show-sources", "system", "question" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
         };
@@ -138,14 +138,13 @@ internal static partial class Program
                 CliCommands.Backup => "Copy the SQLite database to --to PATH",
                 CliCommands.Doctor => "Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)",
                 CliCommands.Extract => "Run the extract/transform/load pipeline",
-                CliCommands.Lake => "Initialize/status/build/rebuild/import lake tiers",
+                CliCommands.Lake => "Show bronze/silver Parquet tier state",
                 CliCommands.Vectorize => "Build/refresh the semantic catalog",
                 CliCommands.Chat => "Ask the catalog",
                 _ => string.Empty,
             };
             output.WriteLine($"  {usage,-36} {description}");
         }
-
         output.WriteLine();
         output.WriteLine("Common options: --config PATH --db-path PATH --entities PATH --vec PATH --output-dir DIR --lake-dir DIR --schema PATH");
         output.WriteLine($"Defaults: config={AppConfig.DefaultMetricsConfigPath}, db={AppConfig.DefaultSqlitePath}, output={AppConfig.DefaultOutputDir}");

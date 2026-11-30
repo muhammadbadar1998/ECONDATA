@@ -95,6 +95,12 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void GetSeriesForEntities_EmptyEntityList_ReturnsEmpty()
+    {
+        Assert.Empty(_analytics.GetSeriesForEntities("gdp_usd", Array.Empty<string>()));
+    }
+
+    [Fact]
     public void GetSeriesForEntities_ReturnsPointsForEachEntity()
     {
         var series = _analytics.GetSeriesForEntities("gdp_usd", new[] { "USA", "DEU" });
@@ -427,21 +433,194 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
-    public void GetCorrelation_ReturnsEmptySingleAndMultiPointResults()
+    public void Correlation_EmptyWhenNoSharedEntity()
     {
         Assert.Empty(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+    }
 
-        Assert.Single(_analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01"));
+    [Fact]
+    public void Correlation_NullWhenOneEntity()
+    {
+        ResetObservations();
+        InsertPair("USA", "gdp_usd", 10);
+        InsertPair("USA", "population", 100);
 
-        InsertObservation("DEU", "gdp_usd", 2024, 10);
-        InsertObservation("DEU", "population", 2024, 100);
-        InsertObservation("USA", "population", 2024, 3000);
-        InsertObservation("FRA", "gdp_usd", 2024, 20);
-        InsertObservation("FRA", "population", 2024, 200);
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
 
-        var correlation = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
-        Assert.Equal(3, correlation.N);
-        Assert.Equal(1.0, correlation.Correlation, 6);
+        Assert.Equal(1, result.N);
+        Assert.Null(result.Correlation);
+    }
+
+    [Fact]
+    public void Correlation_SameMetricOneEntity_IsUndefined()
+    {
+        ResetObservations();
+        InsertPair("USA", "gdp_usd", 10);
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01"));
+
+        Assert.Equal(1, result.N);
+        Assert.Null(result.Correlation);
+    }
+
+    [Fact]
+    public void Correlation_NullWhenTwoEntities()
+    {
+        ResetObservations();
+        foreach (var (entity, x, y) in new[] { ("USA", 1.0, 10.0), ("DEU", 2.0, 20.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", y);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(2, result.N);
+        Assert.Null(result.Correlation);
+    }
+
+    [Fact]
+    public void Correlation_ProportionalPoints_IsOne()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 1.0), ("DEU", 2.0), ("FRA", 3.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", x * 10);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(1.0, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_DescendingCollinear_IsMinusOne()
+    {
+        ResetObservations();
+        foreach (var (entity, x, y) in new[] { ("USA", 1.0, 30.0), ("DEU", 2.0, 20.0), ("FRA", 3.0, 10.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", y);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(-1.0, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_FivePoints_UsesRealCoefficient()
+    {
+        ResetObservations();
+        var entities = new[] { "USA", "DEU", "FRA", "JPN", "GBR" };
+        var x = new[] { 1.0, 2.0, 3.0, 4.0, 5.0 };
+        var y = new[] { 2.0, 1.0, 4.0, 3.0, 5.0 };
+        for (var i = 0; i < entities.Length; i++)
+        {
+            InsertPair(entities[i], "gdp_usd", x[i]);
+            InsertPair(entities[i], "population", y[i]);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(5, result.N);
+        Assert.Equal(0.8, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_NullWhenZeroVariance()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 1.0), ("DEU", 2.0), ("FRA", 3.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", 10.0);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Null(result.Correlation);
+    }
+
+    [Fact]
+    public void Correlation_DeduplicatesByLatestEndDate()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 10.0), ("DEU", 20.0), ("FRA", 30.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", x * 10);
+        }
+
+        // A stale duplicate for USA; the latest end_date (10) must win.
+        InsertRaw("USA", "gdp_usd", "2024-01-01", "2024-06-30", 999);
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(1.0, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_ExcludesAggregateEntities()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 1.0), ("DEU", 2.0), ("FRA", 3.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", x * 10);
+        }
+
+        InsertPair("WLD", "gdp_usd", 1000);
+        InsertPair("WLD", "population", 1);
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(1.0, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_ExcludesInactiveAndPlaceholderEntities()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 1.0), ("DEU", 2.0), ("FRA", 3.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+            InsertPair(entity, "population", x * 10);
+        }
+
+        InsertPair("CHN", "gdp_usd", 1000);
+        InsertPair("CHN", "population", 1);
+        SetEntityActive("CHN", active: false);
+
+        InsertPair("JPN", "gdp_usd", 1000);
+        InsertPair("JPN", "population", 1);
+        MakePlaceholder("JPN");
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(1.0, result.Correlation!.Value, 6);
+    }
+
+    [Fact]
+    public void Correlation_SameMetricThreeEntitiesWithVariance_IsOne()
+    {
+        ResetObservations();
+        foreach (var (entity, x) in new[] { ("USA", 1.0), ("DEU", 2.0), ("FRA", 3.0) })
+        {
+            InsertPair(entity, "gdp_usd", x);
+        }
+
+        var result = Assert.Single(_analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01"));
+
+        Assert.Equal(3, result.N);
+        Assert.Equal(1.0, result.Correlation!.Value, 6);
     }
 
     private void InsertObservation(string entityCode, string metricCode, int year, double value)
@@ -574,28 +753,68 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Equal(3, gdp.RowCount);
     }
 
-    [Fact]
-    public void Correlation_SinglePairReturnsOne()
+    private void ResetObservations()
     {
-        InsertObservation("DEU", "gdp_usd", 2024, 10);
-        InsertObservation("DEU", "population", 2024, 100);
-
-        var correlation = Assert.Single(_analytics.GetCorrelation("gdp_usd", "population", "2024-01-01"));
-
-        Assert.Equal(1, correlation.N);
-        Assert.Equal(1.0, correlation.Correlation);
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dbe_observations;";
+        command.ExecuteNonQuery();
     }
 
-    [Fact]
-    public void Correlation_ReturnsCorrelationForSameMetric()
-    {
-        var corr = _analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01");
+    private void InsertPair(string entityCode, string metricCode, double value)
+        => InsertRaw(entityCode, metricCode, "2024-01-01", "2024-12-31", value);
 
-        Assert.Single(corr);
-        Assert.Equal("gdp_usd", corr[0].MetricCode1);
-        Assert.Equal("gdp_usd", corr[0].MetricCode2);
-        Assert.Equal("2024-01-01", corr[0].Period);
-        Assert.Equal(2, corr[0].N);
-        Assert.Equal(1.0, corr[0].Correlation);
+    private void InsertRaw(string entityCode, string metricCode, string start, string end, double value)
+    {
+        EnsureSource(metricCode);
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val)
+            SELECT m.metric_id, e.entity_id, s.source_id, @start, @end, @value
+            FROM dbe_metrics m, dbe_entities e, dbe_sources s
+            WHERE m.metric_code = @metric AND e.entity_code = @entity
+              AND s.metric_id = m.metric_id AND s.provider = 'TEST'
+            ON CONFLICT (metric_id, entity_id, start_date, end_date) DO UPDATE SET val = excluded.val;
+            """;
+        command.Parameters.AddWithValue("@start", start);
+        command.Parameters.AddWithValue("@end", end);
+        command.Parameters.AddWithValue("@value", value);
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.Parameters.AddWithValue("@entity", entityCode);
+        command.ExecuteNonQuery();
+    }
+
+    private void EnsureSource(string metricCode)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_sources (provider, dataset, indicator_code, metric_id, dimension_key, entity_scope)
+            SELECT 'TEST', 'TEST', @metric, m.metric_id, '{}', 'test'
+            FROM dbe_metrics m WHERE m.metric_code = @metric
+            ON CONFLICT (provider, dataset, indicator_code) DO NOTHING;
+            """;
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.ExecuteNonQuery();
+    }
+
+    private void SetEntityActive(string entityCode, bool active)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE dbe_entities SET is_active = @active WHERE entity_code = @entity;";
+        command.Parameters.AddWithValue("@active", active ? 1 : 0);
+        command.Parameters.AddWithValue("@entity", entityCode);
+        command.ExecuteNonQuery();
+    }
+
+    private void MakePlaceholder(string entityCode)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE dbe_entities SET entity_name = entity_code WHERE entity_code = @entity;";
+        command.Parameters.AddWithValue("@entity", entityCode);
+        command.ExecuteNonQuery();
     }
 }

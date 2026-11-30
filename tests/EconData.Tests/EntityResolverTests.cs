@@ -66,6 +66,27 @@ public class EntityResolverTests
     }
 
     [Fact]
+    public void MissingRegistryTables_TreatsAliasLookupAsUnresolved()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-alias-empty-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            File.WriteAllBytes(path, Array.Empty<byte>());
+            var resolver = new EntityResolver(Load(), new SqliteConnectionFactory(path), LogManager.CreateNullLogger());
+
+            // The registry table is absent; the fallback ISO-3 heuristic still resolves WB codes.
+            Assert.Equal("QQQ", resolver.ResolveCode("WB", "QQQ"));
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                if (File.Exists(path + suffix)) File.Delete(path + suffix);
+            }
+        }
+    }
+
+    [Fact]
     public void RegisterUnknown_ExistingCanonicalKeepsCuratedName()
     {
         var resolver = CreateResolver();

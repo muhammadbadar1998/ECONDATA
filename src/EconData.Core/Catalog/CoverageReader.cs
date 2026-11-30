@@ -1,7 +1,5 @@
-using System.Data.Common;
 using System.Globalization;
 using EconData.Core.Data;
-using EconData.Core.Lake;
 
 namespace EconData.Core.Catalog;
 
@@ -27,9 +25,9 @@ public sealed record CoverageRow(
 public sealed record CoveragePoint(int Year, double Value);
 
 /// <summary>
-/// Reads the entity/metric coverage summaries that become vector documents. One SQL shape
-/// runs on SQLite and DuckDB; rows are streamed in series order so only one series is
-/// buffered at a time instead of materialising every observation.
+/// Reads the entity/metric coverage summaries that become vector documents from SQLite.
+/// Rows are streamed in series order so only one series is buffered at a time instead of
+/// materialising every observation.
 /// </summary>
 public sealed class CoverageReader
 {
@@ -45,32 +43,19 @@ public sealed class CoverageReader
         """;
 
     private readonly SqliteConnectionFactory _factory;
-    private readonly GoldTier? _gold;
 
-    public CoverageReader(SqliteConnectionFactory factory, GoldTier? gold = null)
+    public CoverageReader(SqliteConnectionFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _factory = factory;
-        _gold = gold;
     }
 
     public IReadOnlyList<CoverageRow> Read(int recentPoints)
-    {
-        var useGold = _gold is not null && _gold.IsReady;
-        var rows = ReadRows(useGold, Math.Max(1, recentPoints));
-        if (!useGold && rows.Count == 0 && _gold is not null && _gold.Exists)
-        {
-            throw new InvalidOperationException(
-                "Gold exists but is not ready, and SQLite has no observations. " +
-                "Run `lake build-gold` or `lake import-from-sqlite` before rebuilding the vector catalog.");
-        }
+        => ReadRows(Math.Max(1, recentPoints));
 
-        return rows;
-    }
-
-    private List<CoverageRow> ReadRows(bool useGold, int recentPoints)
+    private List<CoverageRow> ReadRows(int recentPoints)
     {
-        using var connection = useGold ? (DbConnection)_gold!.OpenReadOnly() : _factory.Open();
+        using var connection = _factory.Open();
         using var command = connection.CreateCommand();
         command.CommandText = Sql;
         using var reader = command.ExecuteReader();

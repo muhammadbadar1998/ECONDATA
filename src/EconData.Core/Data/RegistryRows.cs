@@ -3,8 +3,8 @@ using EconData.Core.Entities;
 namespace EconData.Core.Data;
 
 /// <summary>
-/// Row builders shared by the SQLite loader and the DuckDB gold tier. Both stores have the
-/// same registry columns; keeping the projection here means a column change is made once.
+/// Row builders for the registry tables. Keeping the projection here means a column change
+/// is made once.
 /// </summary>
 public static class RegistryRows
 {

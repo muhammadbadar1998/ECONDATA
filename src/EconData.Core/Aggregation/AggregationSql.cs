@@ -1,7 +1,7 @@
 namespace EconData.Core.Aggregation;
 
 /// <summary>
-/// The single derived-aggregation query shared by SQLite and DuckDB. Produces one row per
+/// The single derived-aggregation query. Produces one row per
 /// (aggregate entity, start_date, end_date) bucket that covers at least half of the
 /// contributing members, together with the member count and covered count.
 /// </summary>

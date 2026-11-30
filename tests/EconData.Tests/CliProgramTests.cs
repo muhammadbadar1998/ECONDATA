@@ -98,7 +98,7 @@ public class CliProgramTests : IDisposable
             Assert.Contains(command, text, StringComparison.Ordinal);
         }
 
-        foreach (var subcommand in new[] { "init", "status", "build-gold", "rebuild", "import-from-sqlite" })
+        foreach (var subcommand in EconData.Core.Cli.LakeCommands.Order)
         {
             Assert.Contains(subcommand, text, StringComparison.Ordinal);
         }
@@ -232,32 +232,28 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
-    public async Task LakeInit_ThenStatus_Succeeds()
+    public async Task LakeStatus_SucceedsAndReportsParquetTiers()
     {
-        Assert.Equal(0, await Run(Paths("lake", "init")));
-        var lake = LakePaths.Resolve(TestPaths.RepoRoot, Path.Combine(_outputDir, "lake"));
-        Assert.True(File.Exists(lake.GoldPath));
-
         var exit = await Run(Paths("lake", "status"), out var output, out _);
 
         Assert.Equal(0, exit);
         Assert.Contains("Lake:", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("gold", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("bronze", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("silver", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("SQLite", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task LakeBuildGold_WithoutSilver_FailsAndLeavesNoGoldFile()
+    public async Task LakeBuildGold_IsRemoved()
     {
-        var exit = await Run(Paths("lake", "build-gold"), out _, out var error);
+        var exit = await Run(Paths("lake", "build-gold"), out var output, out _);
 
         Assert.Equal(1, exit);
-        Assert.Contains("No silver partitions", error.ToString(), StringComparison.Ordinal);
-        var lake = LakePaths.Resolve(TestPaths.RepoRoot, Path.Combine(_outputDir, "lake"));
-        Assert.False(File.Exists(lake.GoldPath));
+        Assert.Contains("Usage: lake", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ExtractSilver_ThenBuildGold_ThenStatus()
+    public async Task ExtractSilver_ThenStatus_ReportsPartition()
     {
         var extract = await Run(
             Paths("extract", "--metrics", "gdp_usd", "--silver"),
@@ -266,27 +262,9 @@ public class CliProgramTests : IDisposable
             new CliOverrides(Source: new FakeSource()));
         Assert.Equal(0, extract);
 
-        var build = await Run(Paths("lake", "build-gold"), out var buildOutput, out var buildError);
-        Assert.True(build == 0, buildError.ToString());
-        Assert.Contains("Gold reconciled", buildOutput.ToString(), StringComparison.Ordinal);
-
         var status = await Run(Paths("lake", "status"), out var statusOutput, out _);
         Assert.Equal(0, status);
         Assert.Contains("gdp_usd", statusOutput.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ImportFromSqlite_DryRun_ReportsAndWritesNothing()
-    {
-        Assert.Equal(0, await Run(Paths("init-db")));
-
-        var exit = await Run(Paths("lake", "import-from-sqlite", "--dry-run"), out var output, out var error);
-
-        Assert.Equal(0, exit);
-        Assert.Contains("dry run: nothing written", output.ToString(), StringComparison.Ordinal);
-        Assert.Empty(error.ToString());
-        var lake = LakePaths.Resolve(TestPaths.RepoRoot, Path.Combine(_outputDir, "lake"));
-        Assert.False(File.Exists(lake.GoldPath));
     }
 
     [Fact]
@@ -409,27 +387,6 @@ public class CliProgramTests : IDisposable
             overrides: new CliOverrides(Source: new FakeSource()));
 
         Assert.Equal(0, exit);
-    }
-
-    [Fact]
-    public async Task LakeBuildGold_UnknownSilverPartition_ReportsRebuildFailure()
-    {
-        var lakeDir = Path.Combine(_outputDir, "lake");
-        var lake = new LakePaths(lakeDir);
-        lake.EnsureDirectories();
-        await new SilverTier(lake, LogManager.CreateNullLogger()).WriteAsync(
-            "unknown_metric",
-            new[]
-            {
-                new ObservationRecord(
-                    "USA", "United States", new DateOnly(2020, 1, 1), new DateOnly(2020, 12, 31),
-                    1, 1, "USD", "2020", DateTimeOffset.UtcNow),
-            });
-
-        var exit = await Run(Paths("lake", "build-gold"), out _, out var error);
-
-        Assert.Equal(1, exit);
-        Assert.False(string.IsNullOrWhiteSpace(error.ToString()));
     }
 
     [Fact]

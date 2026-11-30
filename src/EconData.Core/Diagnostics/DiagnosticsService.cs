@@ -169,71 +169,26 @@ public sealed class DiagnosticsService
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
-    /// <summary>Reports lake readiness from the same predicate the serving path uses.</summary>
+    /// <summary>Reports Parquet staging readiness; SQLite is the serving store.</summary>
     private void AddLakeCheck(List<CheckResult> checks)
     {
         var paths = LakePaths.Resolve(_root, _config.LakeDir);
-
-        if (!paths.GoldExists)
-        {
-            checks.Add(new CheckResult(
-                "lake",
-                Diagnosis.Warn,
-                $"lake not built (absent at {paths.GoldPath}); run `lake init`, then `extract --bronze --silver --gold`"));
-            return;
-        }
-
         var tiers = string.Join(", ", new[]
         {
             paths.BronzeExists ? "bronze" : null,
             paths.SilverExists ? "silver" : null,
-            paths.GoldExists ? "gold" : null,
         }.Where(t => t is not null));
 
-        var schemaPath = CliPaths.Resolve(_root, "sql/duckdb/schema.sql");
-        var gold = new GoldTier(paths.GoldPath, schemaPath, _logger);
-        if (!gold.IsReady)
+        if (string.IsNullOrEmpty(tiers))
         {
             checks.Add(new CheckResult(
                 "lake",
                 Diagnosis.Warn,
-                $"gold present but not ready at {paths.GoldPath} (schema-only, empty, or unreadable); run `lake init`, then `lake build-gold`"));
+                $"no Parquet tiers at {paths.LakeDir}; run `extract --db --bronze --silver`"));
             return;
         }
 
-        if (File.Exists(_factory.DatabasePath))
-        {
-            try
-            {
-                using var sqlite = _factory.OpenReadOnly();
-                using var probe = sqlite.CreateCommand();
-                probe.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'dbe_observations';";
-                if (Convert.ToInt32(probe.ExecuteScalar(), CultureInfo.InvariantCulture) > 0)
-                {
-                    var mismatches = gold.Mismatches(sqlite)
-                        .Where(mismatch => mismatch.StartsWith("observation", StringComparison.Ordinal))
-                        .ToList();
-                    if (mismatches.Count > 0)
-                    {
-                        checks.Add(new CheckResult(
-                            "lake",
-                            Diagnosis.Warn,
-                            $"gold observations differ from SQLite ({mismatches.Count}): {mismatches[0]}; run `lake rebuild` or `lake import-from-sqlite`"));
-                        return;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                checks.Add(new CheckResult(
-                    "lake",
-                    Diagnosis.Warn,
-                    $"gold parity check failed: {ex.Message}; run `lake rebuild` or `lake import-from-sqlite`"));
-                return;
-            }
-        }
-
-        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}; gold ready and matches SQLite"));
+        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}"));
     }
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)

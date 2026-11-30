@@ -65,7 +65,6 @@ fi
 LOG="$(mktemp)"
 LAKE_DIR="$(mktemp -d)"
 export ECONDATA_SQLITE_PATH="$DB"
-export ECONDATA_SERVING_STORE=sqlite
 export ECONDATA_LAKE_DIR="$LAKE_DIR/lake"
 export ASPNETCORE_URLS="http://127.0.0.1:$PORT"
 export ASPNETCORE_ENVIRONMENT=Production

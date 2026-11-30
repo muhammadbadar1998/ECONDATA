@@ -41,9 +41,8 @@ public class WebReadModelTests : IDisposable
 
         var lake = new LakePaths(Path.Combine(_dir, "lake"));
         lake.EnsureDirectories();
-        var gold = new GoldTier(lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
         _analytics = new AnalyticsService(_factory);
-        _lakeStatus = new LakeStatusService(lake, gold, _logger);
+        _lakeStatus = new LakeStatusService(lake, _logger);
     }
 
     private WebReadModel NewModel(TimeSpan? ttl = null) => new(_analytics, _lakeStatus, _time, ttl);

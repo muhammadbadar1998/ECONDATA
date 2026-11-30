@@ -83,8 +83,7 @@ public sealed class DatabaseLoader
                 new[] { "entity_id", "provider", "provider_code" },
                 aliasRows,
                 new[] { "provider", "provider_code" },
-                new[] { "entity_id" },
-                BulkWriteDialect.SqliteNamed);
+                new[] { "entity_id" });
             ReconcileAliases(connection, transaction, aliases);
             transaction.Commit();
         }
@@ -109,8 +108,7 @@ public sealed class DatabaseLoader
                 new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
                 rows,
                 new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
-                Array.Empty<string>(),
-                BulkWriteDialect.SqliteNamed);
+                Array.Empty<string>());
             ReconcileMemberships(connection, transaction, rows);
             transaction.Commit();
         }
@@ -145,8 +143,7 @@ public sealed class DatabaseLoader
                 new[] { "metric_id", "synonym" },
                 synonymRows,
                 new[] { "metric_id", "synonym" },
-                Array.Empty<string>(),
-                BulkWriteDialect.SqliteNamed);
+                Array.Empty<string>());
             ReconcileSynonyms(connection, transaction, synonymRows);
             transaction.Commit();
         }
@@ -305,7 +302,6 @@ public sealed class DatabaseLoader
             rows,
             conflictColumns,
             updateColumns,
-            BulkWriteDialect.SqliteNamed,
             _logger);
 
     private static int WriteRows(
@@ -323,8 +319,7 @@ public sealed class DatabaseLoader
             columns,
             rows,
             conflictColumns,
-            updateColumns,
-            BulkWriteDialect.SqliteNamed);
+            updateColumns);
 
     private static void ReconcileAliases(
         SqliteConnection connection,
