@@ -108,3 +108,87 @@ Next: review/merge the Draft PR; then pick up the recorded open items in priorit
   1m51s, verification ledger 4s, browser tests (playwright) 1m34s all green; non-blocking
   perf report 35s green. PR URL: https://github.com/muhammadbadar1998/ECONDATA/pull/11
   (left in Draft for review, not merged).
+
+## Repo-wide tracker audit and fix program (2026-11-30)
+
+Plan: `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
+
+### Phase 0 — baseline snapshot (observed)
+
+- `git fetch origin`; `git ls-remote origin main` -> `ba77b65553e03ec9a7de3343db648aea0981f210`.
+- `dotnet build EconData.slnx` -> 0 warnings, 0 errors (7.2 s).
+- `dotnet test EconData.slnx --logger trx --results-directory output/trx` -> 473 Core + 170
+  Web pass, 0 failed; 3 Playwright skipped (opt-in). TRX total 9.5 s Web / 15.9 s Core.
+- `python3 scripts/test-timing.py output/trx` -> slowest classes `PipelineJobExecutorTests`
+  8.5 s, `MissingDatabasePagesTests` 6.0 s, `ChatEndpointSuccessTests` 3.8 s; tests
+  `ImportFromSqliteTests.WriteSilver_ThenBuildGold_ReproducesObservations` 5.5 s,
+  `StoreParityTests.MultiChunkWritesAndUpdatesAreIdempotent` 5.1 s.
+- `dotnet format EconData.slnx --verify-no-changes` -> clean (exit 0).
+- `bash scripts/verify.sh --enforce-coverage` -> Core 6261/6261, Cli 365/365, Web 1068/1068
+  lines 100%, branches 100%, `verify: ok`.
+- `bash scripts/verify-ui.sh` -> 3/3 Playwright tests pass (21 s).
+- `python3 scripts/perf/seed.py --db-path /tmp/kilo/audit/perf.db --observations 1000000`
+  -> seeded in 8.2 s; `measure.sh --label audit-baseline` -> overview 1.1/1.3,
+  coverage 1.4/1.6, entities 1.4/1.6, series 1.3/1.7, snapshot 1.2/1.3, freshness 1.1/1.7,
+  lake 1.1/1.3 ms (p50/p95). Baseline is green.
+
+### Phase 1 — audit sign-offs (2026-11-30)
+
+- [2026-11-30] A1 core data path: 6 checks; clean: chunk size 900 < SQLite limit, single-
+  transaction observation writes, WAL/busy_timeout ordering, SQLite/DuckDB key parity,
+  import repeatability; findings: ISS-001..ISS-007.
+- [2026-11-30] A2 schema/migrations: 6 checks; clean: fresh/v1->v2/rerun migration, backup,
+  rollback, FK check, bootstrap order; findings: ISS-008..ISS-010, SIM-001, OPT-004.
+- [2026-11-30] A3 query performance: 7 checks; clean: single-flight/TTL behavior, lake-switch
+  pool recreation; findings: OPT-001..OPT-003, ISS-012.
+- [2026-11-30] A4 store parity: 5 checks; clean: raw-first snapshot tie-break, freshness
+  raw-only, ranking exclusions, growth/CAGR/correlation, serving modes; findings: ISS-011,
+  ISS-013, ISS-014.
+- [2026-11-30] A5 extraction/transform: 6 checks; clean: period parsing, unit normalization
+  fallback/precedence, composite routing, provider quirks; findings: ISS-015..ISS-020,
+  SIM-002.
+- [2026-11-30] A6 config/catalog: 6 checks; clean: env precedence, example-config parity,
+  current catalog uniqueness, startup load cost; findings: ISS-021..ISS-024, ABS-003.
+- [2026-11-30] A7 CLI/pipeline: 6 checks; clean: selection semantics, tier-flag parity,
+  progress counts, `lake import-from-sqlite --dry-run`; findings: ISS-025..ISS-027,
+  SIM-004, SIM-005, ABS-002.
+- [2026-11-30] A8 Web API/services: 8 checks; clean: DB guard coverage, status/content
+  types, single-job invariant, asset compression, layout validation; findings:
+  ISS-028..ISS-033.
+- [2026-11-30] A9 Blazor UI/assets: 8 checks; clean: timers/JS disposal except Runner,
+  render dedupe, lazy vendor loading, chart downsample; findings: ISS-034..ISS-041,
+  ABS-004.
+- [2026-11-30] A10 AI/RAG/vector: 7 checks; clean: parameterized tool queries, bounded
+  top-k/clamp, per-series streaming, Ollama-down vectorize message, model in DocHash;
+  findings: ISS-042..ISS-049.
+- [2026-11-30] A11 diagnostics/logging: 5 checks; clean: secret redaction, path-only HTTP
+  logs, 500-entry sink bound; findings: ISS-050..ISS-056, ISS-009 (shared).
+- [2026-11-30] A12 tests/scripts/CI: 8 checks; clean: both-engine parity filters, single
+  reasoned skip with a CI path, hermetic temp stores, no pool clears, scripts use
+  `set -euo pipefail`; findings: ISS-057..ISS-060. shellcheck un-runnable (not installed).
+- [2026-11-30] A13 docs/config drift: 5 checks; clean: documented CLI commands guarded by
+  `DocCommandTests`, no dead markdown links; findings: ISS-061..ISS-066.
+- [2026-11-30] A14 cross-cutting: 8 checks; clean: no `.Result`/`.Wait` in async paths,
+  ConfigureAwait consistent, no culture-sensitive compares, guarded null suppressions;
+  findings: OPT-005, OPT-006, SIM-002/SIM-003 (shared), ABS-001 (paired with SIM-003).
+
+### Phase 1 — verification ledger (observed)
+
+- Trackers populated: `grep -c '^- \*\*\[ISS-'` = 66; `OPT-` = 6; `SIM-` = 5;
+  `ABS-` = 4; each entry carries priority, evidence, impact, fix, acceptance, tier.
+- Docs-only diff: `git diff --stat origin/main...HEAD` -> 7 files, `.kilo/work/*.md` plus
+  `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+- `git diff --check` -> clean; `git status --short` -> clean after commit `f5200b8`.
+- Existing items retained: aggregation CTE/index, vector timing, polling windows, endpoint
+  split, deferred P2-14/P2-15 (unchanged in OPTIMIZATIONS/SIMPLIFICATIONS/ABSTRACTIONS).
+- Draft PR: https://github.com/muhammadbadar1998/ECONDATA/pull/12 (open, Draft).
+- CI (`gh pr checks 12`): build & test (coverage) pass 1m44s; verification ledger pass 6s;
+  browser tests (playwright) pass 1m35s; perf report (non-blocking) pass 36s; GitGuardian
+  pass 1s.
+- shellcheck remains un-runnable (not installed); Phase 0/1 build, test, format, coverage,
+  UI, and perf checks all ran and are recorded above.
+
+Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
+(ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
+audit branch, after the user reviews the audit PR.

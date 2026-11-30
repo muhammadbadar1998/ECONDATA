@@ -47,3 +47,16 @@ re-architecture.
 - Kilo tracking docs + append-only harness landed (T1). Open perf and simplification
   items recorded in
   `.kilo/work/{OPTIMIZATIONS,SIMPLIFICATIONS,ABSTRACTIONS}.md`.
+
+## Active (2026-11-30) — Repo-wide tracker audit and fix program
+
+Source: `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`. Tier: T2 audit,
+T3 only for schema/concurrency design decisions.
+
+- Phase 0 baseline: green (473 Core + 170 Web, 3 UI, 100% line/branch, format clean,
+  1M-row endpoint p95 1.3-1.7 ms). Recorded in `PROGRESS.md`.
+- Phase 1 audit: A1-A14 complete; 81 new tracker entries (66 ISSUES, 6 OPTIMIZATIONS,
+  5 SIMPLIFICATIONS, 4 ABSTRACTIONS) with evidence, priority, fix, acceptance, tier.
+- Phase 1 deliverable: docs-only Draft PR. Phase 2 fixes follow as stacked Draft PRs in
+  priority order (P0/P1 first).
