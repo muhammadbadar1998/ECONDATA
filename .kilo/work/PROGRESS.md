@@ -697,3 +697,13 @@ IDs: ISS-036. Branch `fix/audit-remaining`. Tier: T2. Antislop: during (no visua
 - Playwright: new navigate-away test passes; full UI suite 4/4.
 - Observed: 546 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `0be3832`.
+
+## Phase 2 — Wave 5.6c `fix/builder-import-retry` (2026-11-30)
+
+IDs: ISS-037. Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Implementation: `_disposed` after-import guard + late module disposal; warning banner with
+  a native **Retry dashboard scripts** button; successful import clears the error.
+- Playwright: Builder chart suite 4/4. A blocked-asset route probe did not reliably fail
+  module import, so it was removed rather than kept flaky.
+- Commit `148163f`.

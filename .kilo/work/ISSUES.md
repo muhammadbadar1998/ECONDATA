@@ -839,3 +839,9 @@
   disposing the gate. Evidence: new Playwright
   `Runner_NavigatingAwayMidRun_HasNoDisposedErrors` (passes) and full UI suite. Commit
   `0be3832`.
+
+- [2026-11-30] [DONE] ISS-037: Builder re-checks `_disposed` after the module import and
+  disposes a late module; import failures re-render a warning with a **Retry dashboard
+  scripts** action that re-imports and re-initializes. Evidence: existing Playwright Builder
+  chart suite 4/4; a route-abort probe of the dynamic import was unreliable and removed.
+  Commit `148163f`.
