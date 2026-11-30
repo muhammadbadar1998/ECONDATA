@@ -104,6 +104,10 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Transform warns and counts when provider period/value arrays have different lengths;
+  `RegisterUnknown` reuses an existing canonical entity instead of overwriting its curated
+  name; alias lookup treats an absent registry schema as unresolved but propagates real
+  SQLite failures instead of registering a phantom entity.
 - Overview shows lake/freshness failures as explicit errors with Retry instead of
   "Loading..." / "No data"; Metrics, Runs, and Lake share a retryable error banner. Key
   search, chat, data, builder, and progress controls now have associated labels or ARIA

@@ -131,6 +131,18 @@ public static class DataTransformer
             }
 
             var count = Math.Min(series.Periods.Count, series.Values.Count);
+            if (series.Periods.Count != series.Values.Count)
+            {
+                var discrepancy = Math.Abs(series.Periods.Count - series.Values.Count);
+                skipped += discrepancy;
+                log.Warn(
+                    "Series for {Metric} '{Series}' has {Periods} periods but {Values} values; using the first {Count} aligned rows.",
+                    metricCode,
+                    series.SeriesName,
+                    series.Periods.Count,
+                    series.Values.Count,
+                    count);
+            }
             for (var i = 0; i < count; i++)
             {
                 var valueToken = series.Values[i];
