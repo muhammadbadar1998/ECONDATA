@@ -707,3 +707,12 @@ IDs: ISS-037. Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
 - Playwright: Builder chart suite 4/4. A blocked-asset route probe did not reliably fail
   module import, so it was removed rather than kept flaky.
 - Commit `148163f`.
+
+## Phase 2 — Wave 5.6d `fix/web-errors-a11y` (2026-11-30)
+
+IDs: ISS-038, ISS-039, ISS-040. Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Added a shared retryable `ErrorBanner`; Overview keeps separate lake/freshness error state.
+- Associated labels/ARIA on search, chat, data, builder, nav, and progress controls.
+- Playwright now asserts accessible names for the key controls (5/5 UI tests).
+- Commit `a96566d`.

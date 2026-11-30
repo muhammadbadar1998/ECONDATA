@@ -845,3 +845,12 @@
   scripts** action that re-imports and re-initializes. Evidence: existing Playwright Builder
   chart suite 4/4; a route-abort probe of the dynamic import was unreliable and removed.
   Commit `148163f`.
+
+- [2026-11-30] [DONE] ISS-038: Overview tracks lake/freshness errors separately and renders
+  an error banner with Retry instead of the loading/empty placeholders. Evidence: code
+  paths + UI build; forced-failure browser automation not added. Commit `a96566d`.
+- [2026-11-30] [DONE] ISS-039: shared `ErrorBanner` (role=alert + Retry) is used by Metrics,
+  Runs, and Lake loaders. Commit `a96566d`.
+- [2026-11-30] [DONE] ISS-040: search/chat/data/builder fields have labels or ARIA names,
+  the nav has an aria-label, and Runner progress exposes aria-valuemin/max/now. Evidence:
+  Playwright `KeyControls_HaveAccessibleNames` (5/5 UI tests). Commit `a96566d`.
