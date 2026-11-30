@@ -124,7 +124,8 @@ ECONDATA_SERVING_STORE=gold dotnet run --project src/EconData.Cli -- doctor
 3. Import: dotnet run --project src/EconData.Cli -- lake import-from-sqlite --dry-run
    (prints source counts, exits 0, nothing written)
 4. Apply:  dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
-   (staged import; exits 1 and leaves the live gold untouched on any mismatch)
+   (staged import; compares natural keys and value checksums and exits 1, leaving the
+   live gold untouched, on any count or payload mismatch)
 5. Verify: dotnet run --project src/EconData.Cli -- lake status
    (compare source vs gold counts)
 6. Switch: set ECONDATA_SERVING_STORE=gold and run the app;

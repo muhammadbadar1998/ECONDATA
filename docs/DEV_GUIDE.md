@@ -210,6 +210,12 @@ Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):
 four section banners (Setup / per-metric Extract→Bronze→Silver / Gold / Audit). With no
 `PipelineTiers` the runner keeps the pre-lake contract: SQLite only, lake untouched.
 
+`GoldRebuilder` validates a staged rebuild by reading `COUNT(*)` per metric back from the
+staged DuckDB file (not the attempted upsert count), so a gold-side dedupe or drop blocks
+the swap. `GoldTier.ImportFromSqlite` compares natural-key sets and per-table value
+checksums (observation `val`/`raw_val`, derived `val`/`member_count`/`covered_count`);
+a value mismatch returns `IsMatch = false` and never replaces live gold.
+
 DuckDB constraints that shaped the implementation:
 
 - Surrogate ids use `CREATE SEQUENCE` + `DEFAULT nextval(...)`; DuckDB's

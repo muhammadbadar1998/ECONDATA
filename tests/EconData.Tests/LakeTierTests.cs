@@ -89,6 +89,23 @@ public class LakeTierTests : IDisposable
     }
 
     [Fact]
+    public async Task GoldRebuilder_DetectsGoldSideDedupeAndDoesNotSwap()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
+
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2020, 99) });
+
+        var error = await Assert.ThrowsAsync<GoldRebuildException>(() => rebuilder.RebuildAsync(seed, _catalog, silver));
+
+        Assert.Contains(error.Mismatches, mismatch => mismatch.StartsWith("gdp_usd", StringComparison.Ordinal)
+            && mismatch.Contains("silver=2", StringComparison.Ordinal)
+            && mismatch.Contains("gold=1", StringComparison.Ordinal));
+        Assert.False(File.Exists(_paths.GoldPath));
+    }
+
+    [Fact]
     public async Task Bronze_RowCountSumsRowGroupsAcrossFiles()
     {
         var bronze = new BronzeTier(_paths, _logger);

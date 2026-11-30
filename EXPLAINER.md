@@ -82,7 +82,10 @@ derived-aggregation CTE (`Aggregation/AggregationSql`).
 - Gold (DuckDB) uses the same natural keys but binds **positional `?`** parameters and
   declares no `FOREIGN KEY` constraints — DuckDB's `ON CONFLICT` rewrite trips them.
   Stale rows are reconciled with `lake rebuild` (temporary file, validate, swap), never
-  with `DELETE`.
+  with `DELETE`. Validation reads `COUNT(*)` per metric back from the staged DuckDB file,
+  so a gold-side dedupe or drop cannot pass on an attempted-row count. `lake
+  import-from-sqlite` additionally compares per-table value checksums (observation and
+  derived payloads), and any mismatch leaves the live gold untouched.
 
 Typed `DATE` ranges (`start_date`, `end_date`, stored as ISO-8601 text) replace the
 old free-text period column, so chronological ordering is correct.
