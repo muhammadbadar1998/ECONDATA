@@ -141,9 +141,9 @@ public sealed class LLMClient : IChatModel
                     }
                 }
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
-                // A non-JSON /models body still means the endpoint is reachable.
+                _logger.Debug(ex, "Non-JSON /models body; endpoint is still reachable.");
             }
 
             if (listed.Count > 0 && !listed.Contains(Model))

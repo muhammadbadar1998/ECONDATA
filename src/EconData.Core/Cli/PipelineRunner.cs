@@ -126,10 +126,10 @@ public sealed class PipelineRunner
             loader.SeedMemberships(_seed.Memberships);
         }
 
-        if (writeGold)
+        if (writeGold && _gold is not null)
         {
             _logger.Info("Verifying/Initializing DuckDB gold schema...");
-            _gold!.EnsureSchema();
+            _gold.EnsureSchema();
             _gold.SeedEntities(_seed.Entities, _seed.Aliases);
             _gold.SeedMemberships(_seed.Memberships);
         }
@@ -145,9 +145,9 @@ public sealed class PipelineRunner
 
         IReadOnlyDictionary<string, int> goldMetricIds = metricIds;
         IReadOnlyDictionary<string, int> goldSourceIds = sourceIds;
-        if (writeGold)
+        if (writeGold && _gold is not null)
         {
-            _gold!.UpsertMetrics(metricsRecords);
+            _gold.UpsertMetrics(metricsRecords);
             var (goldIdsBeforeSources, _) = _gold.GetMetricAndSourceIds();
             _gold.UpsertSources(metricsRecords, goldIdsBeforeSources);
             (goldMetricIds, goldSourceIds) = _gold.GetMetricAndSourceIds();
@@ -224,11 +224,11 @@ public sealed class PipelineRunner
                 }
 
                 var goldMetricUpserted = 0;
-                if (writeGold)
+                if (writeGold && _gold is not null)
                 {
                     if (goldMetricIds.TryGetValue(metricCode, out var goldMetricId) && goldSourceIds.TryGetValue(metricCode, out var goldSourceId))
                     {
-                        goldMetricUpserted = _gold!.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
+                        goldMetricUpserted = _gold.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
                         goldUpserted += goldMetricUpserted;
                     }
                 }
@@ -289,9 +289,9 @@ public sealed class PipelineRunner
         var stored = Math.Max(sqliteUpserted, goldUpserted);
         var skipped = loadToDb || writeGold ? Math.Max(0, totalObservations - stored) : 0;
 
-        if (writeGold)
+        if (writeGold && _gold is not null)
         {
-            _gold!.RecordRun(
+            _gold.RecordRun(
                 "econdata_manual",
                 "run_pipeline",
                 outcomes.Count(o => o.Outcome == PipelineOutcome.Succeeded),
@@ -361,7 +361,12 @@ public sealed class PipelineRunner
         {
             foreach (var code in optIn)
             {
-                var metric = _catalog.Get(code)!;
+                var metric = _catalog.Get(code);
+                if (metric is null)
+                {
+                    continue;
+                }
+
                 AggregateMetric(
                     code,
                     () => _gold.Aggregate(code, metric.Aggregation, metric.EffectiveBaseUnit, metricIds),

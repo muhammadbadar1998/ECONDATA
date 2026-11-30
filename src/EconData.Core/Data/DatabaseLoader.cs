@@ -62,7 +62,7 @@ public sealed class DatabaseLoader
                 command.CommandText =
                     "UPDATE dbe_entities SET parent_entity_id = " +
                     "(SELECT entity_id FROM dbe_entities WHERE entity_code = @parent) WHERE entity_code = @child";
-                command.Parameters.AddWithValue("@parent", entity.ParentEntityCode!);
+                command.Parameters.AddWithValue("@parent", entity.ParentEntityCode);
                 command.Parameters.AddWithValue("@child", entity.EntityCode);
                 command.ExecuteNonQuery();
             }
@@ -325,7 +325,7 @@ public sealed class DatabaseLoader
             BulkWriteDialect.SqliteNamed,
             _logger);
 
-    private int WriteRows(
+    private static int WriteRows(
         DbConnection connection,
         DbTransaction transaction,
         string table,

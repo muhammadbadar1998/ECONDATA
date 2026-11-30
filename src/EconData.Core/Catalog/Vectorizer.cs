@@ -18,12 +18,10 @@ public sealed class Vectorizer : IDocumentSearcher
 
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
-    private readonly SqliteConnectionFactory _factory;
     private readonly VectorStore _store;
     private readonly IEmbedder _embedder;
     private readonly bool _forceReembed;
     private readonly ILogger _logger;
-    private readonly GoldTier? _gold;
     private readonly CoverageReader _coverageReader;
 
     public Vectorizer(
@@ -43,12 +41,10 @@ public sealed class Vectorizer : IDocumentSearcher
         ArgumentNullException.ThrowIfNull(embedder);
         _catalog = catalog;
         _seed = seed;
-        _factory = factory;
         _store = store;
         _embedder = embedder;
         _forceReembed = forceReembed;
         _logger = logger ?? LogManager.CreateNullLogger();
-        _gold = gold;
         _coverageReader = new CoverageReader(factory, gold);
     }
 

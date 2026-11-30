@@ -24,10 +24,14 @@ public sealed partial class GoldTier
             return BuildImportSummary(source, dryRun: true);
         }
 
-        LakePaths.SweepStaleStageFiles(Path.GetDirectoryName(_dbPath)!);
-        var stagePath = Path.Combine(
-            Path.GetDirectoryName(_dbPath)!,
-            $".econdata-import-{Guid.NewGuid():N}.duckdb");
+        var stageDirectory = Path.GetDirectoryName(_dbPath);
+        if (string.IsNullOrEmpty(stageDirectory))
+        {
+            throw new InvalidOperationException("Gold database path has no directory.");
+        }
+
+        LakePaths.SweepStaleStageFiles(stageDirectory);
+        var stagePath = Path.Combine(stageDirectory, $".econdata-import-{Guid.NewGuid():N}.duckdb");
         var stage = new GoldTier(stagePath, _schemaPath, _logger);
         try
         {

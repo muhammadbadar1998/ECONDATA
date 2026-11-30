@@ -54,7 +54,7 @@ public sealed class VectorStore
         }
         catch (SqliteException ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
         {
-            // Table already present.
+            _logger.Debug(ex, "Vector table already exists.");
         }
     }
 

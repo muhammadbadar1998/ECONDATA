@@ -266,7 +266,7 @@ public sealed class DiagnosticsService
         }
         else
         {
-            await RunProbeAsync(checks, "llm", ct => _llmProbe!(ct), cancellationToken).ConfigureAwait(false);
+            await RunProbeAsync(checks, "llm", _llmProbe, cancellationToken).ConfigureAwait(false);
         }
     }
 

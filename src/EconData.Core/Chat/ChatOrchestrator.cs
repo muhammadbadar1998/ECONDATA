@@ -252,9 +252,10 @@ public sealed class ChatOrchestrator
         {
             foreach (var item in v.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                var value = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(value))
                 {
-                    list.Add(item.GetString()!);
+                    list.Add(value);
                 }
             }
         }

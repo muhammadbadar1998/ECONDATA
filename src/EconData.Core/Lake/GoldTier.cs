@@ -105,7 +105,7 @@ public sealed partial class GoldTier
 
     public DuckDBConnection Open()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath) ?? ".");
         var connection = new DuckDBConnection($"Data Source={_dbPath}");
         connection.Open();
         return connection;
@@ -121,7 +121,7 @@ public sealed partial class GoldTier
 
     public void EnsureSchema()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath) ?? ".");
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = File.ReadAllText(_schemaPath);
@@ -837,6 +837,7 @@ public sealed partial class GoldTier
     {
         ArgumentNullException.ThrowIfNull(sqliteFactory);
         ArgumentNullException.ThrowIfNull(silver);
+        _logger.Debug("Rebuilding silver from SQLite observations.");
 
         using var connection = sqliteFactory.OpenReadOnly();
         var metricCodes = ReadIdMap(connection, "SELECT metric_id, metric_code FROM dbe_metrics");

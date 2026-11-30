@@ -48,7 +48,7 @@ public sealed class SilverTier
     {
         ArgumentNullException.ThrowIfNull(observations);
         var path = _paths.SilverFile(metricCode);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
         var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
 
         try
@@ -61,13 +61,13 @@ public sealed class SilverTier
 
                 var metric = new string[count];
                 Array.Fill(metric, metricCode);
-                await group.WriteAsync(MetricCode, metric);
-                await group.WriteAsync(EntityCode, observations.Select(o => o.EntityCode).ToArray());
+                await group.WriteAsync(MetricCode, metric).WaitAsync(cancellationToken);
+                await group.WriteAsync(EntityCode, observations.Select(o => o.EntityCode).ToArray()).WaitAsync(cancellationToken);
                 await group.WriteAsync(EntityName, observations.Select(o => o.EntityName).ToArray());
                 await group.WriteAsync(StartDate, observations.Select(o => o.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
                 await group.WriteAsync(EndDate, observations.Select(o => o.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
-                await group.WriteAsync<double>(Val, observations.Select(o => o.Val).ToArray());
-                await group.WriteAsync<double>(RawVal, observations.Select(o => o.RawVal).ToArray());
+                await group.WriteAsync<double>(Val, observations.Select(o => o.Val).ToArray(), cancellationToken: cancellationToken);
+                await group.WriteAsync<double>(RawVal, observations.Select(o => o.RawVal).ToArray(), cancellationToken: cancellationToken);
                 await group.WriteAsync(Unit, observations.Select(o => o.Unit).ToArray());
                 await group.WriteAsync(PeriodStr, observations.Select(o => o.PeriodStr).ToArray());
                 await group.WriteAsync(ExtractedAt, observations
@@ -239,7 +239,7 @@ public sealed class SilverTier
         }
         catch
         {
-            // fall back to a scan
+            return false;
         }
         return false;
     }
