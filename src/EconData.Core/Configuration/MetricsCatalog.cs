@@ -93,6 +93,13 @@ public sealed class MetricsCatalog
                     $"Metric '{metric.MetricCode}' has invalid entity_type '{metric.EntityType}' (expected country or commodity).");
             }
 
+            if (!Vocabulary.Aggregations.Contains(metric.Aggregation))
+            {
+                throw new InvalidDataException(
+                    $"Metric '{metric.MetricCode}' has invalid aggregation '{metric.Aggregation}'. " +
+                    $"Expected one of: {string.Join(", ", Vocabulary.Aggregations)}.");
+            }
+
             var hasFixedEntity = !string.IsNullOrWhiteSpace(metric.FixedEntityCode);
             var hasEntityDimension = !string.IsNullOrWhiteSpace(metric.EntityDimension);
             if (hasFixedEntity && hasEntityDimension)

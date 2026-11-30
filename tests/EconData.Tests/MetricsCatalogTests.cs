@@ -84,6 +84,7 @@ public class MetricsCatalogTests
     [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "entity_type": "planet" }""", "invalid entity_type")]
     [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "category": "nonsense" }""", "invalid category")]
     [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "frequency": "Hourly" }""", "invalid frequency")]
+    [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "aggregation": "summ" }""", "invalid aggregation")]
     [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "provider": "FRED", "dimension_filters": { "FREQ": ["D"] } }""", "dimension_filters")]
     [InlineData("""{ "metric_code": "m", "metric_name": "M", "indicator_code": "I", "unit": "U", "provider": "NOPE" }""", "invalid provider")]
     [InlineData("""{ "metric_code": "", "metric_name": "M", "indicator_code": "I", "unit": "U" }""", "empty metric_code")]

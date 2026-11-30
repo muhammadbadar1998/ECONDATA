@@ -25,4 +25,9 @@ public static class Vocabulary
     {
         "WB", "OECD", "IMF", "Eurostat", "FRED", "EIA",
     };
+
+    public static IReadOnlySet<string> Aggregations { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "none", "sum", "mean",
+    };
 }

@@ -106,7 +106,7 @@ naming it.
 | `dimension_key` | Which dimension carries the entity (`country` / `ref_area` / `LOCATION` / `weo-country-code`) |
 | `entity_scope` | `country` or `aggregate` |
 | `synonyms` | Keywords used to build the metric's semantic document |
-| `aggregation` | `sum` / `mean` / `weighted` for aggregates |
+| `aggregation` | `none` / `sum` / `mean` for aggregates |
 | `entity_type` | `country` (default) or `commodity` |
 | `entity_dimension` | Dimension whose value selects the entity (e.g. `COMMODITY`, `geo`) |
 | `fixed_entity_code` | Canonical entity when the series carries no entity dimension |
