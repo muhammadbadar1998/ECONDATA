@@ -21,7 +21,7 @@ public sealed record PipelineSummary(
     public int GoldUpserted { get; init; }
 
     public IReadOnlyList<string> FailedMetrics => Outcomes
-        .Where(o => o.Outcome == PipelineOutcome.Failed)
+        .Where(o => o.Outcome is PipelineOutcome.Failed or PipelineOutcome.PartiallySucceeded)
         .Select(o => o.MetricCode)
         .ToList();
     public bool Succeeded => PipelineStatus.Evaluate(this) == PipelineRunStatus.Success;
@@ -224,17 +224,32 @@ public sealed class PipelineRunner
                 }
 
                 var goldMetricUpserted = 0;
+                string? goldError = null;
                 if (writeGold && _gold is not null)
                 {
                     if (goldMetricIds.TryGetValue(metricCode, out var goldMetricId) && goldSourceIds.TryGetValue(metricCode, out var goldSourceId))
                     {
-                        goldMetricUpserted = _gold.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
-                        goldUpserted += goldMetricUpserted;
+                        try
+                        {
+                            goldMetricUpserted = _gold.UpsertObservations(metricCode, records, goldMetricId, goldSourceId);
+                            goldUpserted += goldMetricUpserted;
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.Error(ex, "Gold upsert failed for '{Metric}'.", metricCode);
+                            goldError = ex.Message;
+                        }
                     }
                 }
 
                 var upserted = Math.Max(sqliteMetricUpserted, goldMetricUpserted);
-                outcomes.Add(new MetricOutcome(metricCode, PipelineOutcome.Succeeded, records.Count, null));
+                outcomes.Add(goldError is null
+                    ? new MetricOutcome(metricCode, PipelineOutcome.Succeeded, records.Count, null)
+                    : new MetricOutcome(
+                        metricCode,
+                        PipelineOutcome.PartiallySucceeded,
+                        sqliteMetricUpserted,
+                        $"SQLite committed {sqliteMetricUpserted} row(s); gold failed: {goldError}"));
 
                 _logger.Info(
                     "--> [{Index}/{Count}] '{Metric}' done: {Records} observations{Upserted} in {Seconds:F2}s.",
@@ -283,7 +298,9 @@ public sealed class PipelineRunner
 
         // ---- Audit ----
         var elapsed = started.Elapsed.TotalSeconds;
-        var status = metricsToRun.Count > 0 && !outcomes.Any(o => o.Outcome == PipelineOutcome.Succeeded) ? "FAILED"
+        var status = metricsToRun.Count > 0
+            && !outcomes.Any(o => o.Outcome is PipelineOutcome.Succeeded or PipelineOutcome.PartiallySucceeded)
+            ? "FAILED"
             : failedMetrics.Count == 0 ? "SUCCESS" : "PARTIAL";
 
         var stored = Math.Max(sqliteUpserted, goldUpserted);

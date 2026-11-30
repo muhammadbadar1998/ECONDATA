@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- A gold upsert failure after SQLite has committed is reported as
+  `PartiallySucceeded`/`PARTIAL` with the SQLite row count and the gold error, instead of
+  marking the metric completely failed.
 - The dated log file rotates at 50 MB with five archives, and the async log queue is
   bounded at 10,000 entries (discarding overflow) instead of growing without limit.
 - `doctor` compares gold observations with SQLite when the registry exists, warns on drift,

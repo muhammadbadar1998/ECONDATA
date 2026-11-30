@@ -290,8 +290,8 @@ schema/view descriptor, `sqlite-vec`, Ollama/LLM reachability, and lake health.
 ### Run status
 
 A run is `SUCCESS` only when every requested *known* metric succeeds, `PARTIAL` when at
-least one succeeded and one failed (including derived-aggregation failures), and
-`FAILED` when none did. A metric absent from the catalog is skipped without changing
+least one succeeded and one failed (including derived-aggregation failures or a gold write
+failing after SQLite committed), and `FAILED` when none did. A metric absent from the catalog is skipped without changing
 the status. `dbe_pipeline_runs.metrics_extracted` counts successful metrics, so a run
 that extracts nothing is recorded as `FAILED` — never `SUCCESS`.
 

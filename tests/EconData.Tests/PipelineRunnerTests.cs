@@ -177,6 +177,23 @@ public class PipelineRunnerTests : IDisposable
     }
 
     [Fact]
+    public void PartialOutcome_ReportsCommittedRowsAndPartialStatus()
+    {
+        var summary = new PipelineSummary(
+            10,
+            5,
+            1,
+            new[]
+            {
+                new MetricOutcome("gdp_usd", PipelineOutcome.PartiallySucceeded, 5, "SQLite committed 5 row(s); gold failed: boom"),
+            });
+
+        Assert.False(summary.Succeeded);
+        Assert.Contains("gdp_usd", summary.FailedMetrics);
+        Assert.Equal("PARTIAL", PipelineStatus.ToWire(PipelineStatus.Evaluate(summary)));
+    }
+
+    [Fact]
     public async Task AggregationFailure_IsIsolatedPerMetric()
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
