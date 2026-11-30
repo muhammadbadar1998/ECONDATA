@@ -13,7 +13,7 @@ internal sealed class ReadThroughCache
     private readonly Func<Func<Task<object>>, Task<object>> _execute;
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _cache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Task<object>> _inflight = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, InFlight> _inflight = new(StringComparer.Ordinal);
     private long _generation;
 
     public ReadThroughCache(TimeProvider time, TimeSpan ttl, Func<Func<Task<object>>, Task<object>> execute)
@@ -47,9 +47,13 @@ internal sealed class ReadThroughCache
                 _cache.Remove(key);
             }
 
-            if (!_inflight.TryGetValue(key, out task!))
+            if (!_inflight.TryGetValue(key, out var inflight) || inflight.Generation != _generation)
             {
                 task = StartLoad(key, factory, _generation);
+            }
+            else
+            {
+                task = inflight.Task;
             }
         }
 
@@ -63,6 +67,7 @@ internal sealed class ReadThroughCache
         {
             _generation++;
             _cache.Clear();
+            _inflight.Clear();
         }
     }
 
@@ -75,7 +80,7 @@ internal sealed class ReadThroughCache
         var completion = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Register before starting the load: a synchronously-completing load must remove the
         // same placeholder that is already visible to concurrent callers.
-        _inflight[key] = completion.Task;
+        _inflight[key] = new InFlight(generation, completion.Task);
         _ = CompleteLoadAsync(key, factory, generation, completion);
         return completion.Task;
     }
@@ -100,7 +105,7 @@ internal sealed class ReadThroughCache
                     _cache[key] = new Entry(boxed, _time.GetUtcNow() + _ttl);
                 }
 
-                _inflight.Remove(key);
+                RemoveIfCurrent(key, completion);
             }
 
             completion.SetResult(boxed);
@@ -109,12 +114,22 @@ internal sealed class ReadThroughCache
         {
             lock (_gate)
             {
-                _inflight.Remove(key);
+                RemoveIfCurrent(key, completion);
             }
 
             completion.SetException(exception);
         }
     }
+
+    private void RemoveIfCurrent(string key, TaskCompletionSource<object> completion)
+    {
+        if (_inflight.TryGetValue(key, out var current) && ReferenceEquals(current.Task, completion.Task))
+        {
+            _inflight.Remove(key);
+        }
+    }
+
+    private sealed record InFlight(long Generation, Task<object> Task);
 
     private sealed record Entry(object Value, DateTimeOffset ExpiresAt);
 }

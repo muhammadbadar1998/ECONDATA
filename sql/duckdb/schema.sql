@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS dbe_derived_observations (
     end_date VARCHAR NOT NULL,
     val DOUBLE NOT NULL,
     unit VARCHAR,
-    aggregation_method VARCHAR NOT NULL,
+    aggregation_method VARCHAR NOT NULL CHECK (aggregation_method IN ('sum', 'mean')),
     member_count INTEGER NOT NULL,
     covered_count INTEGER NOT NULL,
     computed_at VARCHAR NOT NULL DEFAULT strftime(now(), '%Y-%m-%dT%H:%M:%SZ'),

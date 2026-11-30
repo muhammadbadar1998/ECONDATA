@@ -521,3 +521,128 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-021: removed the stray `CL` from CPTPP (Chile is `CHL` and was
+  already listed) and added load-time validation in `EntitySeed.Load` so every membership
+  aggregate and member must be a declared entity. Membership pairs drop from 96 to 95,
+  all resolving. Evidence:
+  `EntitySeedTests.EveryMembershipReferenceResolvesAndCPTPPContainsChile`,
+  `RejectsUnknownMembershipMember`, `RejectsUnknownAggregateInMemberships`; Tier 1
+  mutations (remove validation; re-add `CL`) failed the tests, restored. Commit `eb2deb9`.
+- [2026-11-30] [DONE] ISS-022: catalog and seed validation. Metrics reject empty/duplicate
+  codes, unknown providers (`Vocabulary.Providers`), missing
+  `metric_name`/`provider`/`dataset`/`indicator_code`/`unit`, and unparsable
+  `unit_normalization` (pre-parsed at x=1). Entities reject empty/duplicate codes, aliases
+  to unknown entities, duplicate `(provider, provider_code)` aliases, empty alias fields,
+  and unresolved memberships. Evidence: `MetricsCatalogTests.InvalidCatalogCombinationsAreRejected`
+  (incl. empty code, unknown provider, missing fields, `x/0`),
+  `DuplicateMetricCodesAreRejected`, and `EntitySeedTests.RejectsEmptyEntityCode`,
+  `RejectsDuplicateEntityCodes`, `RejectsAliasToUnknownEntity`, `RejectsDuplicateAliases`,
+  `RejectsAliasWithEmptyProvider`/`ProviderCode`. Tier 1 mutations (revert either file)
+  failed the new tests, restored. Commit `6832339` (stacked on ISS-021).
+- [2026-11-30] [DECISION] ISS-023 (was `needs-decision`): the supported aggregation
+  vocabulary is `none`/`sum`/`mean` (the aggregator only implements sum/mean; `weighted`
+  was only in docs). Validate it at load and align the DuckDB derived-table `CHECK` with
+  SQLite.
+- [2026-11-30] [DONE] ISS-023: `Vocabulary.Aggregations` + `MetricsCatalog.Validate`
+  rejects an unknown aggregation with the allowed set; DuckDB
+  `dbe_derived_observations.aggregation_method` now has the same `IN ('sum','mean')`
+  CHECK as SQLite; EXPLAINER aggregation values corrected. Evidence:
+  `MetricsCatalogTests.InvalidCatalogCombinationsAreRejected` (`"summ"`); Tier 1 mutation
+  (revert `MetricsCatalog.cs`) failed the test, restored; Tier 2 scratch
+  `lake init`/`lake status` succeeded and `check-db` reported `schema_version=2`, 16
+  tables, `integrity_check=ok`. Commit `5b52899` (stacked on ISS-022).
+- [2026-11-30] [DECISION] ISS-024 (was `needs-decision`): consume
+  `pipeline_settings.default_start_year`/`default_end_year` as metric-year fallbacks and
+  `RAG_RECENT_POINTS` in CLI/Web vectorization; remove the genuinely unused
+  `include_forecasts` and `db_batch_size` keys.
+- [2026-11-30] [DONE] ISS-024: `DataTransformer` falls back to the pipeline-settings year
+  bounds; CLI `vectorize` and Web `PipelineJobExecutor` use `config.RagRecentPoints`;
+  `include_forecasts`/`db_batch_size` removed from `PipelineSettings`, `metrics.json`, and
+  the catalog test. Evidence: `DataTransformerTests.FallsBackToPipelineSettingsWhenMetricYearsAreAbsent`,
+  `PipelineJobExecutorTests.RecentPoints_ComeFromConfig`; Tier 1 mutations (revert
+  `DataTransformer.cs`; hardcode `Vectorizer.DefaultRecentPoints`) failed the tests,
+  restored. Commit `da538a4` (stacked on ISS-023).
+- [2026-11-30] [DECISION] ISS-025 (was `needs-decision`): install a `CancellationTokenSource`
+  in `Program.Main` on `CancelKeyPress`, thread its token through `extract`, `vectorize`,
+  `chat`, and `lake`, and return exit code 130. Atomic bronze/silver writes (ISS-001) and
+  the rebuild `finally` cover the no-partial-state requirement.
+- [2026-11-30] [DONE] ISS-025: Ctrl+C now cancels gracefully instead of hard-killing.
+  Evidence: `CliProgramTests.CancelledExtract_Returns130AndLeavesNoSilverPartition` (blocking
+  source, cancel mid-extract, exit 130, no `.parquet`/`.tmp-*` in silver); Tier 1 mutation
+  (return 0 instead of 130) failed the test, restored. Commit `c6a360e` (stacked on
+  ISS-024).
+- [2026-11-30] [DECISION] ISS-026 (was `needs-decision`): reject the flag with exit code 2
+  on commands that do not implement preview; keep it on `lake import-from-sqlite`.
+- [2026-11-30] [DONE] ISS-026: `extract --dry-run` now exits 2 before loading the catalog or
+  touching SQLite/lake. Evidence:
+  `CliProgramTests.ExtractDryRun_IsRejectedWithoutSideEffects` (exit 2, no DB, no
+  parquet); Tier 1 mutation (remove the guard) failed the test, restored. Commit
+  `04ec66c` (stacked on ISS-025).
+- [2026-11-30] [DONE] ISS-001: bronze/silver Parquet writes go to a sibling temp file and
+  atomically move into place (silver `.count` sidecar after the move); an injected mid-write
+  failure leaves the prior partition byte-identical. Evidence:
+  `LakeTierTests.Silver_InjectedWriteFailureLeavesPriorPartitionReadable`,
+  `Bronze_InjectedWriteFailureLeavesPriorRunReadable`; Tier 1 mutation (write directly to the
+  final path) failed the test, restored. Commit `cd56a9a`.
+- [2026-11-30] [DONE] ISS-005: `lake status` skips an unreadable bronze/silver partition,
+  logs a warning naming the metric, and stays successful. Evidence:
+  `LakeTierTests.Silver_CorruptPartitionIsSkippedAndStatusStaysSuccessful`,
+  `Bronze_CorruptPartitionIsSkippedAndStatusStaysSuccessful`. Commit `cd56a9a`.
+- [2026-11-30] [DONE] ISS-002: `GoldTier.RebuildFromSilverAsync` reads `COUNT(*)` per
+  metric from the staged DuckDB file instead of trusting the attempted upsert count, so a
+  gold-side dedupe/drop fails validation and the live gold is not swapped. Evidence:
+  `LakeTierTests.GoldRebuilder_DetectsGoldSideDedupeAndDoesNotSwap`; Tier 1 mutation
+  (off-by-one in the count gate) failed the test, restored. Commit `62f48e6`.
+- [2026-11-30] [DONE] ISS-014: `ImportFromSqlite` compares per-table SHA-256 value
+  checksums for observations (`val`/`raw_val`) and derived rows
+  (`val`/`member_count`/`covered_count`) in addition to natural keys; a payload mismatch
+  sets `IsMatch = false` and leaves live gold untouched. Evidence:
+  `ImportFromSqliteTests.CorruptedGoldValues_ReportChecksumMismatch`,
+  `ValueChecksum_CanonicalizesNullsAndNumbers`; Tier 1 mutation (skip checksum compare)
+  failed the test, restored. Commit `62f48e6`.
+- [2026-11-30] [DONE] ISS-011: `GetSeriesForEntities` now passes `withSourceKind: true`, so
+  aggregate-entity series report `source_kind = "derived"` like `GetSeries`. Evidence:
+  `AnalyticsServiceTests.GetSeriesForEntities_LabelsDerivedAggregateRows`; Tier 1 mutation
+  (revert the flag) failed the test, restored. Commit `5aa9720`.
+- [2026-11-30] [DONE] ISS-013: series and ranking order append deterministic tie-breakers
+  (`entity_code`, `source_kind`, `end_date`, `id`), so equal-value and same-date
+  raw/derived rows match across engines. Evidence:
+  `AnalyticsServiceTests.GetSeries_BreaksSameDateTiesBySourceKind`,
+  `RankEntities_BreaksValueTiesByEntityCode`, `GetRanking_BreaksValueTiesByEntityCode`;
+  Tier 1 mutation (drop the ranking tie-breaker) failed the test, restored. Commit
+  `5aa9720`.
+- [2026-11-30] [DONE] ISS-012: `ReadThroughCache` tags in-flight loads with the current
+  generation; `Invalidate` bumps the generation and clears both the cache and the
+  in-flight map, so a caller starting after invalidation starts a fresh load. A stale
+  load still completes for its existing waiters but cannot cache or evict the newer
+  in-flight entry. Evidence:
+  `ReadThroughCacheTests.CallerAfterInvalidate_StartsFreshLoadAndSurvivesStaleCompletion`;
+  Tier 1 mutation (revert the file) failed the test, restored. Commit `50d0fe1`.
+- [2026-11-30] [DONE] ISS-015: `DataTransformer` rejects `Infinity`/`-Infinity`/`NaN`
+  tokens and any value that becomes non-finite during unit normalization, counting each
+  as skipped so no infinite `val` reaches `ObservationRecord`. Evidence:
+  `DataTransformerTests.SkipsInfiniteAndOverflowingValues`,
+  `SkipsValuesThatOverflowDuringNormalization`; Tier 1 mutation (revert the file) failed
+  both tests, restored. Commit `e228380`.
+- [2026-11-30] [DECISION] ISS-016 (was `needs-decision`): adopt the tracker's proposed
+  policy. Retry only 408/429/5xx, network/timeout errors, and malformed JSON; other 4xx
+  throw `HttpStatusException` (derives from `HttpRequestException`, carries `StatusCode`
+  and `RetryAfter`) after one call; `Retry-After` delta/date overrides backoff; DBnomics
+  routes through the shared `HttpJsonFetcher`. No schema change; the new exception type is
+  additive and existing `HttpRequestException` handling still covers it.
+- [2026-11-30] [DONE] ISS-016: transient-only retry, typed permanent status, `Retry-After`,
+  and a single fetcher shared by DBnomics/FRED/EIA. Evidence:
+  `HttpJsonFetcherTests.PermanentClientError_IsNotRetried`,
+  `TransientServerError_RetriesThreeTimesThenThrowsStatus`, `RequestTimeout_IsRetried`,
+  `TooManyRequests_HonorsRetryAfterDelta`, `TooManyRequests_HonorsRetryAfterDate`,
+  `ServerErrorWithoutRetryAfter_UsesBackoff`, `MalformedJson_IsRetried`,
+  `DBnomicsExtractorTests.PermanentClientError_IsNotRetried`. Tier 1 mutations
+  (treat 4xx as transient; ignore `Retry-After`) failed the tests, restored. Commit
+  `655787d`.
+- [2026-11-30] [DONE] ISS-017: caller cancellation is re-thrown before the retry catch, so
+  a cancelled request does not retry or log. Evidence:
+  `HttpJsonFetcherTests.CallerCancellation_IsNotRetried` (one handler call,
+  `OperationCanceledException`). Commit `655787d`.

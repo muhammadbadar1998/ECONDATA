@@ -97,8 +97,12 @@ The lake stages data through `output/lake/` (set `ECONDATA_LAKE_DIR` to relocate
 | Tier | Location | Format | Semantics |
 | :--- | :--- | :--- | :--- |
 | Bronze | `bronze/<provider>/<dataset>/<metric>/<run>.parquet` | Parquet | Append-only; one file per run per metric; raw series JSON |
-| Silver | `silver/<metric>.parquet` | Parquet | Whole-partition overwrite; typed, deduped, unit-normalized |
+| Silver | `silver/<metric>.parquet` | Parquet | Whole-partition overwrite (atomic temp+move); typed, deduped, unit-normalized |
 | Gold | `gold/econdata.duckdb` | DuckDB | `dbe_*` tables + views; idempotent upserts from silver |
+
+Bronze and silver writes commit with a temp-file + atomic move, so a crash or disk-full
+leaves the prior partition intact. `lake status` skips an unreadable partition with a
+warning naming the metric instead of failing; re-extract that metric to repair it.
 
 Bronze → Silver → Gold is optional and additive — the **default serving store is `auto`**
 (gold when the gold database is *ready*: schema plus at least one observation; otherwise
@@ -124,7 +128,8 @@ ECONDATA_SERVING_STORE=gold dotnet run --project src/EconData.Cli -- doctor
 3. Import: dotnet run --project src/EconData.Cli -- lake import-from-sqlite --dry-run
    (prints source counts, exits 0, nothing written)
 4. Apply:  dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
-   (staged import; exits 1 and leaves the live gold untouched on any mismatch)
+   (staged import; compares natural keys and value checksums and exits 1, leaving the
+   live gold untouched, on any count or payload mismatch)
 5. Verify: dotnet run --project src/EconData.Cli -- lake status
    (compare source vs gold counts)
 6. Switch: set ECONDATA_SERVING_STORE=gold and run the app;

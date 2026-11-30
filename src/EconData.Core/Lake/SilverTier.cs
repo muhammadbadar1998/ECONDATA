@@ -49,27 +49,38 @@ public sealed class SilverTier
         ArgumentNullException.ThrowIfNull(observations);
         var path = _paths.SilverFile(metricCode);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
 
-        await using (var stream = File.Create(path))
+        try
         {
-            await using var writer = await ParquetWriter.CreateAsync(Schema, stream, cancellationToken: cancellationToken);
-            using var group = writer.CreateRowGroup();
-            var count = observations.Count;
+            await using (var stream = File.Create(tempPath))
+            {
+                await using var writer = await ParquetWriter.CreateAsync(Schema, stream, cancellationToken: cancellationToken);
+                using var group = writer.CreateRowGroup();
+                var count = observations.Count;
 
-            var metric = new string[count];
-            Array.Fill(metric, metricCode);
-            await group.WriteAsync(MetricCode, metric);
-            await group.WriteAsync(EntityCode, observations.Select(o => o.EntityCode).ToArray());
-            await group.WriteAsync(EntityName, observations.Select(o => o.EntityName).ToArray());
-            await group.WriteAsync(StartDate, observations.Select(o => o.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
-            await group.WriteAsync(EndDate, observations.Select(o => o.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
-            await group.WriteAsync<double>(Val, observations.Select(o => o.Val).ToArray());
-            await group.WriteAsync<double>(RawVal, observations.Select(o => o.RawVal).ToArray());
-            await group.WriteAsync(Unit, observations.Select(o => o.Unit).ToArray());
-            await group.WriteAsync(PeriodStr, observations.Select(o => o.PeriodStr).ToArray());
-            await group.WriteAsync(ExtractedAt, observations
-                .Select(o => o.ExtractedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
-                .ToArray());
+                var metric = new string[count];
+                Array.Fill(metric, metricCode);
+                await group.WriteAsync(MetricCode, metric);
+                await group.WriteAsync(EntityCode, observations.Select(o => o.EntityCode).ToArray());
+                await group.WriteAsync(EntityName, observations.Select(o => o.EntityName).ToArray());
+                await group.WriteAsync(StartDate, observations.Select(o => o.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
+                await group.WriteAsync(EndDate, observations.Select(o => o.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray());
+                await group.WriteAsync<double>(Val, observations.Select(o => o.Val).ToArray());
+                await group.WriteAsync<double>(RawVal, observations.Select(o => o.RawVal).ToArray());
+                await group.WriteAsync(Unit, observations.Select(o => o.Unit).ToArray());
+                await group.WriteAsync(PeriodStr, observations.Select(o => o.PeriodStr).ToArray());
+                await group.WriteAsync(ExtractedAt, observations
+                    .Select(o => o.ExtractedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
+                    .ToArray());
+            }
+
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(tempPath);
+            throw;
         }
 
         var sidecar = new Sidecar
@@ -179,7 +190,15 @@ public sealed class SilverTier
             }
             else
             {
-                rows = await ScanRows(parquet, cancellationToken);
+                try
+                {
+                    rows = await ScanRows(parquet, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.Warn(ex, "Silver: partition '{Metric}' is unreadable; skipping it in lake status.", metric);
+                    continue;
+                }
             }
 
             counts[metric] = rows;

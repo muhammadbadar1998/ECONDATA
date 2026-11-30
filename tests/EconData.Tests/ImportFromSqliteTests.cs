@@ -204,6 +204,53 @@ public class ImportFromSqliteTests : IDisposable
     }
 
     [Fact]
+    public void CorruptedGoldValues_ReportChecksumMismatch()
+    {
+        SeedSqlite();
+        var stage = new GoldTier(
+            Path.Combine(_dir, "stage.duckdb"),
+            Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
+            _logger);
+        Assert.True(stage.ImportFromSqlite(_sqlite).IsMatch);
+
+        using (var connection = stage.Open())
+        {
+            using (var observations = connection.CreateCommand())
+            {
+                observations.CommandText = "UPDATE dbe_observations SET val = val + 1";
+                observations.ExecuteNonQuery();
+            }
+
+            using (var derived = connection.CreateCommand())
+            {
+                derived.CommandText = "UPDATE dbe_derived_observations SET val = val + 1";
+                derived.ExecuteNonQuery();
+            }
+        }
+
+        using var source = _sqlite.OpenReadOnly();
+        var mismatches = stage.Mismatches(source);
+
+        Assert.Contains(mismatches, mismatch => mismatch.Contains("observation value checksum", StringComparison.Ordinal));
+        Assert.Contains(mismatches, mismatch => mismatch.Contains("derived value checksum", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValueChecksum_CanonicalizesNullsAndNumbers()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        var first = GoldTier.ValueChecksum(connection, "SELECT NULL, 1.5, 2");
+        var second = GoldTier.ValueChecksum(connection, "SELECT NULL, 1.5, 2");
+        var different = GoldTier.ValueChecksum(connection, "SELECT NULL, 1.5, 3");
+
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, different);
+        Assert.Equal(64, first.Length);
+    }
+
+    [Fact]
     public void FailedImport_LeavesLiveGoldUntouched()
     {
         SeedSqlite();

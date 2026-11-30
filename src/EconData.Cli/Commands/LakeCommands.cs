@@ -19,7 +19,7 @@ namespace EconData.Cli;
 
 internal static partial class Program
 {
-    private static async Task<int> LakeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error)
+    private static async Task<int> LakeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         var action = options.Positional.FirstOrDefault()?.ToLowerInvariant() ?? "status";
         var lake = LakePaths.Resolve(root, config.LakeDir);
@@ -39,7 +39,7 @@ internal static partial class Program
 
             case "status":
                 {
-                    var status = await new LakeStatusService(lake, gold, logger).GetAsync().ConfigureAwait(false);
+                    var status = await new LakeStatusService(lake, gold, logger).GetAsync(cancellationToken).ConfigureAwait(false);
                     output.WriteLine($"Lake: {status.Directory}");
                     foreach (var tier in new[] { status.Bronze, status.Silver, status.Gold })
                     {
@@ -66,7 +66,7 @@ internal static partial class Program
                         logger);
                     try
                     {
-                        var result = await rebuilder.RebuildAsync(seed, catalog, silver).ConfigureAwait(false);
+                        var result = await rebuilder.RebuildAsync(seed, catalog, silver, cancellationToken).ConfigureAwait(false);
                         output.WriteLine(
                             $"Gold reconciled from {result.Partitions} silver partitions: {result.Total} observations.");
                         return 0;
@@ -96,7 +96,8 @@ internal static partial class Program
                         factory,
                         silver,
                         output,
-                        error).ConfigureAwait(false);
+                        error,
+                        cancellationToken).ConfigureAwait(false);
 
                     return exit;
                 }

@@ -107,6 +107,33 @@ public class ReadThroughCacheTests
         Assert.Equal(1, calls.Value);
     }
 
+    [Fact]
+    public async Task CallerAfterInvalidate_StartsFreshLoadAndSurvivesStaleCompletion()
+    {
+        var time = new MutableTimeProvider();
+        var calls = new Counter();
+        var staleGate = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var freshGate = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cache = new ReadThroughCache(time, Ttl, Inline);
+
+        var stale = cache.GetAsync("k", _ => { calls.Value++; return staleGate.Task; }, default);
+        cache.Invalidate();
+        var fresh = cache.GetAsync("k", _ => { calls.Value++; return freshGate.Task; }, default);
+
+        Assert.Equal(2, calls.Value);
+
+        staleGate.SetResult("stale");
+        Assert.Equal("stale", await stale);
+
+        // The stale completion must not evict the post-invalidation load.
+        var joined = cache.GetAsync("k", _ => { calls.Value++; return Task.FromResult<object>("unexpected"); }, default);
+        Assert.Equal(2, calls.Value);
+
+        freshGate.SetResult("fresh");
+        Assert.Equal("fresh", await fresh);
+        Assert.Equal("fresh", await joined);
+    }
+
     private static Task<object> Inline(Func<Task<object>> work) => work();
 
     private static Task<object> LoadValue(Counter counter)

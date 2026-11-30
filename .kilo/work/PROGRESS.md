@@ -192,3 +192,213 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 2.1 `fix/cptpp-membership` (2026-11-30)
+
+IDs: ISS-021. Branch `fix/cptpp-membership` from `origin/main` @ `e692547`. Tier: T1/T2.
+
+- Acceptance: every membership reference resolves and CPTPP contains `CHL`.
+- Implementation: removed stray `CL` from CPTPP; `EntitySeed.Load` throws
+  `InvalidDataException` for an unknown aggregate or member.
+- Tier 1 mutation: removing validation failed the rejection tests; re-adding `CL` failed
+  the CPTPP test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 480 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `eb2deb9`; docs updated (README, EXPLAINER, CHANGELOG).
+- Next: Wave 2.2 `fix/catalog-validation` (ISS-022).
+
+## Phase 2 — Wave 2.2 `fix/catalog-validation` (2026-11-30)
+
+IDs: ISS-022. Branch `fix/catalog-validation`, stacked on `fix/cptpp-membership` because
+it extends the same `EntitySeed.Load` validation. Tier: T2.
+
+- Acceptance: each invalid catalog/seed fixture throws `InvalidDataException` naming the
+  entry.
+- Implementation: `Vocabulary.Providers`; metric code/provider presence + uniqueness,
+  required fields, pre-parsed `unit_normalization`; entity code uniqueness, alias
+  resolution/uniqueness/required fields (memberships already validated in 2.1).
+- Existing `x/0` transform test now uses `x/(x-10)` (load-time parse rejects constant
+  zero divisors; the runtime skip path is still exercised for value-specific failure).
+- Tier 1 mutation: reverting `MetricsCatalog.cs` failed 5 catalog tests; reverting
+  `EntitySeed.cs` failed 5 seed tests; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 487 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `6832339`; docs updated (README, EXPLAINER, CHANGELOG).
+- Next: Wave 2.3 `fix/aggregation-vocabulary` (ISS-023).
+
+## Phase 2 — Wave 2.3 `fix/aggregation-vocabulary` (2026-11-30)
+
+IDs: ISS-023 (was `needs-decision`, decision recorded). Branch
+`fix/aggregation-vocabulary`, stacked on `fix/catalog-validation`. Tier: T2.
+
+- Acceptance: an invalid `aggregation` throws with the allowed set; DuckDB enforces the
+  same CHECK as SQLite.
+- Implementation: `Vocabulary.Aggregations` = `none`/`sum`/`mean`; catalog validation;
+  DuckDB derived-table CHECK; EXPLAINER corrected (no `weighted`).
+- Tier 1 mutation: reverting the catalog validation failed the invalid-aggregation case.
+- Tier 2: scratch `lake init` + `lake status` succeeded; `check-db` -> `schema_version=2`,
+  16 tables, `integrity_check=ok`.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 486 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `5b52899`; docs updated (EXPLAINER, CHANGELOG).
+- Next: Wave 2.4 `fix/config-consumption` (ISS-024).
+
+## Phase 2 — Wave 2.4 `fix/config-consumption` (2026-11-30)
+
+IDs: ISS-024 (was `needs-decision`, decision recorded). Branch `fix/config-consumption`,
+stacked on `fix/aggregation-vocabulary`. Tier: T2.
+
+- Decision: consume the year bounds and `RAG_RECENT_POINTS`; drop the unused
+  `include_forecasts`/`db_batch_size`.
+- Implementation: `DataTransformer` uses catalog settings when a metric omits years; CLI
+  `vectorize` and Web `PipelineJobExecutor` use `config.RagRecentPoints`.
+- Tier 1 mutation: reverting `DataTransformer.cs` failed the fallback test; hardcoding
+  `DefaultRecentPoints` failed the recent-points test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 490 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `da538a4`; docs updated (EXPLAINER, CHANGELOG); coverage exclusion line range
+  shifted for the existing defensive `CheckAsync` catch.
+- Next: Wave 2.5 `fix/cli-cancellation` (ISS-025).
+
+## Phase 2 — Wave 2.5 `fix/cli-cancellation` (2026-11-30)
+
+IDs: ISS-025 (was `needs-decision`, decision recorded). Branch `fix/cli-cancellation`,
+stacked on `fix/config-consumption`. Tier: T2.
+
+- Acceptance: SIGINT mid-extract leaves no partial partition/stage and exits 130.
+- Implementation: `Main` installs a `CancelKeyPress` CTS; `RunAsync` takes a token and
+  threads it to extract/vectorize/chat/lake; `OperationCanceledException` returns 130.
+- Tier 1 mutation: returning 0 instead of 130 failed the cancellation test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 491 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `c6a360e`; docs updated (README, CHANGELOG); SIGINT handler body added to the
+  documented defensive coverage exclusions (the cancellation path itself is tested).
+- Next: Wave 2.6 `fix/dry-run` (ISS-026).
+
+## Phase 2 — Wave 2.6 `fix/dry-run` (2026-11-30)
+
+IDs: ISS-026 (was `needs-decision`, decision recorded). Branch `fix/dry-run`, stacked on
+`fix/cli-cancellation`. Tier: T2.
+
+- Decision: reject `--dry-run` with exit 2 where preview is not implemented.
+- Implementation: `extract` returns 2 before loading catalog/DB; `lake import-from-sqlite`
+  keeps its preview.
+- Tier 1 mutation: removing the guard failed the no-side-effect test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 492 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `04ec66c`; docs updated (README, CHANGELOG).
+- Next: Wave 3.1 `fix/cli-arguments` (ISS-027).
+## Phase 2 — Wave 1.1 `fix/lake-atomicity` (2026-11-30)
+
+IDs: ISS-001, ISS-005. Branch `fix/lake-atomicity` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: an interrupted bronze/silver write leaves the prior partition byte-identical
+  and readable; `lake status` skips an unreadable partition with a warning naming the metric.
+- Test-first: injected mid-write failure via a throwing `IReadOnlyList`; corrupt-parquet
+  fixtures for both tiers. Tier 1 mutation (write directly to the final path) failed
+  `Silver_InjectedWriteFailureLeavesPriorPartitionReadable`; restored clean.
+- Implementation: temp-file + atomic `File.Move(overwrite: true)` in `SilverTier.WriteAsync`
+  and `BronzeTier.WriteAsync`; temp deleted on failure; sidecar after the move;
+  `RowCountsAsync`/`RowCountAsync` log and skip unreadable partitions.
+- Observed: `dotnet build EconData.slnx` -> 0 warnings; `LakeTierTests` -> 27 pass;
+  `bash scripts/verify.sh --enforce-coverage` -> 477 Core + 170 Web, 100% lines/branches,
+  `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `cd56a9a`; docs updated (README, EXPLAINER, DEV_GUIDE, DEPLOY, CHANGELOG).
+- Next: Wave 1.2 `fix/gold-import-integrity` (ISS-002, ISS-014).
+## Phase 2 — Wave 1.2 `fix/gold-import-integrity` (2026-11-30)
+
+IDs: ISS-002, ISS-014. Branch `fix/gold-import-integrity` from `origin/main` @ `e692547`.
+Tier: T2.
+
+- Acceptance: a gold-side dedupe/drop fails rebuild validation without swapping; a
+  corrupted observation/derived value makes import report a mismatch and leaves live gold
+  untouched.
+- Test-first: duplicate-natural-key silver fixture forces `ON CONFLICT` dedupe; a
+  post-import `UPDATE` corrupts observation/derived values before `Mismatches` runs.
+- Implementation: `RebuildFromSilverAsync` returns `COUNT(*)` per metric read back from
+  the stage file; `Mismatches` adds SHA-256 value checksums for observation and derived
+  payloads; checksum canonicalizes nulls and `double.R`.
+- Tier 1 mutation: off-by-one count gate failed the dedupe test; disabling the checksum
+  compare failed the corruption test; both restored clean.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 478 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `62f48e6`; docs updated (EXPLAINER, DEV_GUIDE, DEPLOY, CHANGELOG).
+- Next: Wave 1.3 `fix/analytics-order-kind` (ISS-011, ISS-013).
+## Phase 2 — Wave 1.3 `fix/analytics-order-kind` (2026-11-30)
+
+IDs: ISS-011, ISS-013. Branch `fix/analytics-order-kind` from `origin/main` @ `e692547`.
+Tier: T2.
+
+- Acceptance: aggregate-entity multi-series report `source_kind = "derived"`; tie
+  fixtures order identically regardless of engine.
+- Implementation: `GetSeriesForEntities` uses `withSourceKind: true`; series order appends
+  `source_kind`/`end_date`/`id`; `RankEntities` appends `country_code`/`source_kind`;
+  `GetRanking` appends `entity_code`/`source_kind`/`end_date`/`id`.
+- Tier 1 mutation: reverting the analytics file failed the derived-label and series-tie
+  tests; dropping the ranking tie-breaker failed the ranking-tie test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `5aa9720`; docs updated (README, EXPLAINER, DEV_GUIDE, CHANGELOG).
+- Next: Wave 1.4 `fix/cache-invalidation` (ISS-012).
+## Phase 2 — Wave 1.4 `fix/cache-invalidation` (2026-11-30)
+
+IDs: ISS-012. Branch `fix/cache-invalidation` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: a caller that starts after `Invalidate` (gated, with the old load still
+  pending) calls the factory again, and the stale completion does not evict the new load.
+- Implementation: `_inflight` stores `(Generation, Task)`; `GetAsync` joins only a
+  same-generation load; `Invalidate` bumps the generation and clears cache + in-flight;
+  `RemoveIfCurrent` guards stale completion from removing a newer entry.
+- Tier 1 mutation: reverting `ReadThroughCache.cs` failed the gated test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `50d0fe1`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 1.5 `fix/doctor-timeouts` (ISS-015).
+## Phase 2 — Wave 1.5 `fix/nonfinite-values` (2026-11-30)
+
+IDs: ISS-015. Branch `fix/nonfinite-values` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: `Infinity`/`-Infinity`/`1e999` tokens and values that overflow during unit
+  normalization produce no record and increment `skipped`.
+- Implementation: parse guard uses `double.IsFinite`; a second `double.IsFinite` check
+  runs after `UnitNormalizer.Normalize`; skip log message says non-finite/unparseable.
+- Tier 1 mutation: reverting `DataTransformer.cs` failed both new tests, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 475 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `e228380`; docs updated (README, DEV_GUIDE, CHANGELOG).
+- Next: Wave 1.6 `fix/extraction-retries` (ISS-016).
+## Phase 2 — Wave 1.6 `fix/extraction-retries` (2026-11-30)
+
+IDs: ISS-016 (was `needs-decision`, decision recorded), ISS-017. Branch
+`fix/extraction-retries` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: 400 calls once; 500 retries three times; 429 waits per `Retry-After`;
+  caller cancellation throws once without retrying.
+- Implementation: `HttpJsonFetcher` retries only 408/429/5xx, network/timeout, and JSON
+  errors; throws `HttpStatusException` (derived `HttpRequestException`) for non-retryable
+  statuses; honors `Retry-After` delta/date; DBnomics now uses the shared fetcher.
+- Tier 1 mutation: treating 4xx as transient failed the permanent-error tests; ignoring
+  `Retry-After` failed the 429 test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 482 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `655787d`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 2.1 `fix/cptpp-membership` (ISS-021).
+## Phase 2 — Fix execution (preflight, 2026-11-30)
+
+Plan: `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+Branch: `chore/phase2-preflight` from `origin/main` @ `e692547`.
+
+### Wave 0 — preflight (observed)
+
+- `git fetch origin` -> `ba77b65..e692547 main`.
+- `git ls-remote origin main` -> `e6925471432f6dbe642a3b463039e58c0951e22a`.
+- `git ls-tree --name-only origin/main .kilo/work/` -> ABSTRACTIONS.md, ISSUES.md,
+  OPTIMIZATIONS.md, PLAN.md, PROGRESS.md, SIMPLIFICATIONS.md (six trackers).
+- Tracker counts: `grep -cE '^- \*\*\[(...)-'` -> 66 ISS, 6 OPT, 5 SIM, 4 ABS (81 total,
+  matching the Phase 1 record) plus 4 pre-existing open items.
+- Baseline is the Phase 0/1 snapshot above (473 Core + 170 Web, 100% lines/branches,
+  format clean, 3/3 Playwright, 1M-row p95 1.3-1.7 ms); nothing has landed on `main`
+  since that baseline beyond the review/docs merges.
+- Docs-only diff (`.kilo/work/{PLAN,PROGRESS}.md` + the plan file); `git diff --check` clean.
+
+Next: Wave 1.1 `fix/lake-atomicity` (ISS-001, ISS-005).

@@ -232,6 +232,24 @@ public class PipelineJobExecutorTests : IDisposable
     }
 
     [Fact]
+    public void RecentPoints_ComeFromConfig()
+    {
+        var executor = new PipelineJobExecutor(
+            _factory,
+            new SchemaInitializer(_factory, _logger),
+            _catalog,
+            _seed,
+            new FakeSource(),
+            new FakeEmbedder(),
+            _store,
+            _schemaPath,
+            _logger,
+            config: new AppConfig { RagRecentPoints = 2 });
+
+        Assert.Equal(2, executor.RecentPoints);
+    }
+
+    [Fact]
     public async Task Init_WithMissingSchemaPath_Throws()
     {
         var executor = new PipelineJobExecutor(

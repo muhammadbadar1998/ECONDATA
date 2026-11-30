@@ -113,12 +113,19 @@ public sealed class BronzeTier
         long total = 0;
         foreach (var file in BronzeFiles(metricCode))
         {
-            await using var stream = File.OpenRead(file);
-            await using var reader = await ParquetReader.CreateAsync(stream, cancellationToken: cancellationToken);
-            for (var i = 0; i < reader.RowGroupCount; i++)
+            try
             {
-                using var group = reader.OpenRowGroupReader(i);
-                total += group.RowCount;
+                await using var stream = File.OpenRead(file);
+                await using var reader = await ParquetReader.CreateAsync(stream, cancellationToken: cancellationToken);
+                for (var i = 0; i < reader.RowGroupCount; i++)
+                {
+                    using var group = reader.OpenRowGroupReader(i);
+                    total += group.RowCount;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.Warn(ex, "Bronze: partition for '{Metric}' is unreadable ({Path}); skipping it in lake status.", metricCode, file);
             }
         }
         return total;
@@ -146,21 +153,34 @@ public sealed class BronzeTier
         string fetchedAt,
         CancellationToken cancellationToken)
     {
-        await using var stream = File.Create(path);
-        await using var writer = await ParquetWriter.CreateAsync(Schema, stream, cancellationToken: cancellationToken);
-        using var group = writer.CreateRowGroup();
-        var count = series.Count;
+        var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using (var stream = File.Create(tempPath))
+            {
+                await using var writer = await ParquetWriter.CreateAsync(Schema, stream, cancellationToken: cancellationToken);
+                using var group = writer.CreateRowGroup();
+                var count = series.Count;
 
-        await group.WriteAsync(MetricCode, Repeat(metricCode, count));
-        await group.WriteAsync(Provider, Repeat(provider, count));
-        await group.WriteAsync(Dataset, Repeat(dataset, count));
-        await group.WriteAsync(IndicatorCode, Repeat(indicator, count));
-        await group.WriteAsync(SeriesName, series.Select(s => s.SeriesName).ToArray());
-        await group.WriteAsync(DimensionsJson, series.Select(s => JsonSerializer.Serialize(s.Dimensions)).ToArray());
-        await group.WriteAsync(PeriodsJson, series.Select(s => JsonSerializer.Serialize(s.Periods)).ToArray());
-        await group.WriteAsync(ValuesJson, series.Select(s => JsonSerializer.Serialize(s.Values)).ToArray());
-        await group.WriteAsync(RunIdField, Repeat(runId, count));
-        await group.WriteAsync(FetchedAt, Repeat(fetchedAt, count));
+                await group.WriteAsync(MetricCode, Repeat(metricCode, count));
+                await group.WriteAsync(Provider, Repeat(provider, count));
+                await group.WriteAsync(Dataset, Repeat(dataset, count));
+                await group.WriteAsync(IndicatorCode, Repeat(indicator, count));
+                await group.WriteAsync(SeriesName, series.Select(s => s.SeriesName).ToArray());
+                await group.WriteAsync(DimensionsJson, series.Select(s => JsonSerializer.Serialize(s.Dimensions)).ToArray());
+                await group.WriteAsync(PeriodsJson, series.Select(s => JsonSerializer.Serialize(s.Periods)).ToArray());
+                await group.WriteAsync(ValuesJson, series.Select(s => JsonSerializer.Serialize(s.Values)).ToArray());
+                await group.WriteAsync(RunIdField, Repeat(runId, count));
+                await group.WriteAsync(FetchedAt, Repeat(fetchedAt, count));
+            }
+
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(tempPath);
+            throw;
+        }
     }
 
     private static async Task<IReadOnlyList<RawSeries>> ReadFileAsync(string path, CancellationToken cancellationToken)

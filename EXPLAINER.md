@@ -82,7 +82,14 @@ derived-aggregation CTE (`Aggregation/AggregationSql`).
 - Gold (DuckDB) uses the same natural keys but binds **positional `?`** parameters and
   declares no `FOREIGN KEY` constraints — DuckDB's `ON CONFLICT` rewrite trips them.
   Stale rows are reconciled with `lake rebuild` (temporary file, validate, swap), never
-  with `DELETE`.
+  with `DELETE`. Validation reads `COUNT(*)` per metric back from the staged DuckDB file,
+  so a gold-side dedupe or drop cannot pass on an attempted-row count. `lake
+  import-from-sqlite` additionally compares per-table value checksums (observation and
+  derived payloads), and any mismatch leaves the live gold untouched.
+- Bronze and silver Parquet partitions are written to a sibling temporary file and
+  atomically moved into place; the silver `.count` sidecar follows the move. An
+  interrupted write therefore leaves the previous partition intact, and `lake status`
+  skips and warns about an unreadable partition instead of throwing.
 
 Typed `DATE` ranges (`start_date`, `end_date`, stored as ISO-8601 text) replace the
 old free-text period column, so chronological ordering is correct.
@@ -92,7 +99,11 @@ old free-text period column, so chronological ordering is correct.
 ## Extending via JSON (`config/metrics.json`)
 
 All metrics, indicators, providers, and period ranges are defined in
-`config/metrics.json`. No code changes are needed to add a metric.
+`config/metrics.json`. No code changes are needed to add a metric. The catalog is
+validated on load: codes must be unique and non-empty, `provider` must be known,
+`metric_name`/`dataset`/`indicator_code`/`unit` are required, and
+`unit_normalization` is parsed up front; an invalid entry throws `InvalidDataException`
+naming it.
 
 | Field | Purpose |
 | :--- | :--- |
@@ -102,11 +113,15 @@ All metrics, indicators, providers, and period ranges are defined in
 | `dimension_key` | Which dimension carries the entity (`country` / `ref_area` / `LOCATION` / `weo-country-code`) |
 | `entity_scope` | `country` or `aggregate` |
 | `synonyms` | Keywords used to build the metric's semantic document |
-| `aggregation` | `sum` / `mean` / `weighted` for aggregates |
+| `aggregation` | `none` / `sum` / `mean` for aggregates |
 | `entity_type` | `country` (default) or `commodity` |
 | `entity_dimension` | Dimension whose value selects the entity (e.g. `COMMODITY`, `geo`) |
 | `fixed_entity_code` | Canonical entity when the series carries no entity dimension |
 | `dimension_filters` | Fixed provider dimension filters (DBnomics-style JSON object) |
+
+`pipeline_settings.default_start_year` / `default_end_year` bound metrics that omit their
+own `start_year`/`end_year`; `RAG_RECENT_POINTS` controls how many trailing observations
+each `entity_metric` document carries in both CLI and Web vectorization.
 
 ### Adding a historical indicator
 
@@ -197,7 +212,10 @@ Provider dimension codes are resolved to canonical entities in this order:
 curated alias cache (`config/entities.json`), live `dbe_entity_aliases` lookup, an
 ISO-3 heuristic for WB/OECD/IMF, then deterministic registration of unknowns.
 Non-entity codes (`ANNUAL`, `NA`, ...) are refused. No human name is fabricated
-from period/series strings.
+from period/series strings. The seed is validated on load: entity codes must be unique
+and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
+every membership aggregate and member must be a declared entity, so a typo fails the
+load instead of silently dropping a row.
 
 ---
 
@@ -213,7 +231,9 @@ from period/series strings.
 
 SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
 regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived
-aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`).
+aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`). Structured analytics
+return the same `source_kind` labels and deterministic ordering on both engines: series
+and rankings break value/date ties on `entity_code`, `source_kind`, `end_date`, then `id`.
 
 ## Semantic catalog & vector search
 

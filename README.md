@@ -18,7 +18,8 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
   OECD), 2 IMF commodity price sets (PCPS prices and indices for ~110 commodities),
   7 Eurostat oil-stock inventories, 5 FRED daily benchmarks, and 6 EIA weekly
   inventories. The country metrics cover ~265 economies and aggregates. Typed dates,
-  unit normalization, and bulk UPSERTs throughout.
+  unit normalization, and bulk UPSERTs throughout; non-finite values (NaN,
+  `Infinity`/`-Infinity`, or overflow before/after normalization) are skipped and counted.
 - **Medallion lake** (optional): append-only **bronze** Parquet, typed **silver**
   partitions, and a **DuckDB gold** serving database with idempotent upserts,
   derived aggregates, and run auditing.
@@ -218,6 +219,10 @@ Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
 `--bronze --silver --gold` (each tier is independent; `--gold` writes gold directly
 from transformed records and does not require `--silver`); `vectorize` accepts
 `--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
+Press Ctrl+C to cancel a running command: it unwinds gracefully, returns exit code 130,
+and leaves no partial lake partition or rebuild stage (tier writes are atomic).
+`--dry-run` is supported only by `lake import-from-sqlite`; `extract --dry-run` exits 2
+without touching the database or lake.
 
 ### Medallion lake
 
@@ -240,9 +245,14 @@ dotnet run --project src/EconData.Cli -- lake import-from-sqlite
 
 | Tier | Location | Format | Refresh |
 | :--- | :--- | :--- | :--- |
-| Bronze | `output/lake/bronze/<provider>/<dataset>/<metric>/` | Parquet, raw series | Append-only, one file per run |
-| Silver | `output/lake/silver/<metric>.parquet` | Parquet, typed observations | Partition overwritten per run |
+| Bronze | `output/lake/bronze/<provider>/<dataset>/<metric>/` | Parquet, raw series | Append-only, one file per run (atomic temp+move) |
+| Silver | `output/lake/silver/<metric>.parquet` | Parquet, typed observations | Partition overwritten per run (atomic temp+move) |
 | Gold | `output/lake/gold/econdata.duckdb` | DuckDB `dbe_*` tables + views | Idempotent upsert from silver |
+
+Bronze and silver partitions are written to a temporary file in the same directory and
+atomically moved into place, so an interrupted write leaves the prior partition intact.
+`lake status` skips any unreadable partition (logging a warning that names the metric)
+instead of failing the whole page.
 
 A run with no tier flags keeps the original behaviour and writes only SQLite.
 
@@ -342,6 +352,12 @@ contain API keys. Main variables:
 | `LLM_MODEL` | `qwen2.5:7b-instruct` |
 | `LOG_LEVEL` | `INFO` |
 
+Both JSON catalogs are validated before anything runs. Metrics require a unique,
+non-empty `metric_code`, a known `provider`, `metric_name`/`dataset`/`indicator_code`/`unit`,
+and a parsable `unit_normalization`. Entities require unique codes, resolvable
+aliases/memberships, and no duplicate aliases. A bad entry throws `InvalidDataException`
+naming it.
+
 ## Project layout
 
 ```
@@ -386,7 +402,7 @@ No network or Ollama is needed.
 
 ## Derived aggregates
 
-Metrics opt in via an `"aggregation": "sum" | "mean"` key in `config/metrics.json` (default `"none"`). For each aggregate entity in `config/entities.json` memberships, the pipeline computes rows from member observations when coverage is at least 50% of members with data. Derived rows live in `dbe_derived_observations` and surface through `v_observations_all` with `source_kind = "derived"`; raw rows keep `source_kind = "raw"`. Analytics endpoints expose `source_kind` on series/snapshot points and separate derived counts in coverage.
+Metrics opt in via an `"aggregation": "sum" | "mean"` key in `config/metrics.json` (default `"none"`). For each aggregate entity in `config/entities.json` memberships, the pipeline computes rows from member observations when coverage is at least 50% of members with data. Membership references are validated on load: every aggregate and member must resolve to a declared entity, so a typo fails the load instead of silently dropping a member. Derived rows live in `dbe_derived_observations` and surface through `v_observations_all` with `source_kind = "derived"`; raw rows keep `source_kind = "raw"`. Analytics endpoints expose `source_kind` on series/snapshot points and separate derived counts in coverage; multi-entity series label derived rows too. Series and ranking order are deterministic: ties break on `entity_code`, `source_kind`, `end_date`, then `id`.
 
 Derived rows are part of the read surface: growth, ranking, and correlation queries read
 `v_observations_all`, so aggregate entities participate. Ranking still excludes inactive,

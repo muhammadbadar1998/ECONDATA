@@ -1,4 +1,7 @@
+using System.Data.Common;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DuckDB.NET.Data;
 using EconData.Core.Aggregation;
@@ -606,8 +609,6 @@ public sealed partial class GoldTier
         UpsertSources(records, metricIds);
         (metricIds, var sourceIds) = GetMetricAndSourceIds();
 
-        var counts = new SortedDictionary<string, long>(StringComparer.Ordinal);
-        var total = 0;
         var providers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var code in metricCodes)
         {
@@ -619,9 +620,7 @@ public sealed partial class GoldTier
                 && sourceIds.TryGetValue(code, out var sourceId))
             {
                 var rows = await silver.ReadAsync(code, cancellationToken).ConfigureAwait(false);
-                var written = UpsertObservations(code, rows, metricId, sourceId);
-                counts[code] = written;
-                total += written;
+                UpsertObservations(code, rows, metricId, sourceId);
             }
 
             if (string.Equals(metric.Aggregation, "sum", StringComparison.OrdinalIgnoreCase)
@@ -631,11 +630,14 @@ public sealed partial class GoldTier
             }
         }
 
+        var counts = CountObservationsByMetric(metricCodes);
+        var total = counts.Values.Sum();
+
         RecordRun(
             "econdata_manual",
             "rebuild_gold",
             counts.Count,
-            total,
+            (int)total,
             0,
             providers.ToList(),
             sourceIds.Values.ToList(),
@@ -644,6 +646,29 @@ public sealed partial class GoldTier
             "G");
 
         _logger.Info("Gold rebuilt from {Partitions} silver partitions: {Total} observations.", counts.Count, total);
+        return counts;
+    }
+
+    private IReadOnlyDictionary<string, long> CountObservationsByMetric(IReadOnlyList<string> metricCodes)
+    {
+        var requested = new HashSet<string>(metricCodes, StringComparer.Ordinal);
+        var counts = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        using var connection = OpenReadOnly();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT m.metric_code, COUNT(*) FROM dbe_observations o " +
+            "JOIN dbe_metrics m ON m.metric_id = o.metric_id " +
+            "GROUP BY m.metric_code";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var code = reader.GetString(0);
+            if (requested.Contains(code))
+            {
+                counts[code] = reader.GetInt64(1);
+            }
+        }
+
         return counts;
     }
 
@@ -657,7 +682,7 @@ public sealed partial class GoldTier
     }
 
     /// <summary>Natural-key differences between SQLite and gold, capped at five per table.</summary>
-    private IReadOnlyList<string> Mismatches(SqliteConnection sqlite)
+    internal IReadOnlyList<string> Mismatches(SqliteConnection sqlite)
     {
         var keys = new List<string>();
         Add("entity", Keys(sqlite, "SELECT entity_code FROM dbe_entities"), Keys("SELECT entity_code FROM dbe_entities"));
@@ -683,6 +708,14 @@ public sealed partial class GoldTier
         Add("run",
             Keys(sqlite, "SELECT run_timestamp || '\u001f' || COALESCE(dag_id, '') || '\u001f' || COALESCE(task_id, '') || '\u001f' || status FROM dbe_pipeline_runs"),
             Keys("SELECT run_timestamp || '\u001f' || COALESCE(dag_id, '') || '\u001f' || COALESCE(task_id, '') || '\u001f' || status FROM dbe_pipeline_runs"));
+        AddValue(
+            "observation",
+            ValueChecksum(sqlite, ObservationValueSql),
+            GoldValueChecksum(ObservationValueSql));
+        AddValue(
+            "derived",
+            ValueChecksum(sqlite, DerivedValueSql),
+            GoldValueChecksum(DerivedValueSql));
         return keys;
 
         void Add(string label, IReadOnlySet<string> source, IReadOnlySet<string> gold)
@@ -690,6 +723,71 @@ public sealed partial class GoldTier
             keys.AddRange(Missing(source, gold).Select(key => $"{label} missing in gold: {key}"));
             keys.AddRange(Missing(gold, source).Select(key => $"{label} missing in sqlite: {key}"));
         }
+
+        void AddValue(string label, string source, string gold)
+        {
+            if (!string.Equals(source, gold, StringComparison.Ordinal))
+            {
+                keys.Add($"{label} value checksum differs between sqlite and gold");
+            }
+        }
+    }
+
+    private const string ObservationValueSql =
+        "SELECT m.metric_code, e.entity_code, o.start_date, o.end_date, o.val, o.raw_val " +
+        "FROM dbe_observations o " +
+        "JOIN dbe_metrics m ON m.metric_id = o.metric_id " +
+        "JOIN dbe_entities e ON e.entity_id = o.entity_id " +
+        "ORDER BY 1, 2, 3, 4";
+
+    private const string DerivedValueSql =
+        "SELECT m.metric_code, e.entity_code, d.start_date, d.end_date, d.val, d.member_count, d.covered_count " +
+        "FROM dbe_derived_observations d " +
+        "JOIN dbe_metrics m ON m.metric_id = d.metric_id " +
+        "JOIN dbe_entities e ON e.entity_id = d.entity_id " +
+        "ORDER BY 1, 2, 3, 4";
+
+    private string GoldValueChecksum(string sql)
+    {
+        using var connection = OpenReadOnly();
+        return ValueChecksum(connection, sql);
+    }
+
+    internal static string ValueChecksum(DbConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var line = new StringBuilder();
+        while (reader.Read())
+        {
+            line.Clear();
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                if (i > 0)
+                {
+                    line.Append('\u001f');
+                }
+
+                if (reader.IsDBNull(i))
+                {
+                    line.Append('\u0000');
+                    continue;
+                }
+
+                line.Append(reader.GetValue(i) switch
+                {
+                    double number => number.ToString("R", CultureInfo.InvariantCulture),
+                    var value => Convert.ToString(value, CultureInfo.InvariantCulture),
+                });
+            }
+
+            line.Append('\n');
+            hash.AppendData(Encoding.UTF8.GetBytes(line.ToString()));
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static IReadOnlyList<string> Missing(IReadOnlySet<string> source, IReadOnlySet<string> gold)

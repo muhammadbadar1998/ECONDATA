@@ -38,20 +38,30 @@ public class CliProgramTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private Task<int> Run(string[] args, CliOverrides? overrides = null, TextReader? stdin = null)
+    private Task<int> Run(
+        string[] args,
+        CliOverrides? overrides = null,
+        TextReader? stdin = null,
+        CancellationToken cancellationToken = default)
         => Program.RunAsync(
             args,
             TestPaths.RepoRoot,
             stdout: new StringWriter(),
             stderr: new StringWriter(),
             stdin: stdin,
-            overrides: overrides);
+            overrides: overrides,
+            cancellationToken: cancellationToken);
 
-    private Task<int> Run(string[] args, out StringWriter output, out StringWriter error, CliOverrides? overrides = null)
+    private Task<int> Run(
+        string[] args,
+        out StringWriter output,
+        out StringWriter error,
+        CliOverrides? overrides = null,
+        CancellationToken cancellationToken = default)
     {
         output = new StringWriter();
         error = new StringWriter();
-        return Program.RunAsync(args, TestPaths.RepoRoot, output, error, overrides: overrides);
+        return Program.RunAsync(args, TestPaths.RepoRoot, output, error, overrides: overrides, cancellationToken: cancellationToken);
     }
 
     private string[] Paths(params string[] args)
@@ -363,6 +373,62 @@ public class CliProgramTests : IDisposable
             new CliOverrides(Embedder: new StubEmbedder()));
 
         Assert.Equal(1, exit);
+    }
+
+    [Fact]
+    public async Task ExtractDryRun_IsRejectedWithoutSideEffects()
+    {
+        var exit = await Run(
+            Paths("extract", "--dry-run", "--metrics", "gdp_usd", "--db"),
+            out _,
+            out var error,
+            new CliOverrides(Source: new FailingSource()));
+
+        Assert.Equal(2, exit);
+        Assert.Contains("--dry-run", error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+        var lakeDir = Path.Combine(_outputDir, "lake");
+        Assert.False(Directory.Exists(lakeDir) && Directory.GetFiles(lakeDir, "*.parquet", SearchOption.AllDirectories).Length > 0);
+    }
+
+    [Fact]
+    public async Task CancelledExtract_Returns130AndLeavesNoSilverPartition()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var source = new BlockingSource();
+
+        var pending = Run(
+            Paths("extract", "--metrics", "gdp_usd", "--silver"),
+            out _,
+            out var error,
+            overrides: new CliOverrides(Source: source),
+            cancellationToken: cancellation.Token);
+
+        await source.Started.Task;
+        cancellation.Cancel();
+        var exit = await pending;
+
+        Assert.Equal(130, exit);
+        Assert.Contains("cancelled", error.ToString(), StringComparison.OrdinalIgnoreCase);
+        var silverDir = Path.Combine(_outputDir, "lake", "silver");
+        Assert.False(Directory.Exists(silverDir) && Directory.GetFiles(silverDir, "*.parquet").Length > 0);
+        Assert.False(Directory.Exists(silverDir) && Directory.GetFiles(silverDir, "*.tmp-*").Length > 0);
+    }
+
+    private sealed class BlockingSource : ISeriesSource
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
+            string metricCode,
+            MetricsCatalog catalog,
+            int limit = 1000,
+            CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            return Array.Empty<RawSeries>();
+        }
     }
 
     private sealed class FailingSource : ISeriesSource
