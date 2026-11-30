@@ -246,15 +246,14 @@ public sealed class AnalyticsService : IDisposable
         limit = Math.Clamp(limit, 1, 1000);
         using var connection = Open();
         var filtered = !string.IsNullOrEmpty(entity) || !string.IsNullOrEmpty(metric);
-        var sql = new System.Text.StringBuilder(filtered
-            ? AnalyticsQueries.LatestSeries(AnalyticsQueries.SnapshotPredicate(entity, metric, category))
-            : UnfilteredLatestSnapshotSql(category));
-
-        sql.Append(" ORDER BY country_code, metric_code LIMIT @limit;");
+        var sql = filtered
+            ? AnalyticsQueries.LatestSeries(AnalyticsQueries.SnapshotPredicate(entity, metric, category)) +
+              " ORDER BY country_code, metric_code LIMIT @limit;"
+            : UnfilteredLatestSnapshotSql(category);
 
         var list = new List<LatestSnapshotRow>();
         using var command = connection.CreateCommand();
-        command.CommandText = sql.ToString();
+        command.CommandText = sql;
         if (!string.IsNullOrEmpty(entity))
         {
             command.Bind("@entity", entity);
@@ -282,20 +281,54 @@ public sealed class AnalyticsService : IDisposable
 
     // Filtered reads only need the latest row for the requested entity/metric, so rank the
     // matching rows directly instead of materialising the global latest-per-series view.
-    private static string UnfilteredLatestSnapshotSql(string? category)
+    internal static string UnfilteredLatestSnapshotSql(string? category)
     {
-        var sql = new System.Text.StringBuilder("""
-            SELECT country_code, country_name, metric_code, metric_name, category, frequency, base_unit, value, period, source_kind
-            FROM v_latest_metrics_snapshot
-            WHERE 1=1
-            """);
-
-        if (!string.IsNullOrEmpty(category))
-        {
-            sql.Append(" AND category = @category");
-        }
-
-        return sql.ToString();
+        var categoryFilter = string.IsNullOrEmpty(category) ? string.Empty : " AND m.category = @category";
+        return $"""
+            WITH limited AS (
+                SELECT e.entity_id, e.entity_code AS country_code, e.entity_name AS country_name,
+                       m.metric_id, m.metric_code, m.metric_name, m.category, m.frequency, m.base_unit
+                FROM dbe_entities e
+                CROSS JOIN dbe_metrics m
+                WHERE e.is_active = 1{categoryFilter}
+                  AND (EXISTS (
+                        SELECT 1 FROM dbe_observations o
+                        WHERE o.metric_id = m.metric_id AND o.entity_id = e.entity_id)
+                    OR EXISTS (
+                        SELECT 1 FROM dbe_derived_observations d
+                        WHERE d.metric_id = m.metric_id AND d.entity_id = e.entity_id))
+                ORDER BY e.entity_code, m.metric_code
+                LIMIT @limit
+            ),
+            candidates AS (
+                SELECT l.entity_id, l.metric_id, l.country_code, l.country_name, l.metric_code,
+                       l.metric_name, l.category, l.frequency, l.base_unit,
+                       o.val, o.start_date, o.end_date, 0 AS kind, o.id
+                FROM limited l
+                JOIN dbe_observations o ON o.metric_id = l.metric_id AND o.entity_id = l.entity_id
+                UNION ALL
+                SELECT l.entity_id, l.metric_id, l.country_code, l.country_name, l.metric_code,
+                       l.metric_name, l.category, l.frequency, l.base_unit,
+                       d.val, d.start_date, d.end_date, 1 AS kind, d.id
+                FROM limited l
+                JOIN dbe_derived_observations d ON d.metric_id = l.metric_id AND d.entity_id = l.entity_id
+            ),
+            ranked AS (
+                SELECT country_code, country_name, metric_code, metric_name, category, frequency,
+                       base_unit, val AS value, start_date AS period,
+                       CASE WHEN kind = 0 THEN 'raw' ELSE 'derived' END AS source_kind,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY metric_id, entity_id
+                           ORDER BY start_date DESC, end_date DESC, kind, id DESC) AS rank_no
+                FROM candidates
+            )
+            SELECT country_code, country_name, metric_code, metric_name, category, frequency,
+                   base_unit, value, period, source_kind
+            FROM ranked
+            WHERE rank_no = 1
+            ORDER BY country_code, metric_code
+            LIMIT @limit;
+            """;
     }
 
     public IReadOnlyList<LatestSnapshotRow> RankEntities(string metric, string direction, int limit)
@@ -324,36 +357,13 @@ public sealed class AnalyticsService : IDisposable
         return list;
     }
 
-    public IReadOnlyList<EntitySummary> GetEntities(string? q, string? type, int limit)
+    internal static string EntitiesSql(string? q, string? type)
     {
-        limit = Math.Clamp(limit, 1, 1000);
-        using var connection = Open();
         var sql = new System.Text.StringBuilder("""
-            WITH alias_counts AS (
-                SELECT entity_id, COUNT(*) AS alias_count
-                FROM dbe_entity_aliases
-                GROUP BY entity_id
-            ),
-            observation_counts AS (
-                SELECT entity_id, CAST(SUM(n) AS BIGINT) AS observation_count
-                FROM (
-                    SELECT entity_id, COUNT(*) AS n FROM dbe_observations GROUP BY entity_id
-                    UNION ALL
-                    SELECT entity_id, COUNT(*) AS n FROM dbe_derived_observations GROUP BY entity_id
-                ) per_entity
-                GROUP BY entity_id
-            )
-            SELECT
-                e.entity_code,
-                e.entity_name,
-                e.entity_type,
-                e.is_aggregate,
-                COALESCE(a.alias_count, 0) AS alias_count,
-                COALESCE(o.observation_count, 0) AS observation_count
-            FROM dbe_entities e
-            LEFT JOIN alias_counts a ON a.entity_id = e.entity_id
-            LEFT JOIN observation_counts o ON o.entity_id = e.entity_id
-            WHERE e.is_active = 1
+            WITH limited AS (
+                SELECT e.entity_id, e.entity_code, e.entity_name, e.entity_type, e.is_aggregate
+                FROM dbe_entities e
+                WHERE e.is_active = 1
             """);
 
         if (!string.IsNullOrEmpty(q))
@@ -366,11 +376,34 @@ public sealed class AnalyticsService : IDisposable
             sql.Append(" AND e.entity_type = @type");
         }
 
-        sql.Append(" ORDER BY e.entity_code LIMIT @limit;");
+        sql.Append("""
+                ORDER BY e.entity_code
+                LIMIT @limit
+            )
+            SELECT
+                l.entity_code,
+                l.entity_name,
+                l.entity_type,
+                l.is_aggregate,
+                (SELECT COUNT(*) FROM dbe_entity_aliases a WHERE a.entity_id = l.entity_id) AS alias_count,
+                (SELECT COUNT(*) FROM dbe_observations o WHERE o.entity_id = l.entity_id)
+                    + (SELECT COUNT(*) FROM dbe_derived_observations d WHERE d.entity_id = l.entity_id) AS observation_count
+            FROM limited l
+            ORDER BY l.entity_code;
+            """);
+
+        return sql.ToString();
+    }
+
+    public IReadOnlyList<EntitySummary> GetEntities(string? q, string? type, int limit)
+    {
+        limit = Math.Clamp(limit, 1, 1000);
+        using var connection = Open();
+        var sql = EntitiesSql(q, type);
 
         var list = new List<EntitySummary>();
         using var command = connection.CreateCommand();
-        command.CommandText = sql.ToString();
+        command.CommandText = sql;
         if (!string.IsNullOrEmpty(q))
         {
             command.Bind("@q", q);

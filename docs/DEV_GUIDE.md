@@ -222,6 +222,15 @@ generate tokens and are far slower than embedding calls.
 A `Retry-After` delta or date overrides exponential backoff, and caller cancellation is
 re-thrown without retrying or logging.
 
+### Performance harness
+
+`scripts/perf/seed.py` builds a synthetic SQLite database (1M observations by default) and
+`scripts/perf/measure.sh` reports p50/p95 for every UI/API endpoint. It runs in warm mode
+by default; `--cold` sends `Cache-Control: no-cache`, which `WebReadModel` honors by
+bypassing the read-through cache, so cold query cost is measured instead of serialization.
+The report also covers growth, ranking, correlation, unfiltered snapshot, and filtered
+entity search.
+
 ## Medallion lake
 
 Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):

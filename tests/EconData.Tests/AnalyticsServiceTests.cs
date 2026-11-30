@@ -104,6 +104,65 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void FilteredEntitiesPlan_UsesTheEntityIndex()
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + AnalyticsService.EntitiesSql("E0001", null).TrimEnd(';');
+        command.Parameters.AddWithValue("@q", "E0001");
+        command.Parameters.AddWithValue("@limit", 10);
+        using var reader = command.ExecuteReader();
+        var details = new List<string>();
+        while (reader.Read())
+        {
+            details.Add(reader.GetString(3));
+        }
+
+        Assert.Contains(details, detail => detail.Contains("idx_dbe_observations_entity", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void UnfilteredSnapshotPlan_DoesNotScanTheGlobalView()
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + AnalyticsService.UnfilteredLatestSnapshotSql(null).TrimEnd(';');
+        command.Parameters.AddWithValue("@limit", 200);
+        using var reader = command.ExecuteReader();
+        var details = new List<string>();
+        while (reader.Read())
+        {
+            details.Add(reader.GetString(3));
+        }
+
+        Assert.DoesNotContain(details, detail => detail.Contains("v_observations_all", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void UnfilteredSnapshot_MatchesLatestView()
+    {
+        var rows = _analytics.GetLatestSnapshot(null, null, null, 1000);
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT country_code, metric_code, value, period, source_kind
+            FROM v_latest_metrics_snapshot
+            ORDER BY country_code, metric_code
+            LIMIT 1000;
+            """;
+        using var reader = command.ExecuteReader();
+        var expected = new List<(string Country, string Metric, double Value, string Period, string SourceKind)>();
+        while (reader.Read())
+        {
+            expected.Add((reader.GetString(0), reader.GetString(1), reader.GetDouble(2), reader.GetString(3), reader.GetString(4)));
+        }
+
+        var actual = rows.Select(row => (row.CountryCode, row.MetricCode, row.Value, row.Period, row.SourceKind)).ToList();
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
     public void GetSeriesForEntities_LabelsDerivedAggregateRows()
     {
         var series = _analytics.GetSeriesForEntities("gdp_usd", new[] { "OECD" });

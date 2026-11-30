@@ -229,6 +229,10 @@ load instead of silently dropping a row.
 | `gold` | Gold only; fail fast if it is missing |
 | `sqlite` | SQLite only, even when gold exists |
 
+The unfiltered snapshot first limits the entity/metric pairs with index probes and ranks
+only those; entity search computes alias/observation counts only for the limited entity
+set, so neither query scans the full observation tables.
+
 SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
 regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived
 aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`). Structured analytics

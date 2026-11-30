@@ -9,7 +9,7 @@ All pull requests run `.github/workflows/ci.yml`. Three jobs are required status
 | `build & test (coverage)` | `build-test` | `bash scripts/verify.sh --enforce-coverage` |
 | `verification ledger` | `ledger` | `bash scripts/check-ledger.sh` |
 | `browser tests (playwright)` | `ui` | `bash scripts/verify-ui.sh` |
-| `perf report (non-blocking)` | `perf` | seeds 100k observations and runs `scripts/perf/measure.sh` |
+| `perf report (non-blocking)` | `perf` | seeds 100k observations and runs `scripts/perf/measure.sh` (warm), plus `--cold` for uncached API timings |
 
 NuGet packages are cached with `actions/cache` keyed on project files/`global.json`; the `ui` job also
 caches `~/.cache/ms-playwright`. `build-test` writes the per-assembly coverage table and the

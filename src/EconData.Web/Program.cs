@@ -192,15 +192,15 @@ app.MapGet("/api/overview", async (AnalyticsService analytics, WebReadModel read
         return EndpointResults.DatabaseUnavailable();
     }
 
-    return Results.Ok(await read.GetOverviewAsync(http.RequestAborted));
+    return Results.Ok(await read.GetOverviewAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)));
 });
 app.MapGet("/api/coverage", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetCoverageAsync(http.RequestAborted))
+        ? Results.Ok(await read.GetCoverageAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/series", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http, string entity, string metric) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetSeriesAsync(entity, metric, http.RequestAborted))
+        ? Results.Ok(await read.GetSeriesAsync(entity, metric, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric, HttpContext http) =>
 {
@@ -209,7 +209,7 @@ app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel
         return EndpointResults.DatabaseUnavailable();
     }
 
-    var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted);
+    var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request));
     return Results.Stream(
         async stream =>
         {
@@ -226,15 +226,15 @@ app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel
 });
 app.MapGet("/api/snapshot", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http, string? entity, string? metric, string? category, int limit = 200) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit, http.RequestAborted))
+        ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/entities", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http, string? q, string? type, int limit = 500) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetEntitiesAsync(q, type, limit, http.RequestAborted))
+        ? Results.Ok(await read.GetEntitiesAsync(q, type, limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/runs", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http, int limit = 50) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetRunsAsync(limit, http.RequestAborted))
+        ? Results.Ok(await read.GetRunsAsync(limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/growth", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string entity, string kind = "yoy", int periods = 10) =>
 {
@@ -262,9 +262,9 @@ app.MapGet("/api/analytics/correlation", (AnalyticsService analytics, SqliteConn
         : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/freshness", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http) =>
     StoreAvailable(analytics, db)
-        ? Results.Ok(await read.GetFreshnessAsync(http.RequestAborted))
+        ? Results.Ok(await read.GetFreshnessAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/lake/status", async (WebReadModel read, HttpContext http) => Results.Ok(await read.GetLakeStatusAsync(http.RequestAborted)));
+app.MapGet("/api/lake/status", async (WebReadModel read, HttpContext http) => Results.Ok(await read.GetLakeStatusAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request))));
 
 app.MapGet("/api/catalog/metrics", (MetricsCatalog catalog) => Results.Ok(catalog.ByCode
     .Select(pair => new MetricItem(pair.Key, pair.Value.MetricName, pair.Value.Category, pair.Value.Frequency))

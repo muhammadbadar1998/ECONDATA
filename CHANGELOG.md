@@ -96,6 +96,11 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Unfiltered `/api/snapshot` and `/api/entities` no longer scan the full observation set:
+  on the 1M-row fixture cold snapshot p50 dropped from 1896.6 ms to 38.5 ms and filtered
+  entity search from 35.1 ms to 1.4 ms, with identical output. Clients can send
+  `Cache-Control: no-cache` to bypass the read cache, and `scripts/perf/measure.sh --cold`
+  reports uncached timings for all analytics endpoints.
 - Web startup resolves the metric catalog and entity seed before serving, so invalid/missing
   config fails fast, and an unknown `LOG_LEVEL` logs a warning and uses INFO instead of
   silently changing verbosity.

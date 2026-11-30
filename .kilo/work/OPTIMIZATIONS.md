@@ -77,3 +77,20 @@ cold query timings and plans via `python3` `sqlite3` on the same 1M-row file.
   connection idles; no central retry/handler policy. Proposed fix: `IHttpClientFactory` or
   `SocketsHttpHandler.PooledConnectionLifetime`. Acceptance: extract/chat/export still work.
   Verification: Tier 2. Status: open.
+
+## Phase 2 measured results (2026-11-30)
+
+- [DONE] OPT-001: unfiltered snapshot now limits entity/metric pairs first and ranks only
+  those. 1M-row cold p50 38.5 ms / p95 42.9 ms (baseline cold p50 1896.6 ms); warm 1.3/1.7
+  ms. `EXPLAIN QUERY PLAN` has no `v_observations_all` scan and uses
+  `sqlite_autoindex_dbe_observations_1`/derived index probes. Guard:
+  `AnalyticsServiceTests.UnfilteredSnapshotPlan_DoesNotScanTheGlobalView`.
+- [DONE] OPT-002: `/api/entities` limits entities before computing alias/observation
+  counts. Filtered cold p50 1.4 ms / p95 1.6 ms (baseline filtered p50 35.1 ms); plan uses
+  `idx_dbe_observations_entity` and `idx_dbe_derived_obs_entity`. Guard:
+  `AnalyticsServiceTests.FilteredEntitiesPlan_UsesTheEntityIndex`.
+- [DONE] OPT-003: `measure.sh --cold` sends `Cache-Control: no-cache` and the report covers
+  growth/ranking/correlation/unfiltered snapshot/filtered entities; warm remains the
+  default. Cold and warm runs recorded above.
+- [DEFERRED] Aggregation-target and vector-document perf items need a dedicated benchmark;
+  no code change is claimed without numbers.
