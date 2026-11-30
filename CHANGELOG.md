@@ -5,6 +5,11 @@ All notable changes to this project are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+- **Chat composer typing.** The chat input uses native `<form>` submit with
+  `@bind:event="oninput"`; removed the per-keystroke `@onkeypress` handler and the
+  `ShouldRender` suppression that made the visible value lag one character behind.
+
 ### Changed
 ### Removed
 - **DuckDB gold tier and serving-mode switch.** SQLite (`output/econdata.db`) is the only
