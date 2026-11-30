@@ -18,7 +18,7 @@
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button class="btn btn-primary" @onclick="RefreshDataAsync" disabled="@_loading">Refresh data</button>
-    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving || _autosaveSuppressed)">
+    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving || _autosaveSuppressed || _conflict)">
         @(_saving ? "Saving..." : "Save layout")
     </button>
     @if (_dirty)
@@ -41,6 +41,17 @@
     <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <span>@_layoutWarning</span>
         <button class="btn btn-sm btn-outline-dark" @onclick="AcknowledgeRecovery">Acknowledge</button>
+    </div>
+}
+
+@if (_conflict)
+{
+    <div class="alert alert-danger d-flex flex-wrap gap-2 align-items-center justify-content-between" role="alert">
+        <span>The layout was changed in another tab. Reload the latest or overwrite it with this tab.</span>
+        <span class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-dark" @onclick="ReloadConflictAsync">Reload latest</button>
+            <button class="btn btn-sm btn-danger" @onclick="OverwriteConflictAsync">Overwrite this tab</button>
+        </span>
     </div>
 }
 
@@ -254,6 +265,8 @@ else
     private string? _layoutWarning;
     private string? _saveError;
     private string? _softError;
+    private long _revision;
+    private bool _conflict;
     private int _structureVersion;
     private int _renderedStructureVersion = -1;
     private int _chartVersion;
@@ -267,6 +280,7 @@ else
         {
             var loaded = Data.LoadLayoutWithStatus();
             _layout = loaded.Layout;
+            _revision = loaded.Layout.Revision;
             _layoutWarning = loaded.Warning;
             _autosaveSuppressed = loaded.Warning is not null;
         }
@@ -730,7 +744,7 @@ else
     {
         _dirty = true;
         _saveError = null;
-        if (_autosaveSuppressed)
+        if (_autosaveSuppressed || _conflict)
         {
             return;
         }
@@ -773,6 +787,11 @@ else
             return;
         }
 
+        if (_conflict)
+        {
+            return;
+        }
+
         if (_saving)
         {
             _resave = true;
@@ -783,9 +802,10 @@ else
         var layout = _layout;
         try
         {
-            var error = await Data.SaveLayoutAsync(layout);
-            if (error is null)
+            var result = await Data.TrySaveLayoutAsync(layout, _revision);
+            if (result.Saved)
             {
+                _revision = result.Revision;
                 _saveError = null;
                 if (ReferenceEquals(_layout, layout))
                 {
@@ -798,7 +818,10 @@ else
             }
             else
             {
-                _saveError = $"Save failed: {error}.";
+                _conflict = true;
+                _dirty = true;
+                _resave = false;
+                _saveError = result.Error;
             }
         }
         catch (Exception ex)
@@ -816,6 +839,42 @@ else
             _resave = false;
             await SaveAsync();
         }
+    }
+
+    private async Task ReloadConflictAsync()
+    {
+        var loaded = Data.LoadLayoutWithStatus();
+        _layout = loaded.Layout;
+        _revision = loaded.Layout.Revision;
+        _layoutWarning = loaded.Warning;
+        _autosaveSuppressed = loaded.Warning is not null;
+        _conflict = false;
+        _dirty = false;
+        _saveError = null;
+        _structureVersion++;
+        _chartVersion++;
+        await LoadAllWidgetDataAsync();
+    }
+
+    private async Task OverwriteConflictAsync()
+    {
+        if (_layout is null)
+        {
+            return;
+        }
+
+        var error = await Data.SaveLayoutAsync(_layout);
+        if (error is not null)
+        {
+            _saveError = $"Save failed: {error}.";
+            return;
+        }
+
+        var loaded = Data.LoadLayoutWithStatus();
+        _revision = loaded.Layout.Revision;
+        _conflict = false;
+        _dirty = false;
+        _saveError = null;
     }
 
     public async ValueTask DisposeAsync()

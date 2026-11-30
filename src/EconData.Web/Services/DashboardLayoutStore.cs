@@ -91,20 +91,73 @@ public sealed class DashboardLayoutStore
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var directory = Path.GetDirectoryName(FilePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var tempPath = FilePath + ".tmp";
-            await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(layout, JsonOptions), cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, FilePath, overwrite: true);
+            var revision = ReadRevision() + 1;
+            await WriteLockedAsync(layout, revision, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Saves only when the persisted revision still matches <paramref name="expectedRevision"/>.
+    /// A stale revision returns a conflict and leaves the file unchanged.
+    /// </summary>
+    public async Task<DashboardSaveResult> TrySaveAsync(
+        DashboardLayout layout,
+        long expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var error = Validate(layout);
+        if (error is not null)
+        {
+            throw new ArgumentException(error, nameof(layout));
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = ReadRevision();
+            if (current != expectedRevision)
+            {
+                return new DashboardSaveResult(false, current, "The layout was changed in another tab.");
+            }
+
+            var revision = current + 1;
+            await WriteLockedAsync(layout, revision, cancellationToken).ConfigureAwait(false);
+            return new DashboardSaveResult(true, revision, null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private long ReadRevision()
+    {
+        if (!File.Exists(FilePath))
+        {
+            return 0;
+        }
+
+        var layout = JsonSerializer.Deserialize<DashboardLayout>(File.ReadAllText(FilePath), JsonOptions);
+        return layout?.Revision ?? 0;
+    }
+
+    private async Task WriteLockedAsync(DashboardLayout layout, long revision, CancellationToken cancellationToken)
+    {
+        var directory = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var tempPath = FilePath + ".tmp";
+        var payload = layout with { Revision = revision };
+        await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(payload, JsonOptions), cancellationToken).ConfigureAwait(false);
+        File.Move(tempPath, FilePath, overwrite: true);
     }
 
     public static string? Validate(DashboardLayout? layout)

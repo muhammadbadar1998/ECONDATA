@@ -87,13 +87,24 @@ public sealed class WebDataClient
 
     public async Task<string?> SaveLayoutAsync(DashboardLayout? layout)
     {
+        if (layout is null)
+        {
+            return "Layout is required.";
+        }
+
         var error = DashboardLayoutStore.Validate(layout);
         if (error is not null)
         {
             return error;
         }
 
-        await _layouts.SaveAsync(layout!).ConfigureAwait(false);
+        await _layouts.SaveAsync(layout).ConfigureAwait(false);
         return null;
     }
+
+    public Task<DashboardSaveResult> TrySaveLayoutAsync(
+        DashboardLayout layout,
+        long expectedRevision,
+        CancellationToken cancellationToken = default)
+        => _layouts.TrySaveAsync(layout, expectedRevision, cancellationToken);
 }

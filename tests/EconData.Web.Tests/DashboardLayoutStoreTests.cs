@@ -70,6 +70,30 @@ public class DashboardLayoutStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged()
+    {
+        var defaults = DashboardLayoutStore.DefaultLayout();
+        var first = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[] { defaults.Widgets[0] with { Title = "first tab" } });
+        var second = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[] { defaults.Widgets[0] with { Title = "stale tab" } });
+
+        var saved = await _store.TrySaveAsync(first, expectedRevision: 0);
+        var conflict = await _store.TrySaveAsync(second, expectedRevision: 0);
+
+        Assert.True(saved.Saved);
+        Assert.Equal(1, saved.Revision);
+        Assert.False(conflict.Saved);
+        Assert.Equal(1, conflict.Revision);
+        Assert.NotNull(conflict.Error);
+        var loaded = _store.Load();
+        Assert.Equal("first tab", loaded.Widgets.Single().Title);
+        Assert.Equal(1, loaded.Revision);
+    }
+
+    [Fact]
     public async Task Save_EmptyLayout_RoundTrips()
     {
         var empty = new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>());

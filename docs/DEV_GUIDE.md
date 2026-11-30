@@ -148,6 +148,11 @@ Layouts persist to `output/dashboards.json`:
 - A missing file returns the default; a saved empty widget list is valid and round-trips
   (removing the last widget is saveable and reloads as the empty state).
   `SaveAsync` validates and writes atomically.
+- Each save writes a monotonically increasing `revision`. `TrySaveAsync(layout, expected)`
+  compares under the store gate and returns a conflict (leaving the file unchanged) when a
+  newer revision exists; `SaveAsync` is the force path. The Builder reloads its revision,
+  shows a conflict alert with **Reload latest** / **Overwrite this tab**, and pauses
+  autosave until resolved.
 - Endpoints: `GET|PUT /api/dashboard/layout`. See README for the full API table.
 - `wwwroot/js/dashboard.js` (ES module) owns GridStack/ECharts instances:
   `initGrid`, `renderCharts`, `resizeCharts`, `disposeChart`, `dispose`.

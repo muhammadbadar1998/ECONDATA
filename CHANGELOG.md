@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Dashboard layout saves now use a persisted revision with compare-and-swap: a stale tab
+  receives a conflict and the file is left unchanged, and the Builder offers Reload latest
+  or Overwrite this tab instead of silently clobbering the other tab.
 - Entity auto-registration and observation upsert now share one SQLite transaction, so a
   failed observation write leaves no orphan entity rows. Gold rebuild/import removes stale
   stage files older than an hour, and `JsonDocument`/HTTP-handler lifetimes are bounded.
