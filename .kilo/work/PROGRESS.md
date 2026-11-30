@@ -777,3 +777,13 @@ IDs: ISS-003 (decision recorded). Branch `fix/audit-remaining`. Tier: T2/T3.
 - Tier 1 mutation: skipping alias reconcile failed the removal test.
 - Observed: 554 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `46064ed`.
+
+## Phase 2 — Wave 5.13 `fix/cli-output` (2026-11-30)
+
+IDs: SIM-005. Branch `fix/audit-remaining`. Tier: T2.
+
+- Console logging split (INFO/WARN stdout, ERROR/FATAL stderr; chat all-stderr); success
+  completion only after a successful run status.
+- Tier 1 mutation: old completion ordering failed the failing-extract test.
+- Observed: 556 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `e5eb6ba`.

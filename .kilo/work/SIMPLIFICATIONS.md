@@ -73,3 +73,8 @@
   is deleted. Commit `655787d`.
 - [OPEN] SIM-003/004/005: observation-write seam, one pipeline execution contract / endpoint
   split, and CLI fatal-error stream remain.
+
+- [DONE] SIM-005: CLI Error/Fatal go to stderr, INFO/WARN to stdout, and `extract` prints
+  the completion line only on success. Evidence: `LoggingSetupTests.ConsoleErrorsRouteToStderrAndInfoToStdout`,
+  `CliProgramTests.Extract_Failure_PrintsCompletionOnlyOnSuccess`; Tier 1 mutation
+  (restore old ordering) failed. Commit `e5eb6ba`.
