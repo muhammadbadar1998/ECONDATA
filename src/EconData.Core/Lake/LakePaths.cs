@@ -50,6 +50,44 @@ public sealed class LakePaths
         Directory.CreateDirectory(GoldDir);
     }
 
+    /// <summary>Deletes abandoned rebuild/import stage files older than the cutoff.</summary>
+    public int SweepStaleStageFiles(TimeSpan? maxAge = null) => SweepStaleStageFiles(GoldDir, maxAge);
+
+    public static int SweepStaleStageFiles(string directory, TimeSpan? maxAge = null)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return 0;
+        }
+
+        var cutoff = DateTime.UtcNow - (maxAge ?? TimeSpan.FromHours(1));
+        var removed = 0;
+        foreach (var pattern in new[] { "econdata.rebuild.*", ".econdata-import-*" })
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, pattern))
+            {
+                if (File.GetLastWriteTimeUtc(file) >= cutoff)
+                {
+                    continue;
+                }
+
+                DeleteStageFile(file);
+                DeleteStageFile(file + ".wal");
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    private static void DeleteStageFile(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
     public static LakePaths Resolve(string root, string lakeDir)
         => new(Path.IsPathRooted(lakeDir) ? lakeDir : Path.GetFullPath(Path.Combine(root, lakeDir)));
 

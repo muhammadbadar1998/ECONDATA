@@ -24,6 +24,7 @@ public sealed partial class GoldTier
             return BuildImportSummary(source, dryRun: true);
         }
 
+        LakePaths.SweepStaleStageFiles(Path.GetDirectoryName(_dbPath)!);
         var stagePath = Path.Combine(
             Path.GetDirectoryName(_dbPath)!,
             $".econdata-import-{Guid.NewGuid():N}.duckdb");

@@ -799,3 +799,13 @@
 - [2026-11-30] [DONE] ISS-060: Playwright cache key hashes the csproj; perf selects an
   ephemeral free port (occupied `--port` exits early); `verify.sh --uat` traps EXIT cleanup.
   Evidence: syntax checks, occupied-port run, `--iterations 1` smoke run. Commit `d71e5e9`.
+
+- [2026-11-30] [DECISION] ISS-007 (was `needs-decision`): register entities and write
+  observations in one transaction; sweep stage files older than one hour at rebuild/import.
+- [2026-11-30] [DONE] ISS-007: `DatabaseLoader.UpsertObservations` uses one connection
+  transaction for registration + observations; `LakePaths.SweepStaleStageFiles` runs before
+  gold rebuild/import. Evidence:
+  `DatabaseLoaderIntegrationTests.FailedObservationWrite_RollsBackAutoRegisteredEntity`,
+  `LakeTierTests.SweepsStaleGoldStageFiles`, stale-file assertion in
+  `GoldRebuilder_RemovesStaleRowsAndSwapsAtomically`; Tier 1 mutations (drop the shared
+  transaction; remove the age cutoff) failed the tests, restored. Commit `b8d6639`.

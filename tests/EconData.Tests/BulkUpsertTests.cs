@@ -40,6 +40,21 @@ public class BulkUpsertTests : IDisposable
     }
 
     [Fact]
+    public void CallerOwnedTransaction_WithNoRows_ReturnsZero()
+    {
+        using var connection = new SqliteConnectionFactory(_store.PathFor("bulk-empty.db")).Open();
+
+        var written = BulkUpsert.Execute(
+            connection,
+            transaction: null,
+            "dbe_entities",
+            new[] { "entity_code" },
+            Array.Empty<object?[]>());
+
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
     public void Sqlite_ChunksUpsertsAndUpdates()
     {
         var path = _store.PathFor("bulk-sqlite.db");

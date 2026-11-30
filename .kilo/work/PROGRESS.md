@@ -650,3 +650,16 @@ IDs: ISS-058, ISS-059, ISS-060 (ISS-057 done earlier). Branch `fix/audit-remaini
   Web 1164; 100% lines/branches).
 - Commit `d71e5e9`; docs updated (docs/CI, CHANGELOG).
 - Next: Wave 5.1 `refactor/latest-rule` (SIM-001).
+
+## Phase 2 — Wave 5 structural slices (2026-11-30)
+
+- **5.1 SIM-001:** removed dead `v_dated_execution_snapshot`; raw/derived tie equivalence
+  test guards `LatestSeries` against the remaining view. Commit `6737c4d`.
+- **5.2 OPT-004:** dropped seven redundant prefix indexes; hot plans unchanged and a
+  parity test asserts their absence. Commit `9e0cc26`.
+- **5.3 OPT-005/006:** disposed `JsonDocument`s and rotated backend HTTP handlers with a
+  5-minute `PooledConnectionLifetime`. Commit `9a4724f`.
+- **5.5 ISS-007:** atomic registration+observations and stale-stage sweep; mutation-proven.
+  Commit `b8d6639`.
+- Deferred: 5.4 endpoint split, 5.6 dashboard CAS (UI, antislop mode to be resolved), 5.7
+  observation seam (T3 design).

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using EconData.Core.Entities;
@@ -177,7 +178,9 @@ public sealed class DatabaseLoader
             return 0;
         }
 
-        var codeToId = CodeMap.Entities(_factory.Open);
+        using var connection = _factory.Open();
+        using var transaction = connection.BeginTransaction();
+        var codeToId = CodeMap.Entities(connection);
 
         // Auto-register entities not yet present (self-seeding universe).
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -199,12 +202,14 @@ public sealed class DatabaseLoader
         if (missing.Count > 0)
         {
             WriteRows(
+                connection,
+                transaction,
                 "dbe_entities",
                 new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
                 missing,
                 new[] { "entity_code" },
                 new[] { "entity_name", "entity_type", "is_aggregate" });
-            codeToId = CodeMap.Entities(_factory.Open);
+            codeToId = CodeMap.Entities(connection);
             _logger.Info("Auto-registered {Count} new entities for '{Metric}'.", missing.Count, metricCode);
         }
 
@@ -227,12 +232,15 @@ public sealed class DatabaseLoader
         }
 
         WriteRows(
+            connection,
+            transaction,
             "dbe_observations",
             new[] { "metric_id", "entity_id", "source_id", "start_date", "end_date", "val", "raw_val", "unit", "period_str", "extracted_at" },
             finalRows,
             new[] { "metric_id", "entity_id", "start_date", "end_date" },
             new[] { "val", "raw_val", "unit", "period_str", "extracted_at" });
 
+        transaction.Commit();
         _logger.Info("Upserted {Count} observations for '{Metric}'.", finalRows.Count, metricCode);
         return finalRows.Count;
     }
@@ -316,4 +324,22 @@ public sealed class DatabaseLoader
             updateColumns,
             BulkWriteDialect.SqliteNamed,
             _logger);
+
+    private int WriteRows(
+        DbConnection connection,
+        DbTransaction transaction,
+        string table,
+        string[] columns,
+        IReadOnlyList<object?[]> rows,
+        string[] conflictColumns,
+        string[] updateColumns)
+        => BulkUpsert.Execute(
+            connection,
+            transaction,
+            table,
+            columns,
+            rows,
+            conflictColumns,
+            updateColumns,
+            BulkWriteDialect.SqliteNamed);
 }

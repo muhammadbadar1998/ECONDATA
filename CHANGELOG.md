@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Entity auto-registration and observation upsert now share one SQLite transaction, so a
+  failed observation write leaves no orphan entity rows. Gold rebuild/import removes stale
+  stage files older than an hour, and `JsonDocument`/HTTP-handler lifetimes are bounded.
 - CI jobs now have explicit timeouts, the Playwright cache key hashes the test project, the
   perf harness selects an ephemeral free port, and `verify.sh --uat` cleans its scratch
   directory; the Web test fixture also removes its temporary gold directory.

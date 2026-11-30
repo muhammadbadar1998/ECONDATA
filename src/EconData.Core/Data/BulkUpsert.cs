@@ -47,11 +47,54 @@ public static class BulkUpsert
         var action = updateColumns is { Count: > 0 }
             ? "DO UPDATE SET " + string.Join(", ", updateColumns.Select(c => $"{c} = excluded.{c}"))
             : "DO NOTHING";
-        var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
-        var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Count);
 
         using var connection = open();
         using var transaction = connection.BeginTransaction();
+        var total = ExecuteCore(connection, transaction, table, columns, rows, conflict, action, dialect);
+        transaction.Commit();
+        logger?.Debug("Wrote {Count} row(s) into {Table} (conflict: {Conflict}).", total, table, conflict ?? "none");
+        return total;
+    }
+
+    /// <summary>Writes rows on a caller-owned connection/transaction; does not commit.</summary>
+    public static int Execute(
+        DbConnection connection,
+        DbTransaction? transaction,
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<object?[]> rows,
+        IReadOnlyList<string>? conflictColumns = null,
+        IReadOnlyList<string>? updateColumns = null,
+        BulkWriteDialect dialect = BulkWriteDialect.SqliteNamed)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var conflict = conflictColumns is { Count: > 0 } ? string.Join(", ", conflictColumns) : null;
+        var action = updateColumns is { Count: > 0 }
+            ? "DO UPDATE SET " + string.Join(", ", updateColumns.Select(c => $"{c} = excluded.{c}"))
+            : "DO NOTHING";
+        return ExecuteCore(connection, transaction, table, columns, rows, conflict, action, dialect);
+    }
+
+    private static int ExecuteCore(
+        DbConnection connection,
+        DbTransaction? transaction,
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<object?[]> rows,
+        string? conflict,
+        string action,
+        BulkWriteDialect dialect)
+    {
+        var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
+        var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Count);
         var total = 0;
         for (var offset = 0; offset < rows.Count; offset += chunkSize)
         {
@@ -98,8 +141,6 @@ public static class BulkUpsert
             total += count;
         }
 
-        transaction.Commit();
-        logger?.Debug("Wrote {Count} row(s) into {Table} (conflict: {Conflict}).", total, table, conflict ?? "none");
         return total;
     }
 }
