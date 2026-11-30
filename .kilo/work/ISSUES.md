@@ -521,3 +521,16 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-001: bronze/silver Parquet writes go to a sibling temp file and
+  atomically move into place (silver `.count` sidecar after the move); an injected mid-write
+  failure leaves the prior partition byte-identical. Evidence:
+  `LakeTierTests.Silver_InjectedWriteFailureLeavesPriorPartitionReadable`,
+  `Bronze_InjectedWriteFailureLeavesPriorRunReadable`; Tier 1 mutation (write directly to the
+  final path) failed the test, restored. Commit `cd56a9a`.
+- [2026-11-30] [DONE] ISS-005: `lake status` skips an unreadable bronze/silver partition,
+  logs a warning naming the metric, and stays successful. Evidence:
+  `LakeTierTests.Silver_CorruptPartitionIsSkippedAndStatusStaysSuccessful`,
+  `Bronze_CorruptPartitionIsSkippedAndStatusStaysSuccessful`. Commit `cd56a9a`.
