@@ -96,6 +96,12 @@ answer. Do not add a page `HttpClient` or a loopback policy.
 `ISeriesSource` and `IEmbedder` still own their `HttpClient` instances because they mutate
 timeouts/headers; those are backend clients, not page self-calls.
 
+`WebReadModel` caches read-model snapshots through `ReadThroughCache` (single-flight,
+TTL). `Invalidate` bumps a generation and clears both the cache and the in-flight map, so
+a caller that starts after invalidation (for example on pipeline completion) starts a
+fresh load. A stale load still completes for waiters that already hold it, but it cannot
+cache its result or evict the newer in-flight entry.
+
 ### Jobs
 
 - `IJobExecutor.ExecuteAsync(JobRequest, IProgress<JobProgressUpdate>, CancellationToken)`

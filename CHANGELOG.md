@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- The Web read-through cache no longer serves pre-invalidation data to callers that start
+  after `Invalidate`: in-flight loads are generation-tagged, so a pipeline-completion
+  invalidation forces a fresh read while existing waiters still receive their result.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of
