@@ -521,3 +521,18 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-002: `GoldTier.RebuildFromSilverAsync` reads `COUNT(*)` per
+  metric from the staged DuckDB file instead of trusting the attempted upsert count, so a
+  gold-side dedupe/drop fails validation and the live gold is not swapped. Evidence:
+  `LakeTierTests.GoldRebuilder_DetectsGoldSideDedupeAndDoesNotSwap`; Tier 1 mutation
+  (off-by-one in the count gate) failed the test, restored. Commit `62f48e6`.
+- [2026-11-30] [DONE] ISS-014: `ImportFromSqlite` compares per-table SHA-256 value
+  checksums for observations (`val`/`raw_val`) and derived rows
+  (`val`/`member_count`/`covered_count`) in addition to natural keys; a payload mismatch
+  sets `IsMatch = false` and leaves live gold untouched. Evidence:
+  `ImportFromSqliteTests.CorruptedGoldValues_ReportChecksumMismatch`,
+  `ValueChecksum_CanonicalizesNullsAndNumbers`; Tier 1 mutation (skip checksum compare)
+  failed the test, restored. Commit `62f48e6`.

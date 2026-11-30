@@ -192,3 +192,23 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 1.2 `fix/gold-import-integrity` (2026-11-30)
+
+IDs: ISS-002, ISS-014. Branch `fix/gold-import-integrity` from `origin/main` @ `e692547`.
+Tier: T2.
+
+- Acceptance: a gold-side dedupe/drop fails rebuild validation without swapping; a
+  corrupted observation/derived value makes import report a mismatch and leaves live gold
+  untouched.
+- Test-first: duplicate-natural-key silver fixture forces `ON CONFLICT` dedupe; a
+  post-import `UPDATE` corrupts observation/derived values before `Mismatches` runs.
+- Implementation: `RebuildFromSilverAsync` returns `COUNT(*)` per metric read back from
+  the stage file; `Mismatches` adds SHA-256 value checksums for observation and derived
+  payloads; checksum canonicalizes nulls and `double.R`.
+- Tier 1 mutation: off-by-one count gate failed the dedupe test; disabling the checksum
+  compare failed the corruption test; both restored clean.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 478 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `62f48e6`; docs updated (EXPLAINER, DEV_GUIDE, DEPLOY, CHANGELOG).
+- Next: Wave 1.3 `fix/analytics-order-kind` (ISS-011, ISS-013).
