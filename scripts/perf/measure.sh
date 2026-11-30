@@ -17,7 +17,7 @@ fi
 LABEL=after
 ITERATIONS=20
 MODE=warm
-PORT=5199
+PORT="${PORT:-}"
 DB="${ECONDATA_SQLITE_PATH:-/tmp/econdata-perf.db}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,6 +32,33 @@ done
 
 if [[ ! -f "$DB" ]]; then
   echo "missing perf DB: $DB (run scripts/perf/seed.py first)" >&2
+  exit 1
+fi
+
+if [[ -z "$PORT" ]]; then
+  PORT="$(python3 - <<'PY'
+import socket
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+print(sock.getsockname()[1])
+sock.close()
+PY
+)"
+fi
+if ! python3 - "$PORT" <<'PY'
+import socket
+import sys
+
+sock = socket.socket()
+try:
+    sock.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError:
+    sys.exit(1)
+finally:
+    sock.close()
+PY
+then
+  echo "port $PORT is already in use; pass --port or unset PORT" >&2
   exit 1
 fi
 

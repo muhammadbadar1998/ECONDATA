@@ -71,6 +71,7 @@ PY
 
   work="${ECONDATA_UAT_DIR:-/tmp/econdata-verify}"
   rm -rf "$work"
+  trap 'rm -rf "$work"' EXIT
   export ECONDATA_LAKE_DIR="$work/lake"
   export ECONDATA_SQLITE_PATH="$source_db"
 

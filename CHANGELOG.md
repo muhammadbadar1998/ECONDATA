@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- CI jobs now have explicit timeouts, the Playwright cache key hashes the test project, the
+  perf harness selects an ephemeral free port, and `verify.sh --uat` cleans its scratch
+  directory; the Web test fixture also removes its temporary gold directory.
 - Unfiltered `/api/snapshot` and `/api/entities` no longer scan the full observation set:
   on the 1M-row fixture cold snapshot p50 dropped from 1896.6 ms to 38.5 ms and filtered
   entity search from 35.1 ms to 1.4 ms, with identical output. Clients can send
