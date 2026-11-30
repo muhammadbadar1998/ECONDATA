@@ -744,3 +744,32 @@
   and `vectorize --reembed`. Evidence:
   `OllamaEmbedderTests.WrongDimensionFailsOnceWithActionableMessage`; Tier 1 mutation
   (drop the non-retry catch) failed, restored. Commit `d62505c`.
+- [2026-11-30] [DECISION] ISS-047 (was `needs-decision`): send a configurable `max_tokens`
+  (default 1024, `0` omits) and cap retrieved context with `RAG_CONTEXT_MAX_CHARS`
+  (default 12000).
+- [2026-11-30] [DONE] ISS-047: `LLMClient` sends `max_tokens`; `RagAnswerer` truncates
+  context to the budget. Evidence:
+  `LLMClientTests.ChatPostsExpectedPayloadToChatCompletions`, `BuildPayload_OmitsMaxTokensWhenZero`,
+  `RagAnswererTests.BuildMessages_TruncatesOversizedContext`; Tier 1 mutations (drop
+  truncation; drop `max_tokens`) failed, restored. Commit `007bb59`.
+- [2026-11-30] [DONE] ISS-048: `VectorStore.OpenWithExtension` wraps load failures in
+  `VectorStoreException` naming the resolved path and `ECONDATA_SQLITE_VEC_PATH`; init
+  paths catch it and continue with a warning. Evidence:
+  `VectorStoreTests.MissingExtension_ThrowsActionableVectorStoreException`; Tier 1
+  mutation (remove wrapper) failed, restored. Commit `7c4e261`.
+- [2026-11-30] [DONE] ISS-049: `Upsert`/`Search` reject non-768 vectors before SQL. Evidence:
+  `VectorStoreTests.Upsert_RejectsWrongDimensionBeforeTouchingSqlite`,
+  `Search_RejectsWrongDimension`; Tier 1 mutation (drop the guard) failed, restored. Commit
+  `7c4e261`.
+- [2026-11-30] [DECISION] ISS-050 (was `needs-decision`): a missing required view is a
+  blocker (init-db); an unrecognized view shape stays a warning.
+- [2026-11-30] [DONE] ISS-050: strict `SchemaInitializer.Verify` makes a dropped snapshot
+  view a blocker; `doctor` exits nonzero. Evidence:
+  `DiagnosticsServiceTests.DroppedSnapshotView_IsBlocker`,
+  `CliProgramTests.Doctor_WithDroppedSnapshotView_ReturnsNonZero`; Tier 1 mutation (drop the
+  required view) failed, restored. Commit `d375ba1`.
+- [2026-11-30] [DONE] ISS-051: HTTP middleware logs any status >= 400 even on
+  `/api/jobs`/static paths. Evidence:
+  `HttpLogFilterTests.ErrorStatus_IsLoggedEvenOnNoisyPaths`,
+  `HttpErrorLoggingTests.ErrorOnFilteredPath_IsLogged`; Tier 1 mutation (ignore status)
+  failed, restored. Commit `d375ba1`.

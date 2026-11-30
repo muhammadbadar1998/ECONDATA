@@ -550,3 +550,38 @@ IDs: ISS-045, ISS-046. Branch `fix/audit-remaining`. Tier: T2.
 - Observed: Core 6509, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
 - Commit `d62505c`; CHANGELOG updated.
 - Next: Wave 3.12 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.12 `fix/llm-budgets` (2026-11-30)
+
+IDs: ISS-047 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: `LLM_MAX_TOKENS` (default 1024, 0 omits) in payload;
+  `RAG_CONTEXT_MAX_CHARS` (default 12000) truncates retrieved context.
+- Tier 1 mutations: dropping truncation and dropping `max_tokens` failed their tests.
+- Observed: Core 6522, Cli 386, Web 1140, 100% lines/branches, `verify: ok`.
+- Commit `007bb59`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.13 `fix/vector-store-guards` (ISS-048, ISS-049).
+
+## Phase 2 — Wave 3.13 `fix/vector-store-guards` (2026-11-30)
+
+IDs: ISS-048, ISS-049. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: `VectorStoreException` names the vec path/env var; init/doctor continue
+  with a warning; `Upsert`/`Search` require 768 dimensions before SQL.
+- Tier 1 mutations: removing the wrapper and the dimension guard failed their tests.
+- Observed: Core 6543, Cli 386, Web 1140, 100% lines/branches, `verify: ok`.
+- Commit `7c4e261`; docs updated (DEV_GUIDE, CHANGELOG); coverage exclusion line range
+  shifted for the schema-check catch.
+- Next: Wave 3.14 `fix/doctor-http-errors` (ISS-050, ISS-051).
+
+## Phase 2 — Wave 3.14 `fix/doctor-http-errors` (2026-11-30)
+
+IDs: ISS-050 (decision recorded), ISS-051. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: dropped required view blocks `doctor`/`check-db`; HTTP middleware logs
+  status >= 400 regardless of path filtering.
+- Tier 1 mutations: dropping the required view and ignoring status failed their tests.
+- Observed: Core 6543, Cli 386, Web 1141, 100% lines/branches, `verify: ok`.
+- Commit `d375ba1`; CHANGELOG updated.
+- Next: Wave 3.15 `fix/registry-reconcile` (ISS-003).
