@@ -105,7 +105,7 @@ public sealed partial class GoldTier
 
     public DuckDBConnection Open()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath) ?? ".");
         var connection = new DuckDBConnection($"Data Source={_dbPath}");
         connection.Open();
         return connection;
@@ -121,7 +121,7 @@ public sealed partial class GoldTier
 
     public void EnsureSchema()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath) ?? ".");
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = File.ReadAllText(_schemaPath);
@@ -261,22 +261,7 @@ public sealed partial class GoldTier
         }
 
         var codeToId = CodeMap.Entities(Open);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var missing = new List<object?[]>();
-        foreach (var observation in observations)
-        {
-            if (!codeToId.ContainsKey(observation.EntityCode) && seen.Add(observation.EntityCode))
-            {
-                missing.Add(new object?[]
-                {
-                    observation.EntityCode,
-                    string.IsNullOrEmpty(observation.EntityName) ? observation.EntityCode : observation.EntityName,
-                    "country",
-                    0,
-                });
-            }
-        }
-
+        var missing = ObservationWrite.MissingEntities(observations, codeToId);
         if (missing.Count > 0)
         {
             WriteRows(
@@ -289,23 +274,7 @@ public sealed partial class GoldTier
             _logger.Info("Auto-registered {Count} new entities in gold for '{Metric}'.", missing.Count, metricCode);
         }
 
-        var rows = new List<object?[]>();
-        foreach (var observation in observations)
-        {
-            rows.Add(new object?[]
-            {
-                metricId,
-                codeToId[observation.EntityCode],
-                sourceId,
-                Date(observation.StartDate),
-                Date(observation.EndDate),
-                observation.Val,
-                observation.RawVal,
-                observation.Unit,
-                observation.PeriodStr,
-                Timestamp(observation.ExtractedAt),
-            });
-        }
+        var rows = ObservationWrite.Rows(observations, codeToId, metricId, sourceId);
 
         var written = WriteRows(
             "dbe_observations",
@@ -837,6 +806,7 @@ public sealed partial class GoldTier
     {
         ArgumentNullException.ThrowIfNull(sqliteFactory);
         ArgumentNullException.ThrowIfNull(silver);
+        _logger.Debug("Rebuilding silver from SQLite observations.");
 
         using var connection = sqliteFactory.OpenReadOnly();
         var metricCodes = ReadIdMap(connection, "SELECT metric_id, metric_code FROM dbe_metrics");
@@ -930,10 +900,6 @@ public sealed partial class GoldTier
     }
 
 
-    private static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private static string Timestamp(DateTimeOffset value)
-        => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     private int WriteRows(string table, string[] columns, IReadOnlyList<object?[]> rows, string[] conflictColumns, string[] updateColumns)
         => BulkUpsert.Execute(

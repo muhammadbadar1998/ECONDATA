@@ -291,6 +291,27 @@ public class LakeTierTests : IDisposable
     }
 
     [Fact]
+    public void SweepsStaleGoldStageFiles()
+    {
+        var stale = Path.Combine(_paths.GoldDir, "econdata.rebuild.stale.duckdb");
+        var staleImport = Path.Combine(_paths.GoldDir, ".econdata-import-stale.duckdb");
+        var fresh = Path.Combine(_paths.GoldDir, "econdata.rebuild.fresh.duckdb");
+        File.WriteAllText(stale, "x");
+        File.WriteAllText(staleImport, "x");
+        File.WriteAllText(fresh, "x");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(staleImport, DateTime.UtcNow.AddHours(-2));
+
+        var removed = _paths.SweepStaleStageFiles();
+
+        Assert.Equal(2, removed);
+        Assert.False(File.Exists(stale));
+        Assert.False(File.Exists(staleImport));
+        Assert.True(File.Exists(fresh));
+        Assert.Equal(0, new LakePaths(Path.Combine(_dir, "missing")).SweepStaleStageFiles());
+    }
+
+    [Fact]
     public async Task GoldRebuilder_RemovesStaleRowsAndSwapsAtomically()
     {
         var silver = new SilverTier(_paths, _logger);
@@ -298,7 +319,12 @@ public class LakeTierTests : IDisposable
         var rebuilder = new GoldRebuilder(_paths, SchemaPath, _logger);
 
         await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10), Obs("USA", 2021, 20), Obs("FRA", 2020, 30) });
+        var stale = Path.Combine(_paths.GoldDir, "econdata.rebuild.stale.duckdb");
+        File.WriteAllText(stale, "x");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-2));
+
         var first = await rebuilder.RebuildAsync(seed, _catalog, silver);
+        Assert.False(File.Exists(stale));
         Assert.Equal(3, first.Total);
         Assert.NotEmpty(first.Counts);
         Assert.True(new GoldTier(_paths.GoldPath, SchemaPath, _logger).IsReady);
@@ -514,7 +540,7 @@ public class LakeTierTests : IDisposable
 
         Assert.Contains("v_observations_all", names);
         Assert.Contains("v_latest_metrics_snapshot", names);
-        Assert.Contains("v_dated_execution_snapshot", names);
+        Assert.DoesNotContain("v_dated_execution_snapshot", names);
     }
 
     [Fact]

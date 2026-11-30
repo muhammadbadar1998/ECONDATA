@@ -37,7 +37,11 @@ else
 }
 
 <h2 class="mt-4">Lake</h2>
-@if (_lake is null)
+@if (!string.IsNullOrEmpty(_lakeError))
+{
+    <ErrorBanner Message="@_lakeError" OnRetry="LoadLakeAsync" />
+}
+else if (_lake is null)
 {
     <p class="empty-state">Loading lake status...</p>
 }
@@ -64,17 +68,24 @@ else
 <div class="card bg-light mb-3">
     <div class="card-header">Freshness</div>
     <div class="card-body">
-<p class="card-text">
-            @if (_freshness is not null && _freshness.Count > 0)
-            {
-                @: <strong>Stale metrics (lag > 2 years):</strong> @( _freshness.Count(f => f.LagYears > 2 || f.LagYears is null) )
-                @: | <strong>Newest period:</strong> @(_freshness.Max(f => f.LatestPeriod) ?? "none")
-            }
-            else
-            {
-                <em>No freshness data available</em>
-            }
-        </p>
+        @if (!string.IsNullOrEmpty(_freshnessError))
+        {
+            <ErrorBanner Message="@_freshnessError" OnRetry="LoadFreshnessAsync" />
+        }
+        else
+        {
+            <p class="card-text">
+                @if (_freshness is not null && _freshness.Count > 0)
+                {
+                    @: <strong>Stale metrics (lag > 2 years):</strong> @( _freshness.Count(f => f.LagYears > 2 || f.LagYears is null) )
+                    @: | <strong>Newest period:</strong> @(_freshness.Max(f => f.LatestPeriod) ?? "none")
+                }
+                else
+                {
+                    <em>No freshness data available</em>
+                }
+            </p>
+        }
     </div>
 </div>
 
@@ -136,15 +147,21 @@ else
 
     // Lake and freshness are supplementary: a failure in either must not blank the
     // overview or its siblings.
+    private string? _lakeError;
+    private string? _freshnessError;
+
     private async Task LoadLakeAsync()
     {
         try
         {
+            _lakeError = null;
             _lake = await ReadModel.GetLakeStatusAsync();
         }
         catch (Exception ex)
         {
             Logger.Warn(ex, "Overview page operation failed.");
+            _lake = null;
+            _lakeError = $"Could not load lake status: {ex.Message}";
         }
     }
 
@@ -152,12 +169,14 @@ else
     {
         try
         {
+            _freshnessError = null;
             _freshness = await ReadModel.GetFreshnessAsync();
         }
         catch (Exception ex)
         {
             Logger.Warn(ex, "Overview page operation failed.");
             _freshness = null;
+            _freshnessError = $"Could not load freshness: {ex.Message}";
         }
     }
 

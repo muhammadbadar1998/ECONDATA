@@ -55,6 +55,68 @@ public class DashboardLayoutStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_CorruptLayout_QuarantinesAndWarns()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(_layoutPath, "{ not-json");
+
+        var result = _store.LoadWithStatus();
+
+        Assert.Equal(DashboardLayoutStore.DefaultLayout().Widgets.Count, result.Layout.Widgets.Count);
+        Assert.NotNull(result.Warning);
+        Assert.NotNull(result.BackupPath);
+        Assert.True(File.Exists(result.BackupPath));
+        Assert.False(File.Exists(_layoutPath));
+    }
+
+    [Fact]
+    public async Task TrySave_InvalidLayout_Throws()
+    {
+        var invalid = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[]
+            {
+                new DashboardWidget("", "series", "bad", 0, 0, 1, 1, new DashboardWidgetConfig(null, null, null, null, null, null, null, null)),
+            });
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.TrySaveAsync(invalid, expectedRevision: 0));
+    }
+
+    [Fact]
+    public async Task TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged()
+    {
+        var defaults = DashboardLayoutStore.DefaultLayout();
+        var first = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[] { defaults.Widgets[0] with { Title = "first tab" } });
+        var second = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[] { defaults.Widgets[0] with { Title = "stale tab" } });
+
+        var saved = await _store.TrySaveAsync(first, expectedRevision: 0);
+        var conflict = await _store.TrySaveAsync(second, expectedRevision: 0);
+
+        Assert.True(saved.Saved);
+        Assert.Equal(1, saved.Revision);
+        Assert.False(conflict.Saved);
+        Assert.Equal(1, conflict.Revision);
+        Assert.NotNull(conflict.Error);
+        var loaded = _store.Load();
+        Assert.Equal("first tab", loaded.Widgets.Single().Title);
+        Assert.Equal(1, loaded.Revision);
+    }
+
+    [Fact]
+    public async Task Save_EmptyLayout_RoundTrips()
+    {
+        var empty = new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>());
+
+        await _store.SaveAsync(empty);
+
+        Assert.Empty(_store.Load().Widgets);
+    }
+
+    [Fact]
     public void Load_CorruptOrWrongVersion_ReturnsDefaults()
     {
         Directory.CreateDirectory(_directory);
@@ -108,7 +170,7 @@ public class DashboardLayoutStoreTests : IDisposable
         var series = DashboardLayoutStore.DefaultLayout().Widgets[0];
 
         Assert.NotNull(DashboardLayoutStore.Validate(defaults(null!)));
-        Assert.NotNull(DashboardLayoutStore.Validate(new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>())));
+        Assert.Null(DashboardLayoutStore.Validate(new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>())));
         Assert.NotNull(DashboardLayoutStore.Validate(one(null!)));
         Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = "   " })));
         Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = new string('x', 65) })));

@@ -214,26 +214,4 @@ SELECT country_code, country_name, metric_code, metric_name, category, frequency
 FROM ranked
 WHERE rank_no = 1;
 
--- Dated execution snapshot (full history).
-CREATE OR REPLACE VIEW v_dated_execution_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code AS metric_code,
-    m.metric_name AS metric_name,
-    m.category AS category,
-    m.frequency AS frequency,
-    m.base_unit AS base_unit,
-    o.val AS val,
-    o.start_date AS start_period,
-    o.end_date AS end_period,
-    o.unit AS unit,
-    o.period_str AS period_str,
-    o.extracted_at AS extracted_at,
-    CAST(current_date AS VARCHAR) AS snapshot_date
-FROM dbe_entities e
-JOIN v_observations_all o ON o.entity_id = e.entity_id
-JOIN dbe_metrics m ON m.metric_id = o.metric_id
-WHERE e.is_active = 1;
-
 COMMIT;

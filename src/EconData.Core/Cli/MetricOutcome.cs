@@ -4,6 +4,7 @@ namespace EconData.Core.Cli;
 public enum PipelineOutcome
 {
     Succeeded,
+    PartiallySucceeded,
     Failed,
     Skipped,
 }

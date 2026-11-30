@@ -216,6 +216,13 @@ from period/series strings. The seed is validated on load: entity codes must be 
 and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
 every membership aggregate and member must be a declared entity, so a typo fails the
 load instead of silently dropping a row.
+Aliases, memberships, and metric synonyms are reconciled with config on every seed (keys
+absent from the catalog are deleted in the same transaction); entities, metrics, and sources
+remain append-only to protect observation foreign keys.
+Auto-registered entities are written in the same SQLite transaction as their observations,
+so a failed observation write leaves no orphan entity rows. Gold rebuild/import sweeps
+abandoned `econdata.rebuild.*` / `.econdata-import-*` stage files older than an hour before
+starting.
 
 ---
 
@@ -225,9 +232,16 @@ load instead of silently dropping a row.
 
 | Value | Behaviour |
 | :--- | :--- |
-| `auto` (default) | Gold when `output/lake/gold/econdata.duckdb` exists, else SQLite |
+| `auto` (default) | Gold when `output/lake/gold/econdata.duckdb` is ready (schema + at least one observation), else SQLite |
 | `gold` | Gold only; fail fast if it is missing |
 | `sqlite` | SQLite only, even when gold exists |
+
+The unfiltered snapshot first limits the entity/metric pairs with index probes and ranks
+only those; entity search computes alias/observation counts only for the limited entity
+set, so neither query scans the full observation tables.
+
+Backend HTTP clients use a `SocketsHttpHandler` with a five-minute
+`PooledConnectionLifetime`, so provider connection pools rotate without changing callers.
 
 SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
 regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived

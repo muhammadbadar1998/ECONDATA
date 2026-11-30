@@ -104,6 +104,14 @@ public sealed class ChatOrchestrator
                 }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (LLMException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.Warn(ex, "Intent classification failed; defaulting to subjective.");
@@ -198,6 +206,7 @@ public sealed class ChatOrchestrator
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return call.Name switch
             {
                 "get_series" => FormatSeries(GetSeries(GetString(call.Arguments, "entity"), GetString(call.Arguments, "metric"))),
@@ -209,6 +218,10 @@ public sealed class ChatOrchestrator
                 "list_entities" => FormatList(_seed.Entities.Select(e => $"{e.EntityCode} — {e.EntityName}")),
                 _ => $"Unknown tool {call.Name}.",
             };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -239,9 +252,10 @@ public sealed class ChatOrchestrator
         {
             foreach (var item in v.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                var value = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(value))
                 {
-                    list.Add(item.GetString()!);
+                    list.Add(value);
                 }
             }
         }

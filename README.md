@@ -33,7 +33,7 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 - **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`,
   `chat`.
 - **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
-  Entities, Lake, Runs, and a drag/resize dashboard builder (ECharts + GridStack).
+  Entities, Lake, Runs, Chat, and a drag/resize dashboard builder (ECharts + GridStack).
 - **Hermetic tests**: temporary SQLite and DuckDB databases, including real
   `sqlite-vec` kNN and gold-backed analytics tests.
 
@@ -135,11 +135,12 @@ edit was "mechanical".
    re-run the tests.
 5. **Verify** — run the smallest relevant build/test/format/UAT checks for every
    touched project; fix root causes rather than weakening tests or suppressing warnings.
-6. **Commit & push** — conventional commit, changelog entry, then summarise what
-   changed, the UAT results, the tier used, and the commit SHA.
+6. **Commit & Draft PR** — conventional commit, changelog entry, push a `type/slug`
+   branch, open a Draft PR, then summarise what changed, the UAT results, the tier used,
+   and the commit SHA.
 
 Each workstream lands in reviewable commits that are independently green: any commit
-on `main` builds, tests, and formats cleanly on its own.
+on a work branch builds, tests, and formats cleanly on its own.
 
 ### Context discipline
 
@@ -261,7 +262,7 @@ analytics* read from:
 
 | Value | Behaviour |
 | :--- | :--- |
-| `auto` (default) | Gold when the file exists, otherwise SQLite |
+| `auto` (default) | Gold when the file is ready (schema + at least one observation), otherwise SQLite |
 | `gold` | Gold only; startup fails with an actionable message if it is missing |
 | `sqlite` | SQLite only, even when gold exists (rollback escape hatch) |
 
@@ -289,8 +290,8 @@ schema/view descriptor, `sqlite-vec`, Ollama/LLM reachability, and lake health.
 ### Run status
 
 A run is `SUCCESS` only when every requested *known* metric succeeds, `PARTIAL` when at
-least one succeeded and one failed (including derived-aggregation failures), and
-`FAILED` when none did. A metric absent from the catalog is skipped without changing
+least one succeeded and one failed (including derived-aggregation failures or a gold write
+failing after SQLite committed), and `FAILED` when none did. A metric absent from the catalog is skipped without changing
 the status. `dbe_pipeline_runs.metrics_extracted` counts successful metrics, so a run
 that extracts nothing is recorded as `FAILED` — never `SUCCESS`.
 
@@ -310,7 +311,8 @@ dotnet run --project src/EconData.Web
 | `/entities` | Searchable entity registry |
 | `/runs` | Pipeline run history, including which tiers each run wrote |
 | `/lake` | Bronze/silver/gold state: rows, files, size, newest, gold tables |
-| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` |
+| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` (empty layouts allowed; corrupt files are quarantined; stale-tab saves show a conflict prompt) |
+| `/chat` | RAG chat over the vector catalog with citations |
 
 The app is localhost-only, single-user, and runs one pipeline job at a time.
 Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.
@@ -325,7 +327,7 @@ Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.
 | `GET /api/analytics/freshness` | Latest period, row count, and lag per metric |
 
 The same data also backs `/api/overview`, `/api/coverage`, `/api/series`,
-`/api/snapshot`, `/api/entities`, `/api/runs`, and `/api/lake/status`.
+`/api/snapshot`, `/api/entities`, `/api/runs`, `/api/lake/status`, and `POST /api/chat`.
 
 ## Configuration
 
@@ -414,4 +416,6 @@ database backs it up to `<db>.pre-v2.bak`, rebuilds `dbe_entities`/`dbe_metrics`
 vocabulary CHECK constraints in one transaction, verifies foreign keys, and is a no-op on
 later runs. `entity_type`, `category`, and `frequency` are validated from the JSON catalogs
 (`Configuration/Vocabulary.cs`) when the config loads; adding a value is a config change,
-not a table rebuild.
+not a table rebuild. Fresh DDL intentionally has no vocabulary CHECKs either, so fresh and
+migrated databases behave the same. `check-db`/`doctor` require `schema_version = 2` and the
+full expected table/view set; an old version or dropped view is a blocker.

@@ -52,6 +52,12 @@ public sealed class GoldRebuilder
         ArgumentNullException.ThrowIfNull(silver);
 
         _lake.EnsureDirectories();
+        var swept = _lake.SweepStaleStageFiles();
+        if (swept > 0)
+        {
+            _logger.Info("Removed {Count} stale gold stage file(s).", swept);
+        }
+
         var partitions = silver.Partitions();
         if (partitions.Count == 0)
         {

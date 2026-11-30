@@ -30,4 +30,13 @@ public class HttpLogFilterTests
     {
         Assert.True(HttpLogFilter.ShouldLog(default));
     }
+
+    [Fact]
+    public void ErrorStatus_IsLoggedEvenOnNoisyPaths()
+    {
+        Assert.True(HttpLogFilter.ShouldLog(new PathString("/api/jobs/current"), 500));
+        Assert.True(HttpLogFilter.ShouldLog(new PathString("/js/dashboard.js"), 404));
+        Assert.False(HttpLogFilter.ShouldLog(new PathString("/api/jobs/current"), 200));
+        Assert.True(HttpLogFilter.ShouldLog(new PathString("/api/overview"), 200));
+    }
 }

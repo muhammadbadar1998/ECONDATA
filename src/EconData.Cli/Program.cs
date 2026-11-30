@@ -50,6 +50,11 @@ internal static partial class Program
 
         var command = args[0].ToLowerInvariant();
         var options = Arguments.Parse(args, 1);
+        if (!ValidateOptions(command, options, error))
+        {
+            return 2;
+        }
+
         var root = rootDir ?? CliPaths.Root();
         var config = BuildConfig(root, options);
         var basename = command == "chat" ? "chat" : "pipeline";

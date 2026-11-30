@@ -84,6 +84,18 @@ public sealed class EntityResolver
             return null;
         }
 
+        if (_canonicalCodes.Contains(code))
+        {
+            _aliasCache[(provider, providerCode)] = code;
+            _logger.Debug(
+                "Reusing curated entity '{Code}' for {Provider}/{ProviderCode}; keeping name '{Name}'.",
+                code,
+                provider,
+                providerCode,
+                EntityName(code));
+            return code;
+        }
+
         var name = string.IsNullOrEmpty(label) ? $"{provider}:{code}" : label.Trim();
         _canonicalCodes.Add(code);
         _entityNames[code] = name;
@@ -116,9 +128,9 @@ public sealed class EntityResolver
             command.Parameters.AddWithValue("@code", providerCode);
             return command.ExecuteScalar() as string;
         }
-        catch (SqliteException ex)
+        catch (SqliteException ex) when (ex.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase))
         {
-            _logger.Warn("Alias DB lookup failed for ({Provider}, {Code}): {Message}", provider, providerCode, ex.Message);
+            _logger.Debug(ex, "Registry schema is absent; treating {Provider}/{Code} as unresolved.", provider, providerCode);
             return null;
         }
     }

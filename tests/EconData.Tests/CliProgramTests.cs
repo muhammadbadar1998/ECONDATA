@@ -6,6 +6,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
+using Microsoft.Data.Sqlite;
 using NLog;
 
 namespace EconData.Tests;
@@ -86,6 +87,24 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Usage_ListsEveryShippedCommandAndLakeSubcommand()
+    {
+        var exit = await Run(new[] { "not-a-command" }, out var output, out _);
+
+        Assert.Equal(1, exit);
+        var text = output.ToString();
+        foreach (var command in new[] { "init-db", "check-db", "backup", "doctor", "extract", "lake", "vectorize", "chat" })
+        {
+            Assert.Contains(command, text, StringComparison.Ordinal);
+        }
+
+        foreach (var subcommand in new[] { "init", "status", "build-gold", "rebuild", "import-from-sqlite" })
+        {
+            Assert.Contains(subcommand, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task UnknownCommand_ReportsAndReturnsOne()
     {
         var exit = await Run(new[] { "nope" }, out var output, out var error);
@@ -128,8 +147,8 @@ public class CliProgramTests : IDisposable
         Assert.Equal(0, await Run(Paths("init-db")));
 
         var missing = await Run(Paths("backup"), out _, out var missingError);
-        Assert.Equal(1, missing);
-        Assert.Contains("Usage: backup --to", missingError.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, missing);
+        Assert.Contains("--to is required", missingError.ToString(), StringComparison.Ordinal);
 
         var target = Path.Combine(_dir, "backup.db");
         var exit = await Run(Paths("backup", "--to", target), out var output, out _);
@@ -158,12 +177,45 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task InvalidOptions_ExitTwoWithoutWrites()
+    {
+        var unknown = await Run(Paths("lake", "--bogus"), out _, out var unknownError);
+        Assert.Equal(2, unknown);
+        Assert.Contains("Unknown option --bogus", unknownError.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+
+        var duplicate = await Run(Paths("extract", "--metrics", "gdp_usd", "--metrics", "population", "--db"), out _, out var duplicateError);
+        Assert.Equal(2, duplicate);
+        Assert.Contains("more than once", duplicateError.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+
+        var separator = await Run(Paths("lake", "--", "import-from-sqlite"), out _, out var separatorError);
+        Assert.Equal(2, separator);
+        Assert.Contains("Unexpected '--'", separatorError.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Extract_UnknownMetric_ReturnsOne()
     {
         var exit = await Run(Paths("extract", "--metrics", "does_not_exist"), out var output, out _);
 
         Assert.Equal(1, exit);
         Assert.Contains("No valid metric codes", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Extraction complete", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Extract_Failure_PrintsCompletionOnlyOnSuccess()
+    {
+        var exit = await Run(
+            Paths("extract", "--metrics", "gdp_usd", "--db"),
+            out var output,
+            out var error,
+            new CliOverrides(Source: new FailingSource()));
+
+        Assert.Equal(1, exit);
+        Assert.DoesNotContain("Extraction complete", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Failed metrics", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -294,6 +346,23 @@ public class CliProgramTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Contains("Summary:", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Doctor_WithDroppedSnapshotView_ReturnsNonZero()
+    {
+        Assert.Equal(0, await Run(Paths("init-db")));
+        using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        var exit = await Run(Paths("doctor"));
+
+        Assert.NotEqual(0, exit);
     }
 
     [Fact]

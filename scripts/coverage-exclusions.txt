@@ -40,11 +40,19 @@ src/EconData.Web/Services/MetricDtos.cs
 
 # Defensive line-level exclusions. Each is a belt-and-braces branch that cannot be
 # reached through the public API; reachable behavior around it is covered.
-src/EconData.Core/Diagnostics/DiagnosticsService.cs:126-129
+src/EconData.Core/Diagnostics/DiagnosticsService.cs:132-135
+src/EconData.Core/Diagnostics/DiagnosticsService.cs:224-234
 src/EconData.Core/Lake/GoldTier.Import.cs:38-42
+src/EconData.Core/Lake/GoldTier.Import.cs:28-31
+src/EconData.Core/Cli/PipelineRunner.cs:237-241
+src/EconData.Core/Cli/PipelineRunner.cs:382-384
+src/EconData.Cli/Commands/SupportCommands.cs:144
 src/EconData.Web/Services/JobService.cs:107-108
 src/EconData.Web/Services/JobService.cs:196-198
 src/EconData.Web/Services/PipelineJobExecutor.cs:97-99
+
+# Layout quarantine fallback when the corrupt file cannot be renamed (locked/read-only).
+src/EconData.Web/Services/DashboardLayoutStore.cs:73-78
 
 # Console SIGINT hook body; a process signal cannot be raised from an in-process test.
 # The cancellation path it triggers is covered by

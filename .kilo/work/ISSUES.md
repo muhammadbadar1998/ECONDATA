@@ -646,3 +646,267 @@
   a cancelled request does not retry or log. Evidence:
   `HttpJsonFetcherTests.CallerCancellation_IsNotRetried` (one handler call,
   `OperationCanceledException`). Commit `655787d`.
+- [2026-11-30] [DECISION] ISS-034 (was `needs-decision`): quarantine an invalid layout to
+  `.corrupt-<utc>.bak`, return the default with a warning, and suppress Builder autosave
+  and Save until the warning is acknowledged.
+- [2026-11-30] [DONE] ISS-034: `DashboardLayoutStore.LoadWithStatus()` reports recovery;
+  the Builder shows the warning plus an Acknowledge button and never autosaves while
+  suppressed. Evidence:
+  `DashboardLayoutStoreTests.Load_CorruptLayout_QuarantinesAndWarns`; Tier 1 mutation
+  (delete instead of backup) failed the test, restored. Commit `d7fb6e8`.
+- [2026-11-30] [DECISION] ISS-035 (was `needs-decision`): allow an empty widget list; the
+  default is only for a missing file.
+- [2026-11-30] [DONE] ISS-035: zero widgets validates and round-trips; the empty-state page
+  autosaves the removal. Evidence:
+  `DashboardLayoutStoreTests.Save_EmptyLayout_RoundTrips`; Tier 1 mutation (re-add the
+  zero-widget rejection) failed the test, restored. `verify-ui.sh` -> 3 passed. Commit
+  `d7fb6e8`.
+- [2026-11-30] [DECISION] ISS-008 (was `needs-decision`): remove the three vocabulary CHECKs
+  from fresh DDL so fresh and migrated databases both rely on `Configuration/Vocabulary.cs`.
+- [2026-11-30] [DONE] ISS-008: `sql/sqlite/schema.sql` no longer CHECKs
+  `entity_type`/`category`/`frequency` (the aggregation CHECK remains). Evidence:
+  `SchemaInitializerTests.FreshSchema_DoesNotEnforceVocabularyChecks`; Tier 1 mutation
+  (re-add the entity_type CHECK) failed the insert, restored. Commit `a8f0873`.
+- [2026-11-30] [DONE] ISS-009: `SchemaInitializer.Verify` now requires `schema_version=2`
+  and the full expected 11-table/3-view set, and reports missing names. Evidence:
+  `Verify_FailsOnOldSchemaVersion`, `Verify_FailsOnMissingView`; Tier 1 mutation (revert
+  `Verify`) failed both, restored; Tier 2 scratch `check-db` -> exit 1 for version 1,
+  exit 0 for a fresh schema. Commit `a8f0873`.
+- [2026-11-30] [DONE] ISS-010: `SchemaParityTests` now compares a structural fingerprint
+  (tables/views/columns/defaults/FKs/indexes) between a fresh DB and a v1→v2 migrated DB,
+  and asserts the `aggregation_method` CHECK exists on both SQLite and DuckDB. Evidence:
+  `FreshSchemaMatchesMigratedSchema`, `AggregationConstraintExistsOnBothEngines`; Tier 1
+  mutation (drop the DuckDB CHECK) failed the parity test, restored. Commit `282a7c6`.
+- [2026-11-30] [DONE] ISS-004: derived aggregation now runs one guarded call per metric in
+  both SQLite and gold paths; a failure records only `aggregate:<code>` and healthy metrics
+  still write derived rows. Evidence:
+  `PipelineRunnerTests.AggregationFailure_IsIsolatedPerMetric` (population derived rows
+  exist while gdp_usd fails); Tier 1 mutation (revert to all-in-one catch) failed, restored.
+  Commit `f2a62ba`.
+- [2026-11-30] [DONE] ISS-028: `InMemoryLogSink.EndJob` clears the job tag in the job
+  `finally` (leaving a newer job's tag intact), so post-job lines are untagged. Evidence:
+  `JobServiceTests.PostJobLogs_AreNotTaggedWithTheFinishedJob`,
+  `InMemoryLogSinkTests.EndJob_ClearsTagButNotANewerJob`; Tier 1 mutation (remove `EndJob`)
+  failed, restored. Commit `21a1756`.
+- [2026-11-30] [DECISION] ISS-029 (was `needs-decision`): dispose each terminal CTS and
+  cancel+await the running task from `ApplicationStopping`.
+- [2026-11-30] [DONE] ISS-029: `JobService` owns `IAsyncDisposable`/`StopAsync`, clears and
+  disposes the per-job CTS in `finally`, and Program registers `StopAsync` on
+  `ApplicationStopping`. Evidence:
+  `JobServiceTests.StopAsync_CancelsAndAwaitsBlockingJob`; Tier 1 mutation (no-op
+  `StopAsync`) failed, restored. Commit `21a1756`.
+- [2026-11-30] [DECISION] ISS-030 (was `needs-decision`): neutralize formula-leading text
+  and quote CR/LF; keep numeric values unmodified.
+- [2026-11-30] [DONE] ISS-030: `CsvExport.Field` quotes `, " CR LF` and prefixes
+  `= + - @` text with `'` (numeric values opt out). Evidence:
+  `CsvExportTests.WriteAsync_QuotesNewlinesAndNeutralizesFormulas`; Tier 1 mutation (drop
+  CR/LF from special chars) failed, restored. Commit `b976f3d`.
+- [2026-11-30] [DECISION] ISS-031 (was `needs-decision`): point the 202 `Location` at
+  `/api/jobs/current` rather than adding a new endpoint.
+- [2026-11-30] [DONE] ISS-031: `POST /api/jobs` Location resolves. Evidence:
+  `JobApiTests.AcceptedLocation_ResolvesToCurrentJob`; Tier 1 mutation (old
+  `/api/jobs/{id}`) returned 404 and failed the test. Commit `941d2e1`.
+- [2026-11-30] [DONE] ISS-032: read/export endpoints pass `HttpContext.RequestAborted`
+  into `WebReadModel`, and `CsvExport.WriteAsync` checks it per row. Evidence:
+  `CsvExportTests.WriteAsync_PreCancelledToken_Throws`; Tier 1 mutation (remove the checks)
+  failed, restored. Commit `941d2e1`.
+- [2026-11-30] [DONE] ISS-033: `ApiJsonContext` adds `List<CorrelationResult>` and
+  `LogEntry[]`. Evidence: `ApiJsonContextTests.SourceGenCoversCorrelationListAndLogArray`.
+  Commit `941d2e1`.
+- [2026-11-30] [DECISION] ISS-042 (was `needs-decision`): add a configurable cosine
+  similarity floor (`RAG_MIN_SIMILARITY`, default `0.0` to preserve current behavior) and
+  filter retrieved docs before building the prompt.
+- [2026-11-30] [DONE] ISS-042: `RagAnswerer` filters hits below `MinSimilarity`; a
+  below-threshold query returns `NoContextAnswer` with zero LLM calls. Evidence:
+  `RagAnswererTests.Answer_BelowThreshold_ReturnsNoContextWithoutCallingLlm`; Tier 1
+  mutation (force floor 0) failed, restored. Commit `295eeba`.
+- [2026-11-30] [DECISION] ISS-043 (was `needs-decision`): persist each successful embedding
+  batch immediately and report the persisted count on failure; orphan cleanup stays
+  skipped when the build is incomplete.
+- [2026-11-30] [DONE] ISS-043: `Vectorizer` upserts per batch; a second-batch failure keeps
+  the first batch and a retry embeds only the remainder. Evidence:
+  `VectorizerIntegrationTests.VectorizeFailureOnSecondBatch_PersistsFirstBatch`; Tier 1
+  mutation (revert to all-at-end upsert) failed, restored. Commit `007a46e`.
+- [2026-11-30] [DONE] ISS-044: intent classification rethrows caller cancellation and
+  `LLMException` connectivity failures; tool dispatch rethrows cancellation and checks the
+  token inside its try. Evidence:
+  `ChatOrchestratorTests.ClassificationConnectivityFailure_Propagates`,
+  `ClassificationCancellation_Propagates`, `ToolDispatchCancellation_Propagates`; Tier 1
+  mutations (drop the LLM rethrow; drop the dispatch token check) failed, restored. Commit
+  `33d39a9`.
+- [2026-11-30] [DONE] ISS-045: Ollama/LLM clients rethrow caller cancellation before the
+  retry catch, so no further HTTP calls are made. Evidence:
+  `OllamaEmbedderTests.CallerCancellation_IsNotRetried`,
+  `LLMClientTests.CallerCancellation_IsNotRetried`; Tier 1 mutation (drop the embedder
+  cancellation catch) failed, restored. Commit `d62505c`.
+- [2026-11-30] [DONE] ISS-046: dimension mismatch throws
+  `EmbeddingDimensionException` (non-retryable) naming the model, actual/expected sizes,
+  and `vectorize --reembed`. Evidence:
+  `OllamaEmbedderTests.WrongDimensionFailsOnceWithActionableMessage`; Tier 1 mutation
+  (drop the non-retry catch) failed, restored. Commit `d62505c`.
+- [2026-11-30] [DECISION] ISS-047 (was `needs-decision`): send a configurable `max_tokens`
+  (default 1024, `0` omits) and cap retrieved context with `RAG_CONTEXT_MAX_CHARS`
+  (default 12000).
+- [2026-11-30] [DONE] ISS-047: `LLMClient` sends `max_tokens`; `RagAnswerer` truncates
+  context to the budget. Evidence:
+  `LLMClientTests.ChatPostsExpectedPayloadToChatCompletions`, `BuildPayload_OmitsMaxTokensWhenZero`,
+  `RagAnswererTests.BuildMessages_TruncatesOversizedContext`; Tier 1 mutations (drop
+  truncation; drop `max_tokens`) failed, restored. Commit `007bb59`.
+- [2026-11-30] [DONE] ISS-048: `VectorStore.OpenWithExtension` wraps load failures in
+  `VectorStoreException` naming the resolved path and `ECONDATA_SQLITE_VEC_PATH`; init
+  paths catch it and continue with a warning. Evidence:
+  `VectorStoreTests.MissingExtension_ThrowsActionableVectorStoreException`; Tier 1
+  mutation (remove wrapper) failed, restored. Commit `7c4e261`.
+- [2026-11-30] [DONE] ISS-049: `Upsert`/`Search` reject non-768 vectors before SQL. Evidence:
+  `VectorStoreTests.Upsert_RejectsWrongDimensionBeforeTouchingSqlite`,
+  `Search_RejectsWrongDimension`; Tier 1 mutation (drop the guard) failed, restored. Commit
+  `7c4e261`.
+- [2026-11-30] [DECISION] ISS-050 (was `needs-decision`): a missing required view is a
+  blocker (init-db); an unrecognized view shape stays a warning.
+- [2026-11-30] [DONE] ISS-050: strict `SchemaInitializer.Verify` makes a dropped snapshot
+  view a blocker; `doctor` exits nonzero. Evidence:
+  `DiagnosticsServiceTests.DroppedSnapshotView_IsBlocker`,
+  `CliProgramTests.Doctor_WithDroppedSnapshotView_ReturnsNonZero`; Tier 1 mutation (drop the
+  required view) failed, restored. Commit `d375ba1`.
+- [2026-11-30] [DONE] ISS-051: HTTP middleware logs any status >= 400 even on
+  `/api/jobs`/static paths. Evidence:
+  `HttpLogFilterTests.ErrorStatus_IsLoggedEvenOnNoisyPaths`,
+  `HttpErrorLoggingTests.ErrorOnFilteredPath_IsLogged`; Tier 1 mutation (ignore status)
+  failed, restored. Commit `d375ba1`.
+- [2026-11-30] [DONE] ISS-052: `DiagnosticsService` accepts an explicit root (CLI passes
+  `root`) and uses it for config/schema/vec/lake instead of CWD. Evidence:
+  `DiagnosticsServiceTests.LakeCheckUsesExplicitRoot`; Tier 1 mutation (ignore root)
+  failed, restored. Commit `55a9182`.
+- [2026-11-30] [DONE] ISS-054: `InMemoryLogSink` appends `Exception` detail to the message
+  so failed pipeline steps show the reason. Evidence:
+  `InMemoryLogSinkTests.ErrorWithException_IncludesExceptionDetail`; Tier 1 mutation (drop
+  the append) failed, restored. Commit `55a9182`.
+- [2026-11-30] [DECISION] ISS-055 (was `needs-decision`): resolve catalogs during Web
+  startup and warn (not reject) on an unknown `LOG_LEVEL`.
+- [2026-11-30] [DONE] ISS-055: Web resolves `MetricsCatalog`/`EntitySeed` before serving;
+  `LoggingSetup` warns on an unknown level and uses INFO. Evidence:
+  `LoggingSetupTests.UnknownLogLevel_WarnsAndDefaultsToInfo`; Tier 1 mutation (force
+  `unknown=false`) failed, restored. Commit `de0f5bd`.
+- [2026-11-30] [DONE] ISS-057: doctor probe timeout is injectable; its test now runs in
+  ~50 ms and fails if the timeout is ignored. Evidence:
+  `DiagnosticsServiceTests.ProbeTimeoutIsBounded`; Tier 1 mutation (force 3 s) failed,
+  restored. Commit `ae35f67`.
+- [2026-11-30] [DONE] ISS-058: `WebAppFixture` tracks its temp gold directory and deletes it
+  on disposal. Evidence: `ApiEndpointsTests` run leaves no `/tmp/econdata-web-gold-*`
+  (`find -mmin -2`). Commit `d71e5e9`.
+- [2026-11-30] [DONE] ISS-059: every CI job has `timeout-minutes` (build 30, ledger 5, UI
+  30, perf 20). Evidence: `.github/workflows/ci.yml`. Commit `d71e5e9`.
+- [2026-11-30] [DONE] ISS-060: Playwright cache key hashes the csproj; perf selects an
+  ephemeral free port (occupied `--port` exits early); `verify.sh --uat` traps EXIT cleanup.
+  Evidence: syntax checks, occupied-port run, `--iterations 1` smoke run. Commit `d71e5e9`.
+
+- [2026-11-30] [DECISION] ISS-007 (was `needs-decision`): register entities and write
+  observations in one transaction; sweep stage files older than one hour at rebuild/import.
+- [2026-11-30] [DONE] ISS-007: `DatabaseLoader.UpsertObservations` uses one connection
+  transaction for registration + observations; `LakePaths.SweepStaleStageFiles` runs before
+  gold rebuild/import. Evidence:
+  `DatabaseLoaderIntegrationTests.FailedObservationWrite_RollsBackAutoRegisteredEntity`,
+  `LakeTierTests.SweepsStaleGoldStageFiles`, stale-file assertion in
+  `GoldRebuilder_RemovesStaleRowsAndSwapsAtomically`; Tier 1 mutations (drop the shared
+  transaction; remove the age cutoff) failed the tests, restored. Commit `b8d6639`.
+
+- [2026-11-30] [DECISION] ISS-041 (was `needs-decision`): persist a monotonic `revision`,
+  compare-and-swap under the store gate, and show a conflict alert with reload/overwrite.
+- [2026-11-30] [DONE] ISS-041: `DashboardLayoutStore.TrySaveAsync` returns a conflict for a
+  stale revision and leaves the file untouched; Builder pauses autosave and offers Reload
+  latest or Overwrite this tab. Evidence:
+  `DashboardLayoutStoreTests.TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged`;
+  Playwright UI suite 3/3. Commit `4ed56e0`.
+
+- [2026-11-30] [DONE] ISS-061: README/EXPLAINER now define `auto` as ready gold (schema +
+  at least one observation), matching `IsReady`/`UsesGold`. Tier 3: code/readiness tests.
+  Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-062: DEPLOY scale text now references the 46-metric catalog and
+  provider-dependent observation counts instead of stale 9/75k/1,892 figures. Commit
+  `5566c96`.
+- [2026-11-30] [DONE] ISS-063: already fixed by ISS-023; EXPLAINER lists only
+  `none`/`sum`/`mean` (verified by grep). Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-064: README/DEV_GUIDE inventories now include `/chat`, `/lake`,
+  `/api/chat` and match the `@page` directives. Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-065: README workflow is "Commit & Draft PR" and "any commit on a
+  work branch", matching AGENTS/WORKFLOW. Commit `5566c96`.
+- [2026-11-30] [DONE] ISS-066: `check-db` sample shows `schema_version=2; missing=none`;
+  one `[Unreleased]` section; CLI usage is generated from `CliCommands.All` +
+  `LakeCommands.Order` with a test covering every command/subcommand. Commit `5566c96`.
+
+- [2026-11-30] [DONE] ISS-036: Runner uses a disposal CTS, tokenised `WaitAsync`, checks
+  `_disposed` before `StateHasChanged`, and cancels refresh work in `Dispose` instead of
+  disposing the gate. Evidence: new Playwright
+  `Runner_NavigatingAwayMidRun_HasNoDisposedErrors` (passes) and full UI suite. Commit
+  `0be3832`.
+
+- [2026-11-30] [DONE] ISS-037: Builder re-checks `_disposed` after the module import and
+  disposes a late module; import failures re-render a warning with a **Retry dashboard
+  scripts** action that re-imports and re-initializes. Evidence: existing Playwright Builder
+  chart suite 4/4; a route-abort probe of the dynamic import was unreliable and removed.
+  Commit `148163f`.
+
+- [2026-11-30] [DONE] ISS-038: Overview tracks lake/freshness errors separately and renders
+  an error banner with Retry instead of the loading/empty placeholders. Evidence: code
+  paths + UI build; forced-failure browser automation not added. Commit `a96566d`.
+- [2026-11-30] [DONE] ISS-039: shared `ErrorBanner` (role=alert + Retry) is used by Metrics,
+  Runs, and Lake loaders. Commit `a96566d`.
+- [2026-11-30] [DONE] ISS-040: search/chat/data/builder fields have labels or ARIA names,
+  the nav has an aria-label, and Runner progress exposes aria-valuemin/max/now. Evidence:
+  Playwright `KeyControls_HaveAccessibleNames` (5/5 UI tests). Commit `a96566d`.
+
+- [2026-11-30] [DECISION] ISS-018 (was `needs-decision`): warn and count the discrepancy,
+  then use the aligned prefix.
+- [2026-11-30] [DONE] ISS-018: `DataTransformer` logs "N periods but M values", adds the
+  discrepancy to `skipped`, and keeps the first `min` rows. Evidence:
+  `DataTransformerTests.WarnsWhenPeriodAndValueCountsDiffer`; Tier 1 mutation (remove the
+  warning) failed, restored. Commit `9c7b344`.
+- [2026-11-30] [DECISION] ISS-019 (was `needs-decision`): reuse the existing canonical code
+  and name, only recording the alias.
+- [2026-11-30] [DONE] ISS-019: `RegisterUnknown` returns the canonical code without
+  overwriting `_entityNames`. Evidence:
+  `EntityResolverTests.RegisterUnknown_ExistingCanonicalKeepsCuratedName`; Tier 1 mutation
+  (disable the guard) failed, restored. Commit `9c7b344`.
+- [2026-11-30] [DECISION] ISS-020 (was `needs-decision`): treat `no such table` as an absent
+  registry (gold-only runs), but propagate other `SqliteException`s.
+- [2026-11-30] [DONE] ISS-020: alias lookup no longer swallows transient DB failures; a
+  corrupt/unreadable registry throws and does not register the code. Evidence:
+  `EntityResolverTests.AliasQueryFailure_PropagatesAndDoesNotRegister`; gold-only analytics
+  tests also pass. Commit `9c7b344`.
+
+- [2026-11-30] [DECISION] ISS-027 (was `needs-decision`): per-command flag allowlists,
+  required values, duplicate rejection, and reject a bare `--` with exit 2.
+- [2026-11-30] [DONE] ISS-027: `Arguments` records repeats/separator; `ValidateOptions`
+  enforces allowlists/values/required flags before dispatch. Evidence:
+  `CliProgramTests.InvalidOptions_ExitTwoWithoutWrites` (unknown flag, duplicate, `--`),
+  existing missing-metrics test; Tier 1 mutation (skip allowlist) failed, restored. Commit
+  `1bf3162`.
+
+- [2026-11-30] [DECISION] ISS-053 (was `needs-decision`): add a read-only observation
+  parity check to `doctor` when both stores have data, warning with the repair command.
+- [2026-11-30] [DONE] ISS-053: `AddLakeCheck` compares natural keys + value checksums for
+  observations and warns when gold drifts from SQLite. Evidence:
+  `DiagnosticsServiceTests.WarnsWhenGoldObservationDriftsFromSqlite`; Tier 1 mutation
+  (skip mismatch branch) failed, restored. Commit `df97550`.
+
+- [2026-11-30] [DECISION] ISS-056 (was `needs-decision`): cap the dated log at 50 MB with
+  five archives and discard async overflow beyond 10,000 queued entries.
+- [2026-11-30] [DONE] ISS-056: `LoggingSetup` bounds the dated `FileTarget` and the
+  `AsyncTargetWrapper`. Evidence: `LoggingSetupTests.DatedLogAndAsyncQueue_AreBounded`;
+  Tier 1 mutation (drop the archive limit) failed, restored. Commit `e549bdb`.
+
+- [2026-11-30] [DECISION] ISS-006 (was `needs-decision`): add
+  `PipelineOutcome.PartiallySucceeded` for a gold failure after SQLite committed, carrying
+  the SQLite row count and gold error; run status becomes `PARTIAL`.
+- [2026-11-30] [DONE] ISS-006: gold upsert is isolated in its own catch; partial outcomes
+  count as failures for status/failed-metric reporting without losing committed SQLite
+  rows. Evidence: `PipelineRunnerTests.PartialOutcome_ReportsCommittedRowsAndPartialStatus`;
+  Tier 1 mutation (partial not treated as failed) failed, restored. Commit `914fd17`.
+
+- [2026-11-30] [DECISION] ISS-003 (was `needs-decision`): reconcile aliases, memberships, and
+  metric synonyms with config; keep entities/metrics/sources append-only to avoid deleting
+  observation parents.
+- [2026-11-30] [DONE] ISS-003: `SeedEntities`/`SeedMemberships`/`UpsertMetrics` upsert and
+  delete absent aliases/memberships/synonyms in one transaction. Evidence:
+  `DatabaseLoaderIntegrationTests.ReconcilesAliasesMembershipsAndSynonymsWithConfig`;
+  Tier 1 mutation (skip alias reconcile) failed, restored. Commit `46064ed`.

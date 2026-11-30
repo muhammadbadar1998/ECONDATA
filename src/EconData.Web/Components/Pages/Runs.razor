@@ -10,7 +10,7 @@
 
 @if (!string.IsNullOrEmpty(_error))
 {
-    <div class="alert alert-warning">@_error</div>
+    <ErrorBanner Message="@_error" OnRetry="LoadRunsAsync" />
 }
 
 @if (_runs is null)
@@ -67,12 +67,14 @@ else
     private IReadOnlyList<RunSummary>? _runs;
     private string? _error;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await LoadRunsAsync();
+
+    private async Task LoadRunsAsync()
     {
         try
         {
-            _runs = await ReadModel.GetRunsAsync(_limit);
             _error = null;
+            _runs = await ReadModel.GetRunsAsync(_limit);
         }
         catch (Exception ex)
         {

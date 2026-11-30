@@ -10,7 +10,7 @@
 
 @if (!string.IsNullOrEmpty(_error))
 {
-    <div class="alert alert-warning">@_error</div>
+    <ErrorBanner Message="@_error" OnRetry="LoadCoverageAsync" />
 }
 
 @if (_coverage is null)
@@ -71,12 +71,14 @@ else
     private IReadOnlyList<MetricCoverage>? _coverage;
     private string? _error;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await LoadCoverageAsync();
+
+    private async Task LoadCoverageAsync()
     {
         try
         {
-            _coverage = await ReadModel.GetCoverageAsync();
             _error = null;
+            _coverage = await ReadModel.GetCoverageAsync();
         }
         catch (Exception ex)
         {

@@ -99,6 +99,22 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DroppedSnapshotView_IsBlocker()
+    {
+        InitSchema();
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        var report = await Create().RunAsync();
+
+        Assert.Contains(report.Checks, check => check.Name == "schema" && check.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
     public async Task FlagsStaleSnapshotView()
     {
         InitSchema();
@@ -178,15 +194,44 @@ public class DiagnosticsServiceTests : IDisposable
             AppConfig.Load(TestPaths.RepoRoot),
             _factory,
             _logger,
-            llmProbe: _ => gate.Task);
+            llmProbe: _ => gate.Task,
+            probeTimeout: TimeSpan.FromMilliseconds(50));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var report = await service.RunAsync();
         sw.Stop();
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), $"took {sw.Elapsed}");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.Elapsed}");
         var llm = report.Checks.Single(c => c.Name == "llm");
         Assert.Equal(Diagnosis.Warn, llm.Diagnosis);
         Assert.Contains("timed out", llm.Detail, StringComparison.OrdinalIgnoreCase);
         gate.TrySetResult(true);
+    }
+
+    [Fact]
+    public async Task LakeCheckUsesExplicitRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "econdata-doctor-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var baseCfg = AppConfig.Load(TestPaths.RepoRoot);
+            var cfg = new AppConfig
+            {
+                SqlitePath = baseCfg.SqlitePath,
+                MetricsConfigPath = baseCfg.MetricsConfigPath,
+                EntitiesConfigPath = baseCfg.EntitiesConfigPath,
+                SqliteVecExtensionPath = baseCfg.SqliteVecExtensionPath,
+                LakeDir = "lake",
+            };
+
+            var report = await new DiagnosticsService(cfg, _factory, _logger, root: root).RunAsync();
+
+            var lake = report.Checks.Single(check => check.Name == "lake");
+            Assert.Contains(Path.Combine(root, "lake"), lake.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -280,6 +325,51 @@ public class DiagnosticsServiceTests : IDisposable
             "2020",
             DateTimeOffset.UtcNow);
         gold.UpsertObservations("gdp_usd", new[] { observation }, ids["gdp_usd"], sources["gdp_usd"]);
+    }
+
+    [Fact]
+    public async Task WarnsWhenGoldObservationDriftsFromSqlite()
+    {
+        InitSchema();
+        var schema = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var records = DataTransformer.CreateMetricsRecords(catalog);
+        var loader = new DatabaseLoader(_factory, schema, _logger);
+        loader.SeedEntities(seed.Entities, seed.Aliases);
+        loader.UpsertMetrics(records);
+        var (sqliteIds, _) = loader.GetMetricAndSourceIds();
+        loader.UpsertSources(records, sqliteIds);
+        var (_, sqliteSources) = loader.GetMetricAndSourceIds();
+        var observation = new ObservationRecord(
+            "USA", "United States", new DateOnly(2020, 1, 1), new DateOnly(2020, 12, 31),
+            1, 1, "USD", "2020", DateTimeOffset.UtcNow);
+        loader.UpsertObservations("gdp_usd", new[] { observation }, sqliteIds["gdp_usd"], sqliteSources["gdp_usd"]);
+
+        var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-drift-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var lakePaths = new LakePaths(Path.Combine(dir, "lake"));
+            lakePaths.EnsureDirectories();
+            var gold = new GoldTier(lakePaths.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
+            gold.EnsureSchema();
+            SeedGold(gold);
+            using (var connection = gold.Open())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE dbe_observations SET val = val + 1";
+                command.ExecuteNonQuery();
+            }
+
+            var report = await CreateWithLake(lakePaths.LakeDir).RunAsync();
+            var lake = report.Checks.Single(check => check.Name == "lake");
+            Assert.Equal(Diagnosis.Warn, lake.Diagnosis);
+            Assert.Contains("differ", lake.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]

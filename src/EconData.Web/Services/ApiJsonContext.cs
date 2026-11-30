@@ -34,7 +34,9 @@ namespace EconData.Web.Services;
 [JsonSerializable(typeof(List<RunSummary>))]
 [JsonSerializable(typeof(List<GrowthPoint>))]
 [JsonSerializable(typeof(List<RankingRow>))]
+[JsonSerializable(typeof(List<CorrelationResult>))]
 [JsonSerializable(typeof(List<FreshnessRecord>))]
 [JsonSerializable(typeof(List<MetricItem>))]
 [JsonSerializable(typeof(List<LogEntry>))]
+[JsonSerializable(typeof(LogEntry[]))]
 public partial class ApiJsonContext : JsonSerializerContext;

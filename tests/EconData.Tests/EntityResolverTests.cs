@@ -66,6 +66,39 @@ public class EntityResolverTests
     }
 
     [Fact]
+    public void RegisterUnknown_ExistingCanonicalKeepsCuratedName()
+    {
+        var resolver = CreateResolver();
+
+        var code = resolver.RegisterUnknown("WB", "usa", "Yankee");
+
+        Assert.Equal("USA", code);
+        Assert.Equal("United States", resolver.EntityName("USA"));
+        Assert.Equal("USA", resolver.ResolveCode("WB", "usa"));
+    }
+
+    [Fact]
+    public void AliasQueryFailure_PropagatesAndDoesNotRegister()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-alias-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            File.WriteAllText(path, "not a sqlite database");
+            var resolver = new EntityResolver(Load(), new SqliteConnectionFactory(path), LogManager.CreateNullLogger());
+
+            Assert.Throws<SqliteException>(() => resolver.ResolveCode("WB", "QQQ"));
+            Assert.False(resolver.IsKnownEntity("QQQ"));
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                if (File.Exists(path + suffix)) File.Delete(path + suffix);
+            }
+        }
+    }
+
+    [Fact]
     public void RegistersUnknownCodesDeterministically()
     {
         var resolver = CreateResolver();

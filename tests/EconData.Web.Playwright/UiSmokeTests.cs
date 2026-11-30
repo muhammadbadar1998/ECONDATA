@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -16,6 +17,29 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
     public UiSmokeTests(WebAppServer server)
     {
         _server = server;
+    }
+
+    [UiFact]
+    public async Task KeyControls_HaveAccessibleNames()
+    {
+        await using var context = await _server.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{_server.BaseUrl}/entities", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Search entities").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/chat", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Ask the catalog").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/data", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Entity").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+
+        await page.GotoAsync($"{_server.BaseUrl}/builder", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        await page.GetByLabel("Type").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
     }
 
     [UiFact]
@@ -60,6 +84,27 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
                 await WaitForBlazorAsync(page);
             }
         }
+    }
+
+    [UiFact]
+    public async Task Runner_NavigatingAwayMidRun_HasNoDisposedErrors()
+    {
+        await using var context = await _server.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var errors = new ConcurrentQueue<string>();
+        page.PageError += (_, error) => errors.Enqueue(error);
+
+        await page.GotoAsync($"{_server.BaseUrl}/runner", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForBlazorAsync(page);
+        var start = page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Check DB" });
+        await start.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = (float)Wait.TotalMilliseconds });
+        await start.ClickAsync();
+        await page.GotoAsync($"{_server.BaseUrl}/data", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await page.WaitForTimeoutAsync(1000);
+
+        Assert.DoesNotContain(errors, error =>
+            error.Contains("ObjectDisposed", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("disconnected", StringComparison.OrdinalIgnoreCase));
     }
 
     [UiFact]

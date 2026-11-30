@@ -176,6 +176,79 @@ public class PipelineRunnerTests : IDisposable
         Assert.True(status == "PARTIAL" || status == "FAILED", $"unexpected status {status}");
     }
 
+    [Fact]
+    public void PartialOutcome_ReportsCommittedRowsAndPartialStatus()
+    {
+        var summary = new PipelineSummary(
+            10,
+            5,
+            1,
+            new[]
+            {
+                new MetricOutcome("gdp_usd", PipelineOutcome.PartiallySucceeded, 5, "SQLite committed 5 row(s); gold failed: boom"),
+            });
+
+        Assert.False(summary.Succeeded);
+        Assert.Contains("gdp_usd", summary.FailedMetrics);
+        Assert.Equal("PARTIAL", PipelineStatus.ToWire(PipelineStatus.Evaluate(summary)));
+    }
+
+    [Fact]
+    public async Task AggregationFailure_IsIsolatedPerMetric()
+    {
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var schema = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
+        var real = new DerivedAggregator(_factory, new DatabaseLoader(_factory, schema, _logger), _logger);
+        var runner = new PipelineRunner(
+            catalog,
+            seed,
+            _factory,
+            schema,
+            new FakeSource(),
+            _logger,
+            new SelectiveThrowingAggregator(real, "gdp_usd"));
+
+        var summary = await runner.RunAsync(new[] { "gdp_usd", "population" }, loadToDb: true);
+
+        Assert.Contains("aggregate:gdp_usd", summary.FailedMetrics);
+        Assert.DoesNotContain("aggregate:population", summary.FailedMetrics);
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*) FROM dbe_derived_observations d
+            JOIN dbe_metrics m ON m.metric_id = d.metric_id
+            WHERE m.metric_code = 'population';
+            """;
+        Assert.True(Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) > 0);
+    }
+
+    private sealed class SelectiveThrowingAggregator : IDerivedAggregator
+    {
+        private readonly IDerivedAggregator _inner;
+        private readonly string _failing;
+
+        public SelectiveThrowingAggregator(IDerivedAggregator inner, string failing)
+        {
+            _inner = inner;
+            _failing = failing;
+        }
+
+        public DerivedResult Aggregate(
+            IReadOnlyList<string> metricCodes,
+            IReadOnlyList<MetricRecord> metrics,
+            IReadOnlyDictionary<string, int> metricIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (metricCodes.Contains(_failing, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException("boom");
+            }
+
+            return _inner.Aggregate(metricCodes, metrics, metricIds, cancellationToken);
+        }
+    }
+
     private sealed class ThrowingAggregator : IDerivedAggregator
     {
         public DerivedResult Aggregate(IReadOnlyList<string> metricCodes, IReadOnlyList<MetricRecord> metrics, IReadOnlyDictionary<string, int> metricIds, CancellationToken cancellationToken = default)

@@ -25,4 +25,14 @@ public sealed record DashboardWidget(
 
 public sealed record DashboardLayout(
     [property: JsonPropertyName("version")] int Version,
-    [property: JsonPropertyName("widgets")] IReadOnlyList<DashboardWidget> Widgets);
+    [property: JsonPropertyName("widgets")] IReadOnlyList<DashboardWidget> Widgets,
+    [property: JsonPropertyName("revision")] long Revision = 0);
+
+/// <summary>Compare-and-swap outcome for a dashboard layout save.</summary>
+public sealed record DashboardSaveResult(bool Saved, long Revision, string? Error);
+
+/// <summary>Result of loading a dashboard layout, including any corrupt-file recovery.</summary>
+public sealed record DashboardLayoutLoadResult(
+    DashboardLayout Layout,
+    string? Warning,
+    string? BackupPath);

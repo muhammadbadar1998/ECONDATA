@@ -73,21 +73,6 @@ public class OllamaEmbedderTests
     }
 
     [Fact]
-    public async Task WrongDimensionRetriesThenFails()
-    {
-        var handler = new StubHttpHandler()
-            .EnqueueJson(EmbeddingsJson(1, 3))
-            .EnqueueJson(EmbeddingsJson(1, 3))
-            .EnqueueJson(EmbeddingsJson(1, 3));
-        using var http = new HttpClient(handler);
-        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
-
-        var error = await Assert.ThrowsAsync<EmbeddingException>(() => embedder.EmbedAsync(new[] { "text" }));
-        Assert.Contains("failed after 3 attempts", error.Message, StringComparison.Ordinal);
-        Assert.Equal(3, handler.Requests.Count);
-    }
-
-    [Fact]
     public async Task RetryThenSucceeds()
     {
         var handler = new StubHttpHandler()
@@ -209,6 +194,50 @@ public class OllamaEmbedderTests
         var error = await Assert.ThrowsAsync<EmbeddingException>(() => embedder.EmbedAsync(new[] { "one" }));
 
         Assert.Contains("non-array", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WrongDimensionFailsOnceWithActionableMessage()
+    {
+        var handler = new StubHttpHandler().EnqueueJson(EmbeddingsJson(1, 3));
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        var error = await Assert.ThrowsAsync<EmbeddingDimensionException>(() => embedder.EmbedAsync(new[] { "text" }));
+        Assert.Contains("nomic-embed-text", error.Message, StringComparison.Ordinal);
+        Assert.Contains("3-dimensional", error.Message, StringComparison.Ordinal);
+        Assert.Contains("768", error.Message, StringComparison.Ordinal);
+        Assert.Contains("--reembed", error.Message, StringComparison.Ordinal);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task CallerCancellation_IsNotRetried()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new CancellingHandler(cancellation);
+        using var http = new HttpClient(handler);
+        var embedder = new OllamaEmbedder(Config(), http, delayAsync: NoDelay);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => embedder.EmbedAsync(new[] { "text" }, cancellation.Token));
+
+        Assert.Equal(1, handler.Requests);
+    }
+
+    private sealed class CancellingHandler : HttpMessageHandler
+    {
+        private readonly CancellationTokenSource _cancellation;
+
+        public CancellingHandler(CancellationTokenSource cancellation) => _cancellation = cancellation;
+
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            _cancellation.Cancel();
+            return Task.FromException<HttpResponseMessage>(new TaskCanceledException());
+        }
     }
 
     private static AppConfig Config(int batchSize = 32)

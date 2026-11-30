@@ -1,4 +1,4 @@
-<input type="text" class="form-control" placeholder="@Placeholder"
+<input type="text" class="form-control" placeholder="@Placeholder" aria-label="@AriaLabel"
        value="@_value" @oninput="OnInputAsync" />
 
 @implements IDisposable
@@ -10,6 +10,8 @@
     [Parameter] public string Value { get; set; } = string.Empty;
 
     [Parameter] public string Placeholder { get; set; } = string.Empty;
+
+    [Parameter] public string AriaLabel { get; set; } = "Search";
 
     [Parameter] public int DebounceMilliseconds { get; set; } = 300;
 

@@ -56,4 +56,40 @@ public class InMemoryLogSinkTests
         Assert.Empty(sink.Snapshot("missing", 0));
         Assert.Equal(2, sink.Snapshot(0).Count);
     }
+
+    [Fact]
+    public void ErrorWithException_IncludesExceptionDetail()
+    {
+        var sink = new InMemoryLogSink();
+        var logger = TestLog.For(sink);
+
+        logger.Error(new InvalidOperationException("boom-detail"), "failed");
+
+        var entry = Assert.Single(sink.Snapshot(0));
+        Assert.Contains("boom-detail", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("InvalidOperationException", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EndJob_ClearsTagButNotANewerJob()
+    {
+        var sink = new InMemoryLogSink();
+        var logger = TestLog.For(sink);
+
+        sink.BeginJob("first");
+        logger.Info("during first");
+        sink.EndJob("first");
+        logger.Info("after first");
+        sink.BeginJob("second");
+        sink.EndJob("first");
+        logger.Info("during second");
+
+        Assert.Equal("during first", Assert.Single(sink.Snapshot("first", 0)).Message);
+        Assert.Equal("during second", Assert.Single(sink.Snapshot("second", 0)).Message);
+        var untagged = sink.Snapshot(0)
+            .Where(entry => entry.JobId is null)
+            .Select(entry => entry.Message)
+            .ToList();
+        Assert.Equal(new[] { "after first" }, untagged);
+    }
 }

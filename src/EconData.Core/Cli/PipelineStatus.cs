@@ -22,7 +22,7 @@ public static class PipelineStatus
             return PipelineRunStatus.Success;
         }
 
-        var succeeded = summary.Outcomes.Any(outcome => outcome.Outcome == PipelineOutcome.Succeeded);
+        var succeeded = summary.Outcomes.Any(outcome => outcome.Outcome is PipelineOutcome.Succeeded or PipelineOutcome.PartiallySucceeded);
         var failed = summary.FailedMetrics.Count;
         if (!succeeded)
         {

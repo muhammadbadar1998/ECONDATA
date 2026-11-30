@@ -48,8 +48,11 @@ public sealed class LLMClient : IChatModel
         Model = config.LlmModel;
         TimeoutSeconds = config.LlmTimeout;
         Temperature = config.LlmTemperature;
+        MaxTokens = config.LlmMaxTokens;
         MaxRetries = Math.Max(1, maxRetries);
     }
+
+    public int MaxTokens { get; }
 
     public string ChatUrl => $"{BaseUrl}/chat/completions";
 
@@ -66,6 +69,11 @@ public sealed class LLMClient : IChatModel
             ["temperature"] = Temperature,
             ["stream"] = false,
         };
+
+        if (MaxTokens > 0)
+        {
+            payload["max_tokens"] = MaxTokens;
+        }
 
         if (tools is not null)
         {
@@ -133,9 +141,9 @@ public sealed class LLMClient : IChatModel
                     }
                 }
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
-                // A non-JSON /models body still means the endpoint is reachable.
+                _logger.Debug(ex, "Non-JSON /models body; endpoint is still reachable.");
             }
 
             if (listed.Count > 0 && !listed.Contains(Model))
@@ -179,6 +187,10 @@ public sealed class LLMClient : IChatModel
                     using var response = await _httpClient.SendAsync(request, timeout.Token).ConfigureAwait(false);
                     status = (int)response.StatusCode;
                     body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {

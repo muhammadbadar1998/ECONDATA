@@ -96,6 +96,49 @@ public class VectorizerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task VectorizeFailureOnSecondBatch_PersistsFirstBatch()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        _loader.SeedEntities(seed.Entities, seed.Aliases);
+        _loader.SeedMemberships(seed.Memberships);
+
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var metrics = DataTransformer.CreateMetricsRecords(catalog);
+        _loader.UpsertMetrics(metrics);
+        var (metricIdsBeforeSources, _) = _loader.GetMetricAndSourceIds();
+        _loader.UpsertSources(metrics, metricIdsBeforeSources);
+        var (metricIds, sourceIds) = _loader.GetMetricAndSourceIds();
+        _loader.UpsertObservations(
+            "gdp_usd",
+            new[] { Observation("USA", "United States", 2024, 27000000.0) },
+            metricIds["gdp_usd"],
+            sourceIds["gdp_usd"]);
+
+        var store = new VectorStore(
+            _factory,
+            Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath),
+            _logger);
+
+        var first = new Vectorizer(catalog, seed, _factory, store, new FailSecondBatchEmbedder(), forceReembed: true);
+        var stats = await first.VectorizeAllAsync();
+
+        Assert.Equal(1, stats["embedded"]);
+        Assert.True(stats["errors"] > 0);
+        using (var connection = _factory.Open())
+        {
+            Assert.Equal(1, ScalarLong(connection, "SELECT count(*) FROM dbe_embeddings"));
+        }
+
+        var retry = new CountingEmbedder();
+        var second = new Vectorizer(catalog, seed, _factory, store, retry, forceReembed: false);
+        var stats2 = await second.VectorizeAllAsync();
+
+        Assert.True(stats2["embedded"] > 0);
+        Assert.Equal(stats2["embedded"], retry.EmbeddedCount);
+    }
+
+    [Fact]
     public async Task VectorizeDeletesDocumentsThatNoLongerExist()
     {
         Assert.True(_loader.VerifyOrInitSchema());
@@ -209,6 +252,48 @@ public class VectorizerIntegrationTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private sealed class FailSecondBatchEmbedder : IEmbedder
+    {
+        private int _calls;
+
+        public int BatchSize => 1;
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+        {
+            if (++_calls == 2)
+            {
+                throw new EmbeddingException("second batch failed");
+            }
+
+            return Task.FromResult<IReadOnlyList<float[]>>(
+                texts.Select(_ => new float[VectorStore.EmbeddingDim]).ToList());
+        }
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => throw new EmbeddingException("not used");
+    }
+
+    private sealed class CountingEmbedder : IEmbedder
+    {
+        public int BatchSize => 32;
+
+        public int EmbeddedCount { get; private set; }
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+        {
+            EmbeddedCount += texts.Count;
+            return Task.FromResult<IReadOnlyList<float[]>>(
+                texts.Select(_ => new float[VectorStore.EmbeddingDim]).ToList());
+        }
+
+        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
+            => Task.FromResult(new float[VectorStore.EmbeddingDim]);
     }
 
     private sealed class OfflineEmbedder : IEmbedder

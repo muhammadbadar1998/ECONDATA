@@ -16,12 +16,14 @@ fi
 
 LABEL=after
 ITERATIONS=20
-PORT=5199
+MODE=warm
+PORT="${PORT:-}"
 DB="${ECONDATA_SQLITE_PATH:-/tmp/econdata-perf.db}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --label) LABEL="$2"; shift 2 ;;
     --iterations) ITERATIONS="$2"; shift 2 ;;
+    --cold) MODE=cold; shift ;;
     --port) PORT="$2"; shift 2 ;;
     --db) DB="$2"; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -30,6 +32,33 @@ done
 
 if [[ ! -f "$DB" ]]; then
   echo "missing perf DB: $DB (run scripts/perf/seed.py first)" >&2
+  exit 1
+fi
+
+if [[ -z "$PORT" ]]; then
+  PORT="$(python3 - <<'PY'
+import socket
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+print(sock.getsockname()[1])
+sock.close()
+PY
+)"
+fi
+if ! python3 - "$PORT" <<'PY'
+import socket
+import sys
+
+sock = socket.socket()
+try:
+    sock.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError:
+    sys.exit(1)
+finally:
+    sock.close()
+PY
+then
+  echo "port $PORT is already in use; pass --port or unset PORT" >&2
   exit 1
 fi
 
@@ -73,9 +102,21 @@ measure() {
   fi
   local -a times=()
   curl -fsS "$url" >/dev/null 2>&1 || true
-  for _ in $(seq 1 "$ITERATIONS"); do
+  for i in $(seq 1 "$ITERATIONS"); do
+    local request="$url"
+    if [[ "$MODE" == cold ]]; then
+      if [[ "$request" == *"?"* ]]; then
+        request="$request&cachebust=$i-$RANDOM"
+      else
+        request="$request?cachebust=$i-$RANDOM"
+      fi
+    fi
+    local -a headers=()
+    if [[ "$MODE" == cold ]]; then
+      headers=(-H 'Cache-Control: no-cache')
+    fi
     local t
-    t="$(curl -s -o /dev/null -w '%{time_total}' "$url" || echo 0)"
+    t="$(curl -s -o /dev/null -w '%{time_total}' "${headers[@]}" "$request" || echo 0)"
     times+=("$t")
   done
   python3 - "$LABEL" "$name" "$url" "${times[@]}" <<'PY'
@@ -91,12 +132,17 @@ print(f"{label}\t{name:<10}\tp50={p50:7.1f}ms\tp95={p95:7.1f}ms\t{url}")
 PY
 }
 
-echo "== $LABEL =="
+echo "== $LABEL ($MODE) =="
 measure overview "/api/overview"
 measure coverage "/api/coverage"
 measure entities "/api/entities?limit=1000"
 measure series "/api/series?entity=E0001&metric=m001"
 measure snapshot "/api/snapshot?entity=E0001&metric=m001&limit=10"
+measure snapshot_all "/api/snapshot?limit=200"
+measure entities_filtered "/api/entities?q=E0001&limit=10"
+measure growth "/api/analytics/growth?entity=E0001&metric=m001&periods=10"
+measure ranking "/api/analytics/ranking?metric=m001&period=2089-01-01&limit=10"
+measure correlation "/api/analytics/correlation?metricA=m001&metricB=m002&period=2089-01-01"
 measure freshness "/api/analytics/freshness"
 measure lake "/api/lake/status"
 

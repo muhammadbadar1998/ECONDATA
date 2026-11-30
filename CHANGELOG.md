@@ -95,7 +95,99 @@ All notable changes to this project are documented here. Format loosely follows
 - Doctor now reports lake readiness via `GoldTier.IsReady`, fails 401/403/404 LLM probes,
   and warns on schema-only/empty gold instead of reporting it healthy.
 
+### Removed
+- Dropped seven redundant SQLite indexes whose columns duplicate UNIQUE-constraint
+  prefixes, reducing write amplification on the observation upsert path; query plans and
+  fresh/migrated schema parity tests are unchanged.
+- Removed the unused `v_dated_execution_snapshot` view from both schemas; the remaining
+  latest-per-series rule is guarded by a raw/derived tie equivalence test against
+  `v_latest_metrics_snapshot`.
+
 ### Fixed
+- CLI `Error`/`Fatal` logs go to stderr (INFO/WARN stay on stdout), and `extract` prints
+  "Extraction complete" only when the run actually succeeded.
+- Registry seeding reconciles aliases, aggregate memberships, and metric synonyms with the
+  JSON catalogs: entries removed from config are deleted in the same transaction, while
+  entities/metrics/sources stay append-only to protect observation foreign keys.
+- A gold upsert failure after SQLite has committed is reported as
+  `PartiallySucceeded`/`PARTIAL` with the SQLite row count and the gold error, instead of
+  marking the metric completely failed.
+- The dated log file rotates at 50 MB with five archives, and the async log queue is
+  bounded at 10,000 entries (discarding overflow) instead of growing without limit.
+- `doctor` compares gold observations with SQLite when the registry exists, warns on drift,
+  and names the repair command (`lake rebuild` or `lake import-from-sqlite`).
+- CLI commands validate their options before dispatch: unknown flags, missing values,
+  repeated flags, and a bare `--` exit 2 without touching SQLite or the lake.
+- Transform warns and counts when provider period/value arrays have different lengths;
+  `RegisterUnknown` reuses an existing canonical entity instead of overwriting its curated
+  name; alias lookup treats an absent registry schema as unresolved but propagates real
+  SQLite failures instead of registering a phantom entity.
+- Overview shows lake/freshness failures as explicit errors with Retry instead of
+  "Loading..." / "No data"; Metrics, Runs, and Lake share a retryable error banner. Key
+  search, chat, data, builder, and progress controls now have associated labels or ARIA
+  values.
+- Builder disposes a dashboard module that finishes importing after navigation and shows a
+  **Retry dashboard scripts** action when the dashboard bundle is temporarily unavailable,
+  instead of leaving the page stuck for the session.
+- Runner refreshes are tokenised and cancelled on teardown, and the page no longer disposes
+  its gate while a refresh is in flight, so navigating away mid-run does not raise
+  disposed/disconnected errors.
+- Dashboard layout saves now use a persisted revision with compare-and-swap: a stale tab
+  receives a conflict and the file is left unchanged, and the Builder offers Reload latest
+  or Overwrite this tab instead of silently clobbering the other tab.
+- Entity auto-registration and observation upsert now share one SQLite transaction, so a
+  failed observation write leaves no orphan entity rows. Gold rebuild/import removes stale
+  stage files older than an hour, and `JsonDocument`/HTTP-handler lifetimes are bounded.
+- CI jobs now have explicit timeouts, the Playwright cache key hashes the test project, the
+  perf harness selects an ephemeral free port, and `verify.sh --uat` cleans its scratch
+  directory; the Web test fixture also removes its temporary gold directory.
+- Unfiltered `/api/snapshot` and `/api/entities` no longer scan the full observation set:
+  on the 1M-row fixture cold snapshot p50 dropped from 1896.6 ms to 38.5 ms and filtered
+  entity search from 35.1 ms to 1.4 ms, with identical output. Clients can send
+  `Cache-Control: no-cache` to bypass the read cache, and `scripts/perf/measure.sh --cold`
+  reports uncached timings for all analytics endpoints.
+- Web startup resolves the metric catalog and entity seed before serving, so invalid/missing
+  config fails fast, and an unknown `LOG_LEVEL` logs a warning and uses INFO instead of
+  silently changing verbosity.
+- `doctor` resolves config/schema/vector/lake paths from its explicit root (CLI `--root`
+  or solution root) instead of the process CWD, and job log entries include exception
+  detail for failed pipeline steps.
+- `doctor` and `check-db` treat a dropped snapshot view as a blocker (not a warning), and
+  HTTP errors are logged even for `/api/jobs` and static paths that are normally filtered.
+- `VectorStore` validates 768-dimensional vectors before touching SQLite and wraps
+  `sqlite-vec` load failures in `VectorStoreException` naming the resolved path and
+  `ECONDATA_SQLITE_VEC_PATH`; `init-db`/`doctor` still continue with a warning.
+- LLM requests now send a configurable `max_tokens` (`LLM_MAX_TOKENS`, default 1024) and
+  retrieved context is capped by `RAG_CONTEXT_MAX_CHARS` (default 12000), so prompts and
+  output cost are bounded.
+- Embedding/LLM calls no longer retry caller cancellation; it propagates as
+  `OperationCanceledException`. A wrong embedding dimension fails once with the model,
+  expected/actual size, and `vectorize --reembed` remediation instead of three retries.
+- Chat intent classification now rethrows caller cancellation and LLM connectivity failures
+  instead of silently defaulting to a subjective answer, and tool dispatch propagates
+  cancellation instead of reporting a tool failure.
+- Vectorization now persists each successful embedding batch instead of waiting for the
+  whole change set; a later batch failure keeps earlier paid embeddings and a retry only
+  embeds the remainder.
+- RAG retrieval has a configurable similarity floor (`RAG_MIN_SIMILARITY`, default `0.0`);
+  below it, `RagAnswerer` returns its no-context answer without calling the LLM.
+- `POST /api/jobs` now returns a resolvable `Location` (`/api/jobs/current`), read/export
+  endpoints pass `RequestAborted` into the read model, and CSV export checks cancellation
+  per row. The API source-gen context now covers correlation lists and log arrays.
+- CSV exports quote fields containing CR/LF and neutralize formula-leading text
+  (`=`, `+`, `-`, `@`) with a leading apostrophe, while numeric values stay numeric.
+- Web job logs are no longer attributed to a finished job: `InMemoryLogSink.EndJob` clears
+  the tag in the job's `finally`. `JobService` now disposes each job CTS, and
+  `ApplicationStopping` cancels and awaits a running pipeline instead of letting it write
+  during host teardown.
+- Fresh SQLite schemas no longer carry vocabulary CHECK constraints that the v1→v2 migration
+  dropped, so config-added values behave the same on new and migrated databases. `check-db`
+  and `doctor` now fail on a stale `schema_version` or a missing required table/view instead
+  of reporting a false green.
+- The dashboard builder no longer silently overwrites a corrupt layout: invalid
+  JSON/IO/validation is renamed to `.corrupt-<utc>.bak`, the page shows a warning, and
+  autosave is paused until acknowledged. Removing the last widget is now saveable and
+  reloads as the empty state.
 - Entity membership references are validated on load: every aggregate and member must be
   a declared entity. Removed the stray `CL` from CPTPP (Chile is `CHL`, already present),
   so all 95 membership pairs now resolve instead of one being silently dropped.
@@ -313,7 +405,7 @@ All notable changes to this project are documented here. Format loosely follows
   `vectorize` produced **1,892** documents (idempotent re-run); `chat` answered with a
   `doc_key` citation.
 
-## [Unreleased] — 2026-09
+## [0.1.0] — 2026-09
 
 ### Added (chatbot — vector RAG)
 - `src/llm.py`: `LLMClient` — provider-agnostic chat completions over the
