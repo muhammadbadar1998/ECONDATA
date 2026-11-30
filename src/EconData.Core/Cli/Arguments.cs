@@ -7,8 +7,13 @@ public sealed class Arguments
 {
     private readonly Dictionary<string, string?> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _present = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _repeated = new();
 
     public List<string> Positional { get; } = new();
+
+    public IReadOnlyList<string> Repeated => _repeated;
+
+    public bool SawSeparator { get; private set; }
 
     public static Arguments Parse(IReadOnlyList<string> args, int startIndex)
     {
@@ -23,30 +28,45 @@ public sealed class Arguments
                 continue;
             }
 
+            if (token == "--")
+            {
+                result.SawSeparator = true;
+                for (i++; i < args.Count; i++)
+                {
+                    result.Positional.Add(args[i]);
+                }
+
+                break;
+            }
+
             var name = token[2..];
             var equals = name.IndexOf('=');
+            var key = equals >= 0 ? name[..equals] : name;
+            if (!result._present.Add(key))
+            {
+                result._repeated.Add(key);
+            }
+
             if (equals >= 0)
             {
-                var key = name[..equals];
-                result._present.Add(key);
                 result._values[key] = name[(equals + 1)..];
                 continue;
             }
 
             if (i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
             {
-                result._present.Add(name);
-                result._values[name] = args[++i];
+                result._values[key] = args[++i];
             }
             else
             {
-                result._present.Add(name);
-                result._values[name] = null;
+                result._values[key] = null;
             }
         }
 
         return result;
     }
+
+    public IReadOnlyCollection<string> Present => _present;
 
     public bool Has(string name) => _present.Contains(name);
 

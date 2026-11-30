@@ -41,19 +41,24 @@ public sealed class WebReadModel
         _cache = cache;
     }
 
-    public Task<OverviewStats> GetOverviewAsync(CancellationToken cancellationToken = default)
-        => _cache.GetAsync("overview", _ => Task.FromResult(_analytics.GetOverview()), cancellationToken);
+    public Task<OverviewStats> GetOverviewAsync(CancellationToken cancellationToken = default, bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(_analytics.GetOverview, cancellationToken)
+            : _cache.GetAsync("overview", _ => Task.FromResult(_analytics.GetOverview()), cancellationToken);
 
-    public Task<IReadOnlyList<MetricCoverage>> GetCoverageAsync(CancellationToken cancellationToken = default)
-        => _cache.GetAsync("coverage", _ => Task.FromResult(_analytics.GetMetricCoverage()), cancellationToken);
+    public Task<IReadOnlyList<MetricCoverage>> GetCoverageAsync(CancellationToken cancellationToken = default, bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(_analytics.GetMetricCoverage, cancellationToken)
+            : _cache.GetAsync("coverage", _ => Task.FromResult(_analytics.GetMetricCoverage()), cancellationToken);
 
     public Task<IReadOnlyList<EntitySummary>> GetEntitiesAsync(
         string? q,
         string? type,
         int limit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool bypassCache = false)
     {
-        if (!string.IsNullOrEmpty(q) || !string.IsNullOrEmpty(type))
+        if (bypassCache || !string.IsNullOrEmpty(q) || !string.IsNullOrEmpty(type))
         {
             // Free-text/type searches are one-off; run them off the circuit but do not
             // fill the cache with a key per keystroke.
@@ -69,31 +74,43 @@ public sealed class WebReadModel
     public Task<IReadOnlyList<SeriesPoint>> GetSeriesAsync(
         string entity,
         string metric,
-        CancellationToken cancellationToken = default)
-        => _cache.GetAsync(
-            $"series:{entity}|{metric}",
-            _ => Task.FromResult(_analytics.GetSeries(entity, metric)),
-            cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(() => _analytics.GetSeries(entity, metric), cancellationToken)
+            : _cache.GetAsync(
+                $"series:{entity}|{metric}",
+                _ => Task.FromResult(_analytics.GetSeries(entity, metric)),
+                cancellationToken);
 
     public Task<IReadOnlyList<LatestSnapshotRow>> GetSnapshotAsync(
         string? entity,
         string? metric,
         string? category,
         int limit,
-        CancellationToken cancellationToken = default)
-        => _cache.GetAsync(
-            $"snapshot:{entity}|{metric}|{category}|{limit}",
-            _ => Task.FromResult(_analytics.GetLatestSnapshot(entity, metric, category, limit)),
-            cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(() => _analytics.GetLatestSnapshot(entity, metric, category, limit), cancellationToken)
+            : _cache.GetAsync(
+                $"snapshot:{entity}|{metric}|{category}|{limit}",
+                _ => Task.FromResult(_analytics.GetLatestSnapshot(entity, metric, category, limit)),
+                cancellationToken);
 
-    public Task<IReadOnlyList<RunSummary>> GetRunsAsync(int limit, CancellationToken cancellationToken = default)
-        => _cache.GetAsync($"runs:{limit}", _ => Task.FromResult(_analytics.GetRuns(limit)), cancellationToken);
+    public Task<IReadOnlyList<RunSummary>> GetRunsAsync(int limit, CancellationToken cancellationToken = default, bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(() => _analytics.GetRuns(limit), cancellationToken)
+            : _cache.GetAsync($"runs:{limit}", _ => Task.FromResult(_analytics.GetRuns(limit)), cancellationToken);
 
-    public Task<IReadOnlyList<FreshnessRecord>> GetFreshnessAsync(CancellationToken cancellationToken = default)
-        => _cache.GetAsync("freshness", _ => Task.FromResult(_analytics.GetFreshness()), cancellationToken);
+    public Task<IReadOnlyList<FreshnessRecord>> GetFreshnessAsync(CancellationToken cancellationToken = default, bool bypassCache = false)
+        => bypassCache
+            ? Task.Run(_analytics.GetFreshness, cancellationToken)
+            : _cache.GetAsync("freshness", _ => Task.FromResult(_analytics.GetFreshness()), cancellationToken);
 
-    public Task<LakeStatus> GetLakeStatusAsync(CancellationToken cancellationToken = default)
-        => _cache.GetAsync("lake", token => _lake.GetAsync(token), cancellationToken);
+    public Task<LakeStatus> GetLakeStatusAsync(CancellationToken cancellationToken = default, bool bypassCache = false)
+        => bypassCache
+            ? _lake.GetAsync(cancellationToken)
+            : _cache.GetAsync("lake", token => _lake.GetAsync(token), cancellationToken);
 
     /// <summary>Drops every cached value; in-flight loads will not repopulate stale data.</summary>
     public void Invalidate() => _cache.Invalidate();

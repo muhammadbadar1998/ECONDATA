@@ -23,6 +23,8 @@ public class WebAppFixture : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    public IServiceProvider Services => _factory!.Services;
+
     public WebAppFixture()
     {
         _dbPath = Path.Combine(Path.GetTempPath(), "econdata-web-" + Guid.NewGuid().ToString("N") + ".db");

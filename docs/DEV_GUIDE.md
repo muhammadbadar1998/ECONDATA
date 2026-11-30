@@ -72,7 +72,7 @@ dotnet run --project src/EconData.Web    # http://127.0.0.1:5000
 | :--- | :--- |
 | `src/EconData.Core` | Config, extraction/transform/load, analytics, vector catalog, `PipelineRunner`, NLog |
 | `src/EconData.Cli` | `init-db`, `check-db`, `extract`, `vectorize`, `chat` |
-| `src/EconData.Web` | Pages (`/`, `/runner`, `/data`, `/metrics`, `/entities`, `/runs`, `/builder`) + `/api/*` |
+| `src/EconData.Web` | Pages (`/`, `/runner`, `/data`, `/metrics`, `/entities`, `/runs`, `/lake`, `/chat`, `/builder`) + `/api/*` |
 | `tests/EconData.Tests` | Core unit + hermetic SQLite integration tests |
 | `tests/EconData.Web.Tests` | `WebApplicationFactory<Program>` API tests, `JobService` tests, layout store tests |
 
@@ -107,13 +107,17 @@ cache its result or evict the newer in-flight entry.
 - `IJobExecutor.ExecuteAsync(JobRequest, IProgress<JobProgressUpdate>, CancellationToken)`
   is the test seam (`FakeJobExecutor` in Web tests).
 - `JobService` enforces single concurrency: `TryStart` returns `false` while a job
-  is running. State is guarded by one lock; `Snapshot()` returns deep copies.
+  is running. State is guarded by one lock; `Snapshot()` returns deep copies. Each job
+  owns a CTS that is disposed when the job terminates; `StopAsync` cancels and awaits the
+  running task and is wired to `ApplicationStopping` so shutdown does not race writes.
 - `PipelineJobExecutor` runs `Check`, `Init`, `Extract`, `Vectorize`, and `RunAll`
   (init → extract all with DB load → vectorize), mapping
   `PipelineProgress`/`VectorizeProgress` into `JobProgressUpdate` and per-metric
   step lines. Cancellation is cooperative (`Cancel(jobId)` → linked CTS).
 - `InMemoryLogSink` is an NLog target that keeps the last 500 entries with a monotonic sequence;
-  `/runner` polls `/api/jobs/current` and `/api/jobs/{id}/log?since=N`.
+  `BeginJob` tags entries and `EndJob` (called in the job `finally`) clears the tag, so
+  post-job HTTP/background lines are untagged. `/runner` polls `/api/jobs/current` and
+  `/api/jobs/{id}/log?since=N`.
 - `PipelineProgress`/`VectorizeProgress` hooks are optional parameters placed
   before `CancellationToken`; keep existing positional callers working.
 
@@ -138,8 +142,17 @@ Layouts persist to `output/dashboards.json`:
 - Types: `series`, `coverage`, `snapshot`, `runs`; grid is 12 columns.
 - Validation: `x` 0–11, `y` 0–1000, `w`/`h` 1–12, ≤ 24 widgets, unique ids
   (≤ 64 chars), title ≤ 120, config strings ≤ 64.
-- `DashboardLayoutStore.Load()` falls back to the four-widget default on missing,
-  corrupt, or invalid files. `SaveAsync` validates and writes atomically.
+- `DashboardLayoutStore.LoadWithStatus()` quarantines a corrupt or invalid file to
+  `.corrupt-<utc>.bak`, returns the four-widget default with a warning, and the Builder
+  suppresses autosave until the warning is acknowledged. `Load()` returns the layout only.
+- A missing file returns the default; a saved empty widget list is valid and round-trips
+  (removing the last widget is saveable and reloads as the empty state).
+  `SaveAsync` validates and writes atomically.
+- Each save writes a monotonically increasing `revision`. `TrySaveAsync(layout, expected)`
+  compares under the store gate and returns a conflict (leaving the file unchanged) when a
+  newer revision exists; `SaveAsync` is the force path. The Builder reloads its revision,
+  shows a conflict alert with **Reload latest** / **Overwrite this tab**, and pauses
+  autosave until resolved.
 - Endpoints: `GET|PUT /api/dashboard/layout`. See README for the full API table.
 - `wwwroot/js/dashboard.js` (ES module) owns GridStack/ECharts instances:
   `initGrid`, `renderCharts`, `resizeCharts`, `disposeChart`, `dispose`.
@@ -158,7 +171,9 @@ Layouts persist to `output/dashboards.json`:
 | Symptom | Fix |
 | :--- | :--- |
 | UI unstyled / charts missing | Verify `wwwroot/vendor/**` exists and `App.razor` uses the `vendor/` paths |
-| Dashboard resets to defaults | Check write access to `output/`; invalid/corrupt JSON intentionally falls back |
+| `sqlite-vec` fails to load | The exception names the resolved path and `ECONDATA_SQLITE_VEC_PATH`; restore `native/sqlite-vec/<rid>/vec0.*` or point the env var at it. `init-db` and `doctor` report this without crashing. |
+| Doctor warns the Parquet tiers are missing | Run `extract --metrics all --db --bronze --silver` (staging is optional; SQLite serves analytics). |
+| Dashboard resets to defaults | Check write access to `output/`; a corrupt layout is quarantined as `.corrupt-<utc>.bak` and the Builder asks for acknowledgment before autosaving |
 | Job start returns `409` | Another job is running; wait or cancel it on `/runner` |
 | No live logs | Confirm the NLog target is registered via `LoggingSetup.Build`/`AddNLog` in `Program.cs` |
 | Web tests hang on a job | Use `FakeJobExecutor` and always release/cancel blocked runs |
@@ -196,6 +211,9 @@ compiled defaults below apply.
 | `LLM_TEMPERATURE` | `0.2` | Lower = more factual |
 | `RAG_TOP_K` | `8` | Documents retrieved per question |
 | `RAG_RECENT_POINTS` | `5` | Trailing observations per `entity_metric` document |
+| `LLM_MAX_TOKENS` | `1024` | `max_tokens` on chat-completion requests (`0` omits it) |
+| `RAG_CONTEXT_MAX_CHARS` | `12000` | Maximum characters of retrieved context sent to the LLM; longer context is truncated |
+| `RAG_MIN_SIMILARITY` | `0.0` | Minimum cosine similarity for a retrieved document; below it the answerer returns its no-context reply without an LLM call |
 | `LOG_LEVEL` | `INFO` | NLog minimum level |
 
 `LLM_TIMEOUT` is deliberately separate from `OLLAMA_TIMEOUT`: chat completions
@@ -208,6 +226,15 @@ generate tokens and are far slower than embedding calls.
 `HttpStatusException` (an `HttpRequestException` carrying `StatusCode`) after one call.
 A `Retry-After` delta or date overrides exponential backoff, and caller cancellation is
 re-thrown without retrying or logging.
+
+### Performance harness
+
+`scripts/perf/seed.py` builds a synthetic SQLite database (1M observations by default) and
+`scripts/perf/measure.sh` reports p50/p95 for every UI/API endpoint. It runs in warm mode
+by default; `--cold` sends `Cache-Control: no-cache`, which `WebReadModel` honors by
+bypassing the read-through cache, so cold query cost is measured instead of serialization.
+The report also covers growth, ranking, correlation, unfiltered snapshot, and filtered
+entity search.
 
 ## Parquet staging lake
 

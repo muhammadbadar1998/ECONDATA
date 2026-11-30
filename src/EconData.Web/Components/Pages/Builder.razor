@@ -18,7 +18,7 @@
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button class="btn btn-primary" @onclick="RefreshDataAsync" disabled="@_loading">Refresh data</button>
-    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving)">
+    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving || _autosaveSuppressed || _conflict)">
         @(_saving ? "Saving..." : "Save layout")
     </button>
     @if (_dirty)
@@ -33,15 +33,40 @@
 
 @if (!string.IsNullOrEmpty(_softError))
 {
-    <div class="alert alert-warning">@_softError</div>
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <span>@_softError</span>
+        @if (_module is null && !_disposed)
+        {
+            <button class="btn btn-sm btn-outline-dark" @onclick="RetryDashboardScriptsAsync">Retry dashboard scripts</button>
+        }
+    </div>
+}
+
+@if (_autosaveSuppressed && !string.IsNullOrEmpty(_layoutWarning))
+{
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <span>@_layoutWarning</span>
+        <button class="btn btn-sm btn-outline-dark" @onclick="AcknowledgeRecovery">Acknowledge</button>
+    </div>
+}
+
+@if (_conflict)
+{
+    <div class="alert alert-danger d-flex flex-wrap gap-2 align-items-center justify-content-between" role="alert">
+        <span>The layout was changed in another tab. Reload the latest or overwrite it with this tab.</span>
+        <span class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-dark" @onclick="ReloadConflictAsync">Reload latest</button>
+            <button class="btn btn-sm btn-danger" @onclick="OverwriteConflictAsync">Overwrite this tab</button>
+        </span>
+    </div>
 }
 
 <div class="card mb-3">
     <div class="card-header">Add widget</div>
     <div class="card-body d-flex flex-wrap gap-2 align-items-end">
         <div>
-            <label class="form-label small mb-1">Type</label>
-            <select class="form-select form-select-sm" @bind="_newType">
+            <label class="form-label small mb-1" for="builder-type">Type</label>
+            <select id="builder-type" class="form-select form-select-sm" @bind="_newType">
                 <option value="series">Series (line)</option>
                 <option value="coverage">Coverage (bar)</option>
                 <option value="snapshot">Latest value by metric (bar)</option>
@@ -55,8 +80,8 @@
         @if (_newType is "series" or "snapshot" or "growth")
         {
             <div>
-                <label class="form-label small mb-1">Entity</label>
-                <select class="form-select form-select-sm" @bind="_newEntity">
+                <label class="form-label small mb-1" for="builder-entity">Entity</label>
+                <select id="builder-entity" class="form-select form-select-sm" @bind="_newEntity">
                     @foreach (var entity in _entities)
                     {
                         <option value="@entity.EntityCode">@entity.EntityCode - @entity.EntityName</option>
@@ -67,8 +92,8 @@
         @if (_newType is "series" or "growth")
         {
             <div>
-                <label class="form-label small mb-1">Metric</label>
-                <select class="form-select form-select-sm" @bind="_newMetric">
+                <label class="form-label small mb-1" for="builder-metric">Metric</label>
+                <select id="builder-metric" class="form-select form-select-sm" @bind="_newMetric">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -79,26 +104,26 @@
         @if (_newType == "growth")
         {
             <div>
-                <label class="form-label small mb-1">Kind</label>
-                <select class="form-select form-select-sm" @bind="_newKind">
+                <label class="form-label small mb-1" for="builder-kind">Kind</label>
+                <select id="builder-kind" class="form-select form-select-sm" @bind="_newKind">
                     <option value="yoy">Year-over-year</option>
                     <option value="cagr">Compound annual growth rate</option>
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Periods</label>
-                <input class="form-control form-control-sm" @bind="_newPeriods" type="number" min="1" />
+                <label class="form-label small mb-1" for="builder-periods">Periods</label>
+                <input id="builder-periods" class="form-control form-control-sm" @bind="_newPeriods" type="number" min="1" />
             </div>
         }
         else if (_newType == "ranking")
         {
             <div>
-                <label class="form-label small mb-1">Period</label>
-                <input class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
+                <label class="form-label small mb-1" for="builder-ranking-period">Period</label>
+                <input id="builder-ranking-period" class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
             </div>
             <div>
-                <label class="form-label small mb-1">Direction</label>
-                <select class="form-select form-select-sm" @bind="_newDirection">
+                <label class="form-label small mb-1" for="builder-direction">Direction</label>
+                <select id="builder-direction" class="form-select form-select-sm" @bind="_newDirection">
                     <option value="desc">Descending</option>
                     <option value="asc">Ascending</option>
                 </select>
@@ -107,8 +132,8 @@
         else if (_newType == "correlation")
         {
             <div>
-                <label class="form-label small mb-1">Metric A</label>
-                <select class="form-select form-select-sm" @bind="_newMetricA">
+                <label class="form-label small mb-1" for="builder-metric-a">Metric A</label>
+                <select id="builder-metric-a" class="form-select form-select-sm" @bind="_newMetricA">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -116,8 +141,8 @@
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Metric B</label>
-                <select class="form-select form-select-sm" @bind="_newMetricB">
+                <label class="form-label small mb-1" for="builder-metric-b">Metric B</label>
+                <select id="builder-metric-b" class="form-select form-select-sm" @bind="_newMetricB">
                     @foreach (var metric in _metrics)
                     {
                         <option value="@metric.Code">@metric.Code - @metric.Name</option>
@@ -125,8 +150,8 @@
                 </select>
             </div>
             <div>
-                <label class="form-label small mb-1">Period</label>
-                <input class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
+                <label class="form-label small mb-1" for="builder-correlation-period">Period</label>
+                <input id="builder-correlation-period" class="form-control form-control-sm" @bind="_newPeriod" type="text" placeholder="2024-01-01" />
             </div>
         }
         <button class="btn btn-outline-primary" @onclick="AddWidgetAsync" disabled="@(_metrics.Count == 0)">Add widget</button>
@@ -242,8 +267,13 @@ else
     private bool _dirty;
     private bool _saving;
     private bool _resave;
+    private bool _autosaveSuppressed;
+    private string? _layoutWarning;
     private string? _saveError;
     private string? _softError;
+    private bool _disposed;
+    private long _revision;
+    private bool _conflict;
     private int _structureVersion;
     private int _renderedStructureVersion = -1;
     private int _chartVersion;
@@ -255,12 +285,17 @@ else
         await LoadLookupsAsync();
         try
         {
-            _layout = Data.LoadLayout();
+            var loaded = Data.LoadLayoutWithStatus();
+            _layout = loaded.Layout;
+            _revision = loaded.Layout.Revision;
+            _layoutWarning = loaded.Warning;
+            _autosaveSuppressed = loaded.Warning is not null;
         }
         catch (Exception ex)
         {
             Logger.Error(ex, "Builder page operation failed.");
-            _softError = $"Could not load the layout: {ex.Message}";
+            _layoutWarning = $"Could not load the layout: {ex.Message}. Autosave is paused until you acknowledge.";
+            _autosaveSuppressed = true;
             _layout = DashboardLayoutStore.DefaultLayout();
         }
 
@@ -287,12 +322,24 @@ else
 
         if (firstRender)
         {
-            _module = await TryImportModuleAsync();
+            var module = await TryImportModuleAsync();
+            if (_disposed)
+            {
+                if (module is not null)
+                {
+                    await module.DisposeAsync();
+                }
+
+                return;
+            }
+
+            _module = module;
             if (_module is null)
             {
                 return;
             }
 
+            _softError = null;
             _selfRef = DotNetObjectReference.Create(this);
         }
 
@@ -736,10 +783,21 @@ else
     {
         _dirty = true;
         _saveError = null;
+        if (_autosaveSuppressed || _conflict)
+        {
+            return;
+        }
+
         _saveCts?.Cancel();
         _saveCts?.Dispose();
         _saveCts = new CancellationTokenSource();
         _ = DebounceSaveAsync(_saveCts.Token);
+    }
+
+    private void AcknowledgeRecovery()
+    {
+        _autosaveSuppressed = false;
+        _layoutWarning = null;
     }
 
     private async Task DebounceSaveAsync(CancellationToken cancellationToken)
@@ -762,6 +820,17 @@ else
             return;
         }
 
+        if (_autosaveSuppressed)
+        {
+            _saveError = "Acknowledge the recovered layout before saving.";
+            return;
+        }
+
+        if (_conflict)
+        {
+            return;
+        }
+
         if (_saving)
         {
             _resave = true;
@@ -772,9 +841,10 @@ else
         var layout = _layout;
         try
         {
-            var error = await Data.SaveLayoutAsync(layout);
-            if (error is null)
+            var result = await Data.TrySaveLayoutAsync(layout, _revision);
+            if (result.Saved)
             {
+                _revision = result.Revision;
                 _saveError = null;
                 if (ReferenceEquals(_layout, layout))
                 {
@@ -787,7 +857,10 @@ else
             }
             else
             {
-                _saveError = $"Save failed: {error}.";
+                _conflict = true;
+                _dirty = true;
+                _resave = false;
+                _saveError = result.Error;
             }
         }
         catch (Exception ex)
@@ -807,8 +880,72 @@ else
         }
     }
 
+    private async Task ReloadConflictAsync()
+    {
+        var loaded = Data.LoadLayoutWithStatus();
+        _layout = loaded.Layout;
+        _revision = loaded.Layout.Revision;
+        _layoutWarning = loaded.Warning;
+        _autosaveSuppressed = loaded.Warning is not null;
+        _conflict = false;
+        _dirty = false;
+        _saveError = null;
+        _structureVersion++;
+        _chartVersion++;
+        await LoadAllWidgetDataAsync();
+    }
+
+    private async Task OverwriteConflictAsync()
+    {
+        if (_layout is null)
+        {
+            return;
+        }
+
+        var error = await Data.SaveLayoutAsync(_layout);
+        if (error is not null)
+        {
+            _saveError = $"Save failed: {error}.";
+            return;
+        }
+
+        var loaded = Data.LoadLayoutWithStatus();
+        _revision = loaded.Layout.Revision;
+        _conflict = false;
+        _dirty = false;
+        _saveError = null;
+    }
+
+    private async Task RetryDashboardScriptsAsync()
+    {
+        _softError = null;
+        var module = await TryImportModuleAsync();
+        if (_disposed)
+        {
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+
+            return;
+        }
+
+        _module = module;
+        if (_module is null)
+        {
+            return;
+        }
+
+        _softError = null;
+        _selfRef ??= DotNetObjectReference.Create(this);
+        _structureVersion++;
+        _chartVersion++;
+        await InvokeAsync(StateHasChanged);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _saveCts?.Cancel();
         _saveCts?.Dispose();
         _selfRef?.Dispose();
@@ -854,6 +991,11 @@ else
         {
             Logger.Warn(ex, "Builder page operation failed.");
             _softError = $"Dashboard scripts unavailable: {ex.Message}";
+            if (!_disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+
             return null;
         }
     }

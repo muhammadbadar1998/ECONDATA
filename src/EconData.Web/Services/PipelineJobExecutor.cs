@@ -107,7 +107,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
             progress.Report(new JobProgressUpdate("init", "Vector table ensured", 2, 2));
             return new JobResult("Database initialized");
         }
-        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException)
+        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException or VectorStoreException)
         {
             _logger.Warn(ex, "Vector table setup failed; continuing without vector store features.");
             progress.Report(new JobProgressUpdate("init", "Vector table setup skipped (vec extension unavailable)", 2, 2));

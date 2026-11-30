@@ -30,6 +30,7 @@ public class LLMClientTests
         Assert.Equal("hi", body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
         Assert.False(body.RootElement.GetProperty("stream").GetBoolean());
         Assert.Equal(0.2, body.RootElement.GetProperty("temperature").GetDouble());
+        Assert.Equal(1024, body.RootElement.GetProperty("max_tokens").GetInt32());
         Assert.False(body.RootElement.TryGetProperty("tools", out _));
     }
 
@@ -339,7 +340,46 @@ public class LLMClientTests
         Assert.Contains("no 'message' object", error.Message, StringComparison.Ordinal);
     }
 
-    private static AppConfig Config(string apiKey = "")
+    [Fact]
+    public void BuildPayload_OmitsMaxTokensWhenZero()
+    {
+        var client = new LLMClient(Config(maxTokens: 0), new HttpClient(), delayAsync: NoDelay);
+
+        var json = JsonSerializer.Serialize(client.BuildPayload(Hello));
+
+        Assert.DoesNotContain("max_tokens", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallerCancellation_IsNotRetried()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new CancellingHandler(cancellation);
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ChatAsync(Hello, cancellationToken: cancellation.Token));
+
+        Assert.Equal(1, handler.Requests);
+    }
+
+    private sealed class CancellingHandler : HttpMessageHandler
+    {
+        private readonly CancellationTokenSource _cancellation;
+
+        public CancellingHandler(CancellationTokenSource cancellation) => _cancellation = cancellation;
+
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            _cancellation.Cancel();
+            return Task.FromException<HttpResponseMessage>(new TaskCanceledException());
+        }
+    }
+
+    private static AppConfig Config(string apiKey = "", int maxTokens = 1024)
         => new()
         {
             LlmBaseUrl = "http://llm.test/v1",
@@ -347,5 +387,6 @@ public class LLMClientTests
             LlmModel = "qwen2.5:7b-instruct",
             LlmTimeout = 7,
             LlmTemperature = 0.2,
+            LlmMaxTokens = maxTokens,
         };
 }

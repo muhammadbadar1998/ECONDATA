@@ -402,3 +402,405 @@ Branch: `chore/phase2-preflight` from `origin/main` @ `e692547`.
 - Docs-only diff (`.kilo/work/{PLAN,PROGRESS}.md` + the plan file); `git diff --check` clean.
 
 Next: Wave 1.1 `fix/lake-atomicity` (ISS-001, ISS-005).
+
+## Phase 2 — Wave 3.1 `fix/dashboard-recovery` (2026-11-30)
+
+IDs: ISS-034, ISS-035. Branch `fix/audit-remaining` from `origin/main` @ `6ba856a`
+(after PRs #26/#27). Tier: T2.
+
+- Acceptance: corrupt layout warns, preserves a `.corrupt-<utc>.bak`, and does not
+  autosave; removing the last widget saves and reloads as the empty state.
+- Implementation: `DashboardLayoutStore.LoadWithStatus` quarantines and reports recovery;
+  `Validate` allows an empty widget list; Builder suppresses autosave/Save until
+  acknowledged and exposes an Acknowledge action.
+- Tier 1 mutation: deleting instead of backing up failed the quarantine test; re-adding
+  the zero-widget rejection failed the empty-layout test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6452, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`; `bash scripts/verify-ui.sh` -> 3 passed.
+- Commit `d7fb6e8`; docs updated (README, DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.2 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.2 `fix/schema-strictness` (2026-11-30)
+
+IDs: ISS-008, ISS-009. Branch `fix/audit-remaining`. Tier: T2.
+
+- Decision: fresh DDL drops the vocabulary CHECKs; `check-db`/`doctor` require version 2 +
+  the full object set.
+- Implementation: removed `entity_type`/`category`/`frequency` CHECKs; `Verify` now checks
+  version and required tables/views (`missing=...`).
+- Tier 1 mutation: re-adding the entity_type CHECK failed the fresh-schema insert; reverting
+  `Verify` failed the version/missing-view tests.
+- Tier 2: scratch `check-db` -> exit 1 (`schema_version=1`), exit 0 on a fresh schema.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6467, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `a8f0873`; docs updated (README, CHANGELOG).
+- Next: Wave 3.3 `fix/schema-parity` (ISS-010).
+
+## Phase 2 — Wave 3.3 `fix/schema-parity` (2026-11-30)
+
+IDs: ISS-010. Branch `fix/audit-remaining`. Tier: T2.
+
+- Acceptance: a one-engine constraint drift fails CI; fresh and migrated SQLite schemas
+  have the same structure.
+- Implementation: structural fingerprint (objects, columns, defaults, FKs, indexes, view
+  columns) compared fresh vs migrated; aggregation CHECK asserted on SQLite and DuckDB.
+- Tier 1 mutation: removing the DuckDB CHECK failed the parity test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6467, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `282a7c6`.
+- Next: Wave 3.4 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.4 `fix/aggregation-isolation` (2026-11-30)
+
+IDs: ISS-004. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: one guarded aggregation call per metric for SQLite and gold; shared
+  `AggregateMetric` catch records only the failing `aggregate:<code>`.
+- Tier 1 mutation: reverting to the all-in-one catch failed the isolation test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `f2a62ba`.
+- Next: Wave 3.5 `fix/job-lifecycle` (ISS-028, ISS-029).
+
+## Phase 2 — Wave 3.5 `fix/job-lifecycle` (2026-11-30)
+
+IDs: ISS-028, ISS-029 (029 was `needs-decision`, decision recorded). Branch
+`fix/audit-remaining`. Tier: T2.
+
+- Implementation: `EndJob` clears the log tag in the job `finally`; `StopAsync` cancels and
+  awaits the running task, wired to `ApplicationStopping`; terminal CTS disposed.
+- Tier 1 mutations: removing `EndJob` failed the post-job test; no-op `StopAsync` failed
+  the shutdown test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1132,
+  100% lines/branches, `verify: ok`.
+- Commit `21a1756`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.6 `fix/csv-export` (ISS-030).
+
+## Phase 2 — Wave 3.6 `fix/csv-export` (2026-11-30)
+
+IDs: ISS-030 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: quote CR/LF; prefix formula-leading text with `'`; numeric values stay
+  numeric.
+- Tier 1 mutation: dropping CR/LF from special chars failed the newline test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1136,
+  100% lines/branches, `verify: ok`.
+- Commit `b976f3d`; CHANGELOG updated.
+- Next: Wave 3.7 `fix/job-endpoints` (ISS-031..ISS-033).
+
+## Phase 2 — Wave 3.7 `fix/job-endpoints` (2026-11-30)
+
+IDs: ISS-031 (decision recorded), ISS-032, ISS-033. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: 202 `Location` -> `/api/jobs/current`; read/export endpoints pass
+  `RequestAborted`; CSV cancels per row; JSON source-gen adds correlation list + log array.
+- Tier 1 mutations: old Location returned 404; removing CSV cancellation checks failed the
+  pre-cancelled test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1138,
+  100% lines/branches, `verify: ok`.
+- Commit `941d2e1`; CHANGELOG updated.
+- Next: Wave 3.8 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.8 `fix/rag-relevance` (2026-11-30)
+
+IDs: ISS-042 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: `RAG_MIN_SIMILARITY` (default 0.0) -> `RagAnswerer.MinSimilarity`;
+  retrieve filters before prompt construction.
+- Tier 1 mutation: forcing the floor to 0 failed the no-context test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6486, Cli 386, Web 1139,
+  100% lines/branches, `verify: ok`.
+- Commit `295eeba`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.9 `fix/vector-batch-persist` (ISS-043).
+
+## Phase 2 — Wave 3.9 `fix/vector-batch-persist` (2026-11-30)
+
+IDs: ISS-043 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: per-batch `_store.Upsert`; failure returns persisted/errors counts;
+  orphan cleanup remains skipped.
+- Tier 1 mutation: reverting to all-at-end upsert failed the persistence test.
+- Observed: Core 6484, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `007a46e`; CHANGELOG updated.
+- Next: Wave 3.10 `fix/chat-cancellation` (ISS-044).
+
+## Phase 2 — Wave 3.10 `fix/chat-cancellation` (2026-11-30)
+
+IDs: ISS-044. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: classification rethrows caller cancellation + `LLMException`; dispatch
+  checks the token inside its guarded try.
+- Tier 1 mutations: dropping the LLM rethrow and the dispatch token check failed their
+  tests.
+- Observed: Core 6494, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `33d39a9`; CHANGELOG updated.
+- Next: Wave 3.11 `fix/ai-cancellation` (ISS-045, ISS-046).
+
+## Phase 2 — Wave 3.11 `fix/ai-cancellation` (2026-11-30)
+
+IDs: ISS-045, ISS-046. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: caller cancellation rethrown before retry in Ollama/LLM clients;
+  `EmbeddingDimensionException` fails once with model/sizes/remediation.
+- Tier 1 mutations: dropping the dimension non-retry catch and the cancellation catch
+  failed their tests.
+- Observed: Core 6509, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `d62505c`; CHANGELOG updated.
+- Next: Wave 3.12 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.12 `fix/llm-budgets` (2026-11-30)
+
+IDs: ISS-047 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: `LLM_MAX_TOKENS` (default 1024, 0 omits) in payload;
+  `RAG_CONTEXT_MAX_CHARS` (default 12000) truncates retrieved context.
+- Tier 1 mutations: dropping truncation and dropping `max_tokens` failed their tests.
+- Observed: Core 6522, Cli 386, Web 1140, 100% lines/branches, `verify: ok`.
+- Commit `007bb59`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.13 `fix/vector-store-guards` (ISS-048, ISS-049).
+
+## Phase 2 — Wave 3.13 `fix/vector-store-guards` (2026-11-30)
+
+IDs: ISS-048, ISS-049. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: `VectorStoreException` names the vec path/env var; init/doctor continue
+  with a warning; `Upsert`/`Search` require 768 dimensions before SQL.
+- Tier 1 mutations: removing the wrapper and the dimension guard failed their tests.
+- Observed: Core 6543, Cli 386, Web 1140, 100% lines/branches, `verify: ok`.
+- Commit `7c4e261`; docs updated (DEV_GUIDE, CHANGELOG); coverage exclusion line range
+  shifted for the schema-check catch.
+- Next: Wave 3.14 `fix/doctor-http-errors` (ISS-050, ISS-051).
+
+## Phase 2 — Wave 3.14 `fix/doctor-http-errors` (2026-11-30)
+
+IDs: ISS-050 (decision recorded), ISS-051. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: dropped required view blocks `doctor`/`check-db`; HTTP middleware logs
+  status >= 400 regardless of path filtering.
+- Tier 1 mutations: dropping the required view and ignoring status failed their tests.
+- Observed: Core 6543, Cli 386, Web 1141, 100% lines/branches, `verify: ok`.
+- Commit `d375ba1`; CHANGELOG updated.
+- Next: Wave 3.15 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.15 `fix/doctor-root-log` (2026-11-30)
+
+IDs: ISS-052, ISS-054. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: explicit `_root` in `DiagnosticsService` (CLI passes it); job log entries
+  append exception detail.
+- Tier 1 mutations: ignoring the root and dropping exception detail failed their tests.
+- Observed: Core 6544, Cli 387, Web 1144, 100% lines/branches, `verify: ok`.
+- Commit `55a9182`; CHANGELOG updated; coverage exclusion line range shifted.
+- Next: Wave 3.16 `fix/startup-validation` (ISS-055).
+
+## Phase 2 — Wave 3.16 `fix/startup-validation` (2026-11-30)
+
+IDs: ISS-055 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: Web resolves catalog/seed at startup; unknown `LOG_LEVEL` warns and uses
+  INFO.
+- Tier 1 mutation: forcing `unknown=false` failed the warning test.
+- Observed: Core 6553, Cli 387, Web 1146, 100% lines/branches, `verify: ok`.
+- Commit `de0f5bd`; CHANGELOG updated.
+- Next: Wave 3.17 `fix/probe-timeout` (ISS-057).
+
+## Phase 2 — Wave 3.17 `fix/probe-timeout` (2026-11-30)
+
+IDs: ISS-057. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: `probeTimeout` constructor parameter; test uses 50 ms.
+- Tier 1 mutation: forcing 3 s failed the elapsed bound.
+- Observed: Core 6555, Cli 387, Web 1146, 100% lines/branches, `verify: ok`.
+- Commit `ae35f67`.
+- Next: Wave 3.18 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3 `perf/analytics-bounds` (2026-11-30)
+
+IDs: OPT-001, OPT-002, OPT-003. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: unfiltered snapshot limits entity/metric pairs before ranking; entities
+  limits entities before correlated counts; `Cache-Control: no-cache` bypasses the read
+  cache; `measure.sh --cold` + growth/ranking/correlation/unfiltered/filtered endpoints.
+- Measured on 1M rows: snapshot cold p50 1896.6 -> 38.5 ms (p95 42.9), warm 1.3/1.7;
+  filtered entities cold 35.1 -> 1.4 ms (p95 1.6). Plans use
+  `sqlite_autoindex_dbe_observations_1` / `idx_dbe_observations_entity`; no
+  `v_observations_all` scan.
+- Guards: `UnfilteredSnapshot_MatchesLatestView`,
+  `UnfilteredSnapshotPlan_DoesNotScanTheGlobalView`,
+  `FilteredEntitiesPlan_UsesTheEntityIndex`; Tier 1 mutation (join the view) failed the
+  plan test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6588, Cli 387, Web 1164,
+  100% lines/branches, `verify: ok`.
+- Commit `a299da0`; docs updated (EXPLAINER, DEV_GUIDE, docs/CI, CHANGELOG, OPTIMIZATIONS).
+- Wave 3.2/3.3 (aggregation-target, vector-document) deferred with baselines; no win claimed.
+
+## Phase 2 — Wave 4 `test/ci-hardening` (2026-11-30)
+
+IDs: ISS-058, ISS-059, ISS-060 (ISS-057 done earlier). Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: Web fixture deletes its gold temp dir; CI timeouts 30/5/30/20; Playwright
+  cache key on the csproj; perf ephemeral port with early-fail; UAT EXIT trap.
+- Observed: `bash -n` on scripts, occupied-port exits early, ephemeral-port smoke run,
+  fixture test leaves no `/tmp/econdata-web-gold-*`; full verify green (Core 6588, Cli 387,
+  Web 1164; 100% lines/branches).
+- Commit `d71e5e9`; docs updated (docs/CI, CHANGELOG).
+- Next: Wave 5.1 `refactor/latest-rule` (SIM-001).
+
+## Phase 2 — Wave 5 structural slices (2026-11-30)
+
+- **5.1 SIM-001:** removed dead `v_dated_execution_snapshot`; raw/derived tie equivalence
+  test guards `LatestSeries` against the remaining view. Commit `6737c4d`.
+- **5.2 OPT-004:** dropped seven redundant prefix indexes; hot plans unchanged and a
+  parity test asserts their absence. Commit `9e0cc26`.
+- **5.3 OPT-005/006:** disposed `JsonDocument`s and rotated backend HTTP handlers with a
+  5-minute `PooledConnectionLifetime`. Commit `9a4724f`.
+- **5.5 ISS-007:** atomic registration+observations and stale-stage sweep; mutation-proven.
+  Commit `b8d6639`.
+- Deferred: 5.4 endpoint split, 5.6 dashboard CAS (UI, antislop mode to be resolved), 5.7
+  observation seam (T3 design).
+
+## Phase 2 — Wave 5.6 `feat/dashboard-cas` (2026-11-30)
+
+IDs: ISS-041 (decision recorded). Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Design Read: existing Blazor admin Builder, Bootstrap/light dashboard language; no
+  DESIGN.md, so this is a draft without direction (ENERGY1 / RHYTHM1 / MOTION1).
+- Implementation: persisted `revision`; `TrySaveAsync` CAS under the store semaphore;
+  conflict alert with Reload latest / Overwrite this tab; autosave paused on conflict.
+- Tier 1: stale-revision save returns conflict and leaves the file unchanged; Playwright
+  3/3 after the change.
+- Observed: tests 545 Core + 187 Web (analyzers off due baseline); whitespace format clean.
+- Commit `4ed56e0`.
+
+## Phase 2 — Wave 6 `docs/reconcile` (2026-11-30)
+
+IDs: ISS-061..ISS-066. Branch `fix/audit-remaining`. Tier: T1/T3 (docs + usage text).
+
+- Fixed `auto` serving definition, stale DEPLOY counts, `/chat`/`/lake` inventories,
+  merge-only workflow wording, duplicate `[Unreleased]`, `check-db` sample, and generated
+  CLI usage from the canonical command lists.
+- Observed: `scripts/check-ledger.sh` -> ok; CLI usage test passes; whitespace format clean;
+  full tests 546 Core + 187 Web (analyzers off because of the acknowledged baseline).
+- Commit `5566c96`.
+
+## Phase 2 — Wave 5.6b `fix/runner-teardown` (2026-11-30)
+
+IDs: ISS-036. Branch `fix/audit-remaining`. Tier: T2. Antislop: during (no visual change).
+
+- Implementation: disposal CTS + `_disposed` guards; tokenised refresh gate; cancel on
+  dispose rather than disposing the semaphore.
+- Playwright: new navigate-away test passes; full UI suite 4/4.
+- Observed: 546 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `0be3832`.
+
+## Phase 2 — Wave 5.6c `fix/builder-import-retry` (2026-11-30)
+
+IDs: ISS-037. Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Implementation: `_disposed` after-import guard + late module disposal; warning banner with
+  a native **Retry dashboard scripts** button; successful import clears the error.
+- Playwright: Builder chart suite 4/4. A blocked-asset route probe did not reliably fail
+  module import, so it was removed rather than kept flaky.
+- Commit `148163f`.
+
+## Phase 2 — Wave 5.6d `fix/web-errors-a11y` (2026-11-30)
+
+IDs: ISS-038, ISS-039, ISS-040. Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Added a shared retryable `ErrorBanner`; Overview keeps separate lake/freshness error state.
+- Associated labels/ARIA on search, chat, data, builder, nav, and progress controls.
+- Playwright now asserts accessible names for the key controls (5/5 UI tests).
+- Commit `a96566d`.
+
+## Phase 2 — Wave 5.7b `fix/entity-transform-diagnostics` (2026-11-30)
+
+IDs: ISS-018, ISS-019, ISS-020 (all decisions recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Warn/count mismatched period/value arrays; preserve curated names; propagate real alias
+  DB failures while allowing gold-only runs with no registry schema.
+- Tier 1 mutations: removing the warning and disabling the canonical-name guard both fail
+  their tests.
+- Observed: 549 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `9c7b344`.
+
+## Phase 2 — Wave 5.8 `fix/cli-options` (2026-11-30)
+
+IDs: ISS-027 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Per-command allowlists + required values; duplicate flags and bare `--` exit 2 before
+  config/DB/lake work.
+- Tier 1 mutation: skipping the allowlist check failed the misuse test.
+- Observed: 550 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `1bf3162`.
+
+## Phase 2 — Wave 5.9 `fix/doctor-parity` (2026-11-30)
+
+IDs: ISS-053 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Doctor compares observation keys/checksums when SQLite and gold both exist and warns with
+  `lake rebuild` / `lake import-from-sqlite`.
+- Tier 1 mutation: skipping the mismatch branch failed the drift test.
+- Observed: 551 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `df97550`.
+
+## Phase 2 — Wave 5.10 `fix/log-bounds` (2026-11-30)
+
+IDs: ISS-056 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Dated log: 50 MB / 5 archives; async queue: 10,000 entries, discard overflow.
+- Tier 1 mutation: dropping the archive limit failed the config test.
+- Observed: 552 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `e549bdb`.
+
+## Phase 2 — Wave 5.11 `fix/cross-store-outcome` (2026-11-30)
+
+IDs: ISS-006 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Gold upsert has its own guarded failure path; `PartiallySucceeded` reports committed
+  SQLite rows + gold error; run status is `PARTIAL`.
+- Tier 1 mutation: dropping partial from `FailedMetrics` failed the status test.
+- Observed: 553 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `914fd17`.
+
+## Phase 2 — Wave 5.12 `fix/registry-reconcile` (2026-11-30)
+
+IDs: ISS-003 (decision recorded). Branch `fix/audit-remaining`. Tier: T2/T3.
+
+- Aliases, memberships, and synonyms now upsert + delete-absent in one transaction;
+  entities/metrics/sources documented append-only for FK safety.
+- Tier 1 mutation: skipping alias reconcile failed the removal test.
+- Observed: 554 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `46064ed`.
+
+## Phase 2 — Wave 5.13 `fix/cli-output` (2026-11-30)
+
+IDs: SIM-005. Branch `fix/audit-remaining`. Tier: T2.
+
+- Console logging split (INFO/WARN stdout, ERROR/FATAL stderr; chat all-stderr); success
+  completion only after a successful run status.
+- Tier 1 mutation: old completion ordering failed the failing-extract test.
+- Observed: 556 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `e5eb6ba`.
+
+## Phase 2 — structural status (2026-11-30)
+
+- All 66 ISS findings closed; OPT-001..006 closed; SIM-001/002/005 closed; ABS-004 closed.
+- Deferred to a separate T3 design PR: SIM-003/ABS-001 (observation-write seam) and
+  SIM-004/ABS-002 (pipeline execution contract / endpoint split). ABS-003 remains partial
+  (validation lives in loaders; no shared boundary yet).
+- Remaining known blockers: pre-existing aggregation/vector perf measurement notes and the
+  pre-existing analyzer baseline (untouched-file CA/IDE/SLOP errors + LoggingSetup CA2000).
+
+## Phase 2 — Wave 5.14 `refactor/observation-write` (2026-11-30)
+
+IDs: SIM-003, ABS-001. Branch `fix/audit-remaining`. Tier: T2/T3.
+
+- Extracted `Data/ObservationWrite` for missing-entity rows and typed observation rows;
+  SQLite and gold upserts now call the same builder (no behavior change).
+- Observed: 556 Core + 188 Web, coverage 100% Core/Cli/Web, whitespace clean.

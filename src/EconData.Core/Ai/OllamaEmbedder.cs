@@ -134,6 +134,14 @@ public sealed class OllamaEmbedder : IEmbedder
                 _logger.Debug("Embedded batch of {Count} text(s).", texts.Count);
                 return embeddings;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (EmbeddingDimensionException)
+            {
+                throw;
+            }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or EmbeddingException)
             {
                 lastError = ex;
@@ -203,7 +211,10 @@ public sealed class OllamaEmbedder : IEmbedder
     {
         if (vector.Length != EmbeddingDim)
         {
-            throw new EmbeddingException($"Expected {EmbeddingDim}-dimensional embedding, got {vector.Length} vector");
+            throw new EmbeddingDimensionException(
+                $"Model '{Model}' returned a {vector.Length}-dimensional embedding; expected {EmbeddingDim}. " +
+                $"Choose an embedding model with {EmbeddingDim} dimensions (for example nomic-embed-text) " +
+                "and run 'vectorize --reembed' to rebuild the vector table.");
         }
     }
 

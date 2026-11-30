@@ -2,6 +2,9 @@ using EconData.Core.Configuration;
 using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Transform;
+using NLog;
+using NLog.Config;
+using NLog.Targets;
 
 namespace EconData.Tests;
 
@@ -50,6 +53,32 @@ public class DataTransformerTests
         };
 
         Assert.Empty(DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, CreateResolver()));
+    }
+
+    [Fact]
+    public void WarnsWhenPeriodAndValueCountsDiffer()
+    {
+        var target = new MemoryTarget("memory");
+        var config = new LoggingConfiguration();
+        config.AddRuleForAllLevels(target);
+        using var factory = new LogFactory { Configuration = config };
+        var catalog = LoadSingleMetric(startYear: null, endYear: null, normalization: "x");
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["country"] = "USA" },
+                new[] { "2020", "2021", "2022" },
+                new[] { "1", "2" },
+                "United States"),
+        };
+
+        var records = DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, CreateResolver(), factory.GetLogger("test"));
+        factory.Flush();
+
+        Assert.Equal(2, records.Count);
+        Assert.Contains(target.Logs, line =>
+            line.Contains("3 periods", StringComparison.Ordinal)
+            && line.Contains("2 values", StringComparison.Ordinal));
     }
 
     [Fact]

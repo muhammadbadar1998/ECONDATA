@@ -75,6 +75,25 @@ public class WebReadModelTests : IDisposable
     }
 
     [Fact]
+    public async Task NoCache_BypassesCache()
+    {
+        var model = NewModel();
+
+        var first = await model.GetOverviewAsync();
+        var second = await model.GetOverviewAsync(bypassCache: true);
+        Assert.NotSame(first, second);
+
+        Assert.NotNull(await model.GetOverviewAsync(bypassCache: true));
+        Assert.NotEmpty(await model.GetCoverageAsync(bypassCache: true));
+        Assert.NotEmpty(await model.GetEntitiesAsync(null, null, 1000, bypassCache: true));
+        Assert.NotEmpty(await model.GetSeriesAsync("USA", "gdp_usd", bypassCache: true));
+        Assert.NotEmpty(await model.GetSnapshotAsync("USA", "gdp_usd", null, 10, bypassCache: true));
+        Assert.NotEmpty(await model.GetRunsAsync(50, bypassCache: true));
+        Assert.NotEmpty(await model.GetFreshnessAsync(bypassCache: true));
+        Assert.NotNull(await model.GetLakeStatusAsync(bypassCache: true));
+    }
+
+    [Fact]
     public async Task CachesUntilInvalidated()
     {
         var model = NewModel();

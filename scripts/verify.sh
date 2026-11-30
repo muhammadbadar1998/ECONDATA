@@ -51,6 +51,7 @@ if [[ "$UAT" == "1" ]]; then
   echo "==> uat: lake status (bronze/silver only)"
   work="${ECONDATA_UAT_DIR:-/tmp/econdata-verify}"
   rm -rf "$work"
+  trap 'rm -rf "$work"' EXIT
   export ECONDATA_LAKE_DIR="$work/lake"
 
   "$DOTNET" run --project src/EconData.Cli -- lake status

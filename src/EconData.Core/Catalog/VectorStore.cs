@@ -12,6 +12,15 @@ public sealed record SearchHit(string DocKey, string DocType, string Content, Js
 /// <summary>An existing embedding row (for hash comparison and orphan cleanup).</summary>
 public sealed record ExistingDocument(long DocId, string DocHash);
 
+/// <summary>Raised when the sqlite-vec extension cannot be loaded.</summary>
+public sealed class VectorStoreException : Exception
+{
+    public VectorStoreException(string message, Exception? inner = null)
+        : base(message, inner)
+    {
+    }
+}
+
 /// <summary>
 /// Persists catalog documents into <c>dbe_embeddings</c> and their vectors into a
 /// sqlite-vec <c>vec0</c> table, and serves cosine kNN search.
@@ -45,7 +54,7 @@ public sealed class VectorStore
         }
         catch (SqliteException ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
         {
-            // Table already present.
+            _logger.Debug(ex, "Vector table already exists.");
         }
     }
 
@@ -71,6 +80,11 @@ public sealed class VectorStore
         if (documents.Count != vectors.Count)
         {
             throw new ArgumentException("Document and vector counts must match.", nameof(vectors));
+        }
+
+        foreach (var vector in vectors)
+        {
+            ValidateDimension(vector, nameof(vectors));
         }
 
         EnsureVectorTable();
@@ -161,6 +175,7 @@ public sealed class VectorStore
             return Array.Empty<SearchHit>();
         }
 
+        ValidateDimension(queryVector, nameof(queryVector));
         using var connection = OpenWithExtension();
         using var command = connection.CreateCommand();
         command.CommandText =
@@ -175,9 +190,12 @@ public sealed class VectorStore
         while (reader.Read())
         {
             var metadataText = reader.GetString(3);
-            var metadata = metadataText.Length == 0
-                ? default
-                : JsonDocument.Parse(metadataText).RootElement.Clone();
+            JsonElement metadata = default;
+            if (metadataText.Length > 0)
+            {
+                using var document = JsonDocument.Parse(metadataText);
+                metadata = document.RootElement.Clone();
+            }
             // sqlite-vec cosine distance = 1 - cosine similarity.
             hits.Add(new SearchHit(reader.GetString(0), reader.GetString(1), reader.GetString(2), metadata, 1.0 - reader.GetDouble(4)));
         }
@@ -185,10 +203,29 @@ public sealed class VectorStore
         return hits;
     }
 
+    private static void ValidateDimension(IReadOnlyList<float> vector, string paramName)
+    {
+        if (vector.Count != EmbeddingDim)
+        {
+            throw new ArgumentException(
+                $"Expected a {EmbeddingDim}-dimensional vector, got {vector.Count}.", paramName);
+        }
+    }
+
     private SqliteConnection OpenWithExtension()
     {
         var connection = _factory.Open();
-        connection.LoadExtension(_vecExtensionPath);
-        return connection;
+        try
+        {
+            connection.LoadExtension(_vecExtensionPath);
+            return connection;
+        }
+        catch (Exception ex)
+        {
+            connection.Dispose();
+            throw new VectorStoreException(
+                $"Could not load sqlite-vec from '{_vecExtensionPath}'. Set ECONDATA_SQLITE_VEC_PATH or restore the vendored native/<rid>/vec0 library. {ex.Message}",
+                ex);
+        }
     }
 }

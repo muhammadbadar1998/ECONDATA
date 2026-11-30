@@ -21,6 +21,9 @@ public static class LoggingSetup
     /// <summary>Every component also appends to this single file in the solution root.</summary>
     public const string SolutionLogRelativePath = "logs/econdata.txt";
 
+    internal const long MaxDatedBytes = 50 * 1024 * 1024;
+    internal const int DatedBackupCount = 5;
+    internal const int AsyncQueueLimit = 10_000;
     private const long MaxLatestBytes = 5 * 1024 * 1024;
     private const int LatestBackupCount = 5;
     private const long MaxSolutionBytes = 20 * 1024 * 1024;
@@ -34,7 +37,14 @@ public static class LoggingSetup
         Target? extraTarget = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return Build(config.OutputDir, ParseLevel(config.LogLevel), basename, console, consoleToStderr, extraTarget);
+        var level = ParseLevel(config.LogLevel, out var unknown);
+        var host = Build(config.OutputDir, level, basename, console, consoleToStderr, extraTarget);
+        if (unknown)
+        {
+            host.Logger.Warn("Unknown LOG_LEVEL '{Level}'; using INFO.", config.LogLevel);
+        }
+
+        return host;
     }
 
     public static LoggingHost Build(
@@ -65,6 +75,8 @@ public static class LoggingSetup
         {
             FileName = datedPath,
             Layout = LogTemplate,
+            ArchiveAboveSize = MaxDatedBytes,
+            MaxArchiveFiles = DatedBackupCount,
             KeepFileOpen = true,
         });
         config.AddRule(minimum, LogLevel.Fatal, dated);
@@ -97,12 +109,31 @@ public static class LoggingSetup
 
         if (console)
         {
-            var consoleTarget = new ConsoleTarget("console")
+            if (consoleToStderr)
             {
-                Layout = LogTemplate,
-                StdErr = consoleToStderr,
-            };
-            config.AddRule(minimum, LogLevel.Fatal, consoleTarget);
+                config.AddRule(minimum, LogLevel.Fatal, new ConsoleTarget("console")
+                {
+                    Layout = LogTemplate,
+                    StdErr = true,
+                });
+            }
+            else
+            {
+                if (minimum.Ordinal <= LogLevel.Warn.Ordinal)
+                {
+                    config.AddRule(minimum, LogLevel.Warn, new ConsoleTarget("console-out")
+                    {
+                        Layout = LogTemplate,
+                        StdErr = false,
+                    });
+                }
+
+                config.AddRule(LogLevel.Error, LogLevel.Fatal, new ConsoleTarget("console-err")
+                {
+                    Layout = LogTemplate,
+                    StdErr = true,
+                });
+            }
         }
 
         var factory = new LogFactory { Configuration = config };
@@ -125,13 +156,18 @@ public static class LoggingSetup
     private static Target Async(Target target)
         => new AsyncTargetWrapper($"{target.Name}_async", target)
         {
-            OverflowAction = AsyncTargetWrapperOverflowAction.Grow,
+            OverflowAction = AsyncTargetWrapperOverflowAction.Discard,
+            QueueLimit = AsyncQueueLimit,
         };
 
-    public static LogLevel ParseLevel(string name)
+    public static LogLevel ParseLevel(string name) => ParseLevel(name, out _);
+
+    public static LogLevel ParseLevel(string name, out bool unknown)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return name.ToUpperInvariant() switch
+        var normalized = name.ToUpperInvariant();
+        unknown = normalized is not ("VERBOSE" or "TRACE" or "DEBUG" or "INFO" or "WARN" or "WARNING" or "ERROR" or "FATAL" or "CRITICAL");
+        return normalized switch
         {
             "VERBOSE" or "TRACE" => LogLevel.Trace,
             "DEBUG" => LogLevel.Debug,

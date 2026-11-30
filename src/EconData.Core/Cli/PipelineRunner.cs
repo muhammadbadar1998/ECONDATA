@@ -20,7 +20,7 @@ public sealed record PipelineSummary(
     public int SqliteUpserted { get; init; }
 
     public IReadOnlyList<string> FailedMetrics => Outcomes
-        .Where(o => o.Outcome == PipelineOutcome.Failed)
+        .Where(o => o.Outcome is PipelineOutcome.Failed or PipelineOutcome.PartiallySucceeded)
         .Select(o => o.MetricCode)
         .ToList();
     public bool Succeeded => PipelineStatus.Evaluate(this) == PipelineRunStatus.Success;
@@ -243,7 +243,9 @@ public sealed class PipelineRunner
 
         // ---- Audit ----
         var elapsed = started.Elapsed.TotalSeconds;
-        var status = metricsToRun.Count > 0 && !outcomes.Any(o => o.Outcome == PipelineOutcome.Succeeded) ? "FAILED"
+        var status = metricsToRun.Count > 0
+            && !outcomes.Any(o => o.Outcome is PipelineOutcome.Succeeded or PipelineOutcome.PartiallySucceeded)
+            ? "FAILED"
             : failedMetrics.Count == 0 ? "SUCCESS" : "PARTIAL";
 
         var stored = sqliteUpserted;
@@ -300,22 +302,48 @@ public sealed class PipelineRunner
             return;
         }
 
-        try
+        if (_factory is not null)
         {
             var loader = new DatabaseLoader(_factory, _schemaPath, _logger);
             var agg = _aggregator ?? new Aggregation.DerivedAggregator(_factory, loader, _logger);
-            var res = agg.Aggregate(optIn, DataTransformer.CreateMetricsRecords(_catalog), metricIds);
-            _logger.Info("Derived aggregation wrote {Rows} rows for {Metrics}.", res.RowsWritten, string.Join(", ", res.Metrics));
+            var records = DataTransformer.CreateMetricsRecords(_catalog);
+            foreach (var code in optIn)
+            {
+                AggregateMetric(
+                    code,
+                    () => agg.Aggregate(new[] { code }, records, metricIds).RowsWritten,
+                    failedMetrics,
+                    outcomes);
+            }
+        }
+    }
+
+    private void AggregateMetric(
+        string code,
+        Func<long> aggregate,
+        List<string> failedMetrics,
+        List<MetricOutcome> outcomes)
+    {
+        try
+        {
+            var rows = aggregate();
+            _logger.Info("Derived aggregation wrote {Rows} rows for '{Metric}'.", rows, code);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.Error(ex, "Derived aggregation failed.");
-            foreach (var code in optIn)
-            {
-                failedMetrics.Add($"aggregate:{code}");
-                outcomes.Add(new MetricOutcome($"aggregate:{code}", PipelineOutcome.Failed, 0, "aggregation failed"));
-            }
+            RecordAggregationFailure(code, ex, failedMetrics, outcomes);
         }
+    }
+
+    private void RecordAggregationFailure(
+        string code,
+        Exception exception,
+        List<string> failedMetrics,
+        List<MetricOutcome> outcomes)
+    {
+        _logger.Error(exception, "Derived aggregation failed for '{Metric}'.", code);
+        failedMetrics.Add($"aggregate:{code}");
+        outcomes.Add(new MetricOutcome($"aggregate:{code}", PipelineOutcome.Failed, 0, "aggregation failed"));
     }
 }
 

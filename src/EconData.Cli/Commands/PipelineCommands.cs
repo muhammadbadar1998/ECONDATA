@@ -37,14 +37,7 @@ internal static partial class Program
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
 
-        var metricsOption = options.Value("metrics");
-        if (options.Has("metrics") && string.IsNullOrWhiteSpace(metricsOption))
-        {
-            error.WriteLine("--metrics requires a value (use 'all' or a comma-separated list).");
-            return 2;
-        }
-
-        var metrics = PipelineSelection.Parse(metricsOption ?? "all", catalog);
+        var metrics = PipelineSelection.Parse(options.Value("metrics") ?? "all", catalog);
         if (metrics.Count == 0)
         {
             output.WriteLine($"No valid metric codes specified. Available: {string.Join(", ", catalog.Codes)}");
@@ -72,8 +65,6 @@ internal static partial class Program
         var summary = tiers is null
             ? await runner.RunAsync(metrics, options.Has("db"), cancellationToken: cancellationToken).ConfigureAwait(false)
             : await runner.RunAsync(metrics, options.Has("db"), tiers, cancellationToken: cancellationToken).ConfigureAwait(false);
-        output.WriteLine(
-            $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         if (PipelineStatus.Evaluate(summary) != PipelineRunStatus.Success)
         {
             if (summary.FailedMetrics.Count > 0)
@@ -83,6 +74,9 @@ internal static partial class Program
 
             return 1;
         }
+
+        output.WriteLine(
+            $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         return 0;
     }
 
@@ -115,7 +109,7 @@ internal static partial class Program
         {
             new VectorStore(factory, CliPaths.Resolve(root, config.SqliteVecExtensionPath), logger).EnsureVectorTable();
         }
-        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException)
+        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException or VectorStoreException)
         {
             logger.Warn("Could not create the sqlite-vec table ({Message}). Run `vectorize` once the extension is available.", ex.Message);
         }

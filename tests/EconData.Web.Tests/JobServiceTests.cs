@@ -181,6 +181,39 @@ public class JobServiceTests
     }
 
     [Fact]
+    public async Task PostJobLogs_AreNotTaggedWithTheFinishedJob()
+    {
+        var sink = new InMemoryLogSink();
+        var logger = TestLog.For(sink);
+        var executor = new FakeJobExecutor(logger);
+        var service = new JobService(executor, sink);
+
+        var (_, jobId) = service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        await WaitForTerminalAsync(service);
+        logger.Info("after the job");
+
+        Assert.Single(sink.Snapshot(jobId, 0));
+        Assert.Equal(2, sink.Snapshot(0).Count);
+        Assert.Contains(sink.Snapshot(0), entry => entry.Message == "after the job" && entry.JobId is null);
+    }
+
+    [Fact]
+    public async Task StopAsync_CancelsAndAwaitsBlockingJob()
+    {
+        var executor = new FakeJobExecutor { Behavior = FakeBehavior.BlockUntilCancelled };
+        var service = new JobService(executor);
+        var (_, jobId) = service.TryStart(new JobRequest(JobKind.Check, null, true, false));
+        await executor.Started.Task.WaitAsync(Timeout);
+
+        await service.StopAsync().WaitAsync(Timeout);
+        await service.DisposeAsync();
+
+        var status = service.Snapshot();
+        Assert.Equal(JobState.Cancelled, status.State);
+        Assert.Equal(jobId, status.JobId);
+    }
+
+    [Fact]
     public async Task Completion_InvokesInvalidationCallback()
     {
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

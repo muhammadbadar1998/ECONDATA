@@ -17,7 +17,6 @@ public sealed class Vectorizer : IDocumentSearcher
 
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
-    private readonly SqliteConnectionFactory _factory;
     private readonly VectorStore _store;
     private readonly IEmbedder _embedder;
     private readonly bool _forceReembed;
@@ -40,7 +39,6 @@ public sealed class Vectorizer : IDocumentSearcher
         ArgumentNullException.ThrowIfNull(embedder);
         _catalog = catalog;
         _seed = seed;
-        _factory = factory;
         _store = store;
         _embedder = embedder;
         _forceReembed = forceReembed;
@@ -242,8 +240,6 @@ public sealed class Vectorizer : IDocumentSearcher
         var totalBatches = toEmbed.Count > 0 ? (int)Math.Ceiling((double)toEmbed.Count / batchSize) : 0;
         if (toEmbed.Count > 0)
         {
-            var allVectors = new List<float[]>(toEmbed.Count);
-
             progress?.Report(new VectorizeProgress(VectorizeProgressKind.BuildCompleted, documents.Count, toEmbed.Count, 0, totalBatches, 0, 0));
             progress?.Report(new VectorizeProgress(VectorizeProgressKind.EmbedStarted, documents.Count, toEmbed.Count, 0, totalBatches, 0, 0));
 
@@ -259,7 +255,7 @@ public sealed class Vectorizer : IDocumentSearcher
                     var batchTexts = batch.Select(d => d.Content).ToList();
 
                     var vectors = await _embedder.EmbedAsync(batchTexts, cancellationToken).ConfigureAwait(false);
-                    allVectors.AddRange(vectors);
+                    _store.Upsert(batch, vectors);
                     embedded += vectors.Count;
 
                     progress?.Report(new VectorizeProgress(
@@ -274,11 +270,9 @@ public sealed class Vectorizer : IDocumentSearcher
             }
             catch (EmbeddingException ex)
             {
-                _logger.Error("Embedding failed: {Message}", ex.Message);
-                return Stats(0, 0, 0, toEmbed.Count);
+                _logger.Error("Embedding failed after {Embedded}/{Total} document(s): {Message}", embedded, toEmbed.Count, ex.Message);
+                return Stats(embedded, toEmbed.Count, 0, toEmbed.Count - embedded);
             }
-
-            _store.Upsert(toEmbed, allVectors);
         }
 
         var currentKeys = documents.Select(document => (document.DocKey, document.DocType)).ToHashSet();

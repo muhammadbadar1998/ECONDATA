@@ -56,7 +56,7 @@ public sealed class BronzeTier
         var dataset = metric?.Dataset ?? "UNKNOWN";
         var indicator = metric?.IndicatorCode ?? metricCode;
         var path = _paths.BronzeFile(provider, dataset, metricCode, runId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
         var fetchedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
         await WriteAsync(path, series, metricCode, provider, dataset, indicator, runId, fetchedAt, cancellationToken);

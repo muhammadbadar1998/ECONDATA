@@ -38,6 +38,77 @@ internal static partial class Program
         return AppConfig.FromConfiguration(configuration);
     }
 
+    private static readonly HashSet<string> CommonFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "config", "output-dir", "db-path", "entities", "vec", "lake-dir",
+    };
+
+    private static readonly HashSet<string> BooleanFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "db", "bronze", "silver", "reembed", "show-sources", "dry-run",
+    };
+
+    private static readonly Dictionary<string, (HashSet<string> Allowed, HashSet<string> Required)> CommandSpecs =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["init-db"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["check-db"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["backup"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }),
+            ["doctor"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["extract"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics", "db", "bronze", "silver", "dry-run", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics" }),
+            ["lake"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["vectorize"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reembed", "recent-points", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["chat"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "k", "show-sources", "system", "question" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+        };
+
+    private static bool ValidateOptions(string command, Arguments options, TextWriter error)
+    {
+        if (!CommandSpecs.TryGetValue(command, out var spec))
+        {
+            return true;
+        }
+
+        if (options.SawSeparator)
+        {
+            error.WriteLine("Unexpected '--'; put the command and its subcommand before any options.");
+            return false;
+        }
+
+        if (options.Repeated.Count > 0)
+        {
+            error.WriteLine($"Option --{options.Repeated[0]} was provided more than once.");
+            return false;
+        }
+
+        var allowed = new HashSet<string>(CommonFlags, StringComparer.OrdinalIgnoreCase);
+        allowed.UnionWith(spec.Allowed);
+        foreach (var flag in options.Present)
+        {
+            if (!allowed.Contains(flag))
+            {
+                error.WriteLine($"Unknown option --{flag} for '{command}'.");
+                return false;
+            }
+
+            if (!BooleanFlags.Contains(flag) && options.Value(flag) is null)
+            {
+                error.WriteLine($"Option --{flag} requires a value.");
+                return false;
+            }
+        }
+
+        foreach (var required in spec.Required)
+        {
+            if (!options.Has(required))
+            {
+                error.WriteLine($"Option --{required} is required for '{command}'.");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void SetOverride(IDictionary<string, string?> overrides, string key, string root, string? value)
     {
         if (!string.IsNullOrEmpty(value))
@@ -57,13 +128,23 @@ internal static partial class Program
     {
         output.WriteLine("econdata <command> [options]");
         output.WriteLine();
-        output.WriteLine("  init-db                          Create the SQLite dbe_* schema and exit");
-        output.WriteLine("  check-db                         Verify the SQLite schema integrity and exit");
-        output.WriteLine("  doctor                           Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)");
-        output.WriteLine("  lake status                      Show bronze/silver Parquet tier state");
-        output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
-        output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
-        output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
+        foreach (var command in CliCommands.All)
+        {
+            var usage = command == CliCommands.Lake ? $"lake [{LakeCommands.Usage}]" : command;
+            var description = command switch
+            {
+                CliCommands.InitDb => "Create the SQLite dbe_* schema and exit",
+                CliCommands.CheckDb => "Verify the SQLite schema integrity and exit",
+                CliCommands.Backup => "Copy the SQLite database to --to PATH",
+                CliCommands.Doctor => "Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)",
+                CliCommands.Extract => "Run the extract/transform/load pipeline",
+                CliCommands.Lake => "Show bronze/silver Parquet tier state",
+                CliCommands.Vectorize => "Build/refresh the semantic catalog",
+                CliCommands.Chat => "Ask the catalog",
+                _ => string.Empty,
+            };
+            output.WriteLine($"  {usage,-36} {description}");
+        }
         output.WriteLine();
         output.WriteLine("Common options: --config PATH --db-path PATH --entities PATH --vec PATH --output-dir DIR --lake-dir DIR --schema PATH");
         output.WriteLine($"Defaults: config={AppConfig.DefaultMetricsConfigPath}, db={AppConfig.DefaultSqlitePath}, output={AppConfig.DefaultOutputDir}");

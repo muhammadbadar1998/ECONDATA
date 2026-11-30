@@ -32,7 +32,7 @@ internal static partial class Program
         var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, forceReembed: false, logger);
         var k = options.IntValue("k", config.RagTopK);
 
-        IRagAnswerer AnswererFactory(string systemPrompt) => new RagAnswerer(vectorizer, llm, k, systemPrompt, logger);
+        IRagAnswerer AnswererFactory(string systemPrompt) => new RagAnswerer(vectorizer, llm, k, systemPrompt, logger, config.RagMinSimilarity, config.RagContextMaxChars);
 
         var chatOptions = new ChatOptions(
             K: k,

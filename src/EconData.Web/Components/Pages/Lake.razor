@@ -11,7 +11,7 @@
 
 @if (!string.IsNullOrEmpty(_error))
 {
-    <div class="alert alert-warning">@_error</div>
+    <ErrorBanner Message="@_error" OnRetry="LoadStatusAsync" />
 }
 
 @if (_status is not null)
@@ -80,12 +80,14 @@ else if (string.IsNullOrEmpty(_error))
     private LakeStatus? _status;
     private string? _error;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await LoadStatusAsync();
+
+    private async Task LoadStatusAsync()
     {
         try
         {
-            _status = await ReadModel.GetLakeStatusAsync();
             _error = null;
+            _status = await ReadModel.GetLakeStatusAsync();
         }
         catch (Exception ex)
         {

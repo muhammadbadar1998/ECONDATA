@@ -99,6 +99,22 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DroppedSnapshotView_IsBlocker()
+    {
+        InitSchema();
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        var report = await Create().RunAsync();
+
+        Assert.Contains(report.Checks, check => check.Name == "schema" && check.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
     public async Task FlagsStaleSnapshotView()
     {
         InitSchema();
@@ -178,15 +194,44 @@ public class DiagnosticsServiceTests : IDisposable
             AppConfig.Load(TestPaths.RepoRoot),
             _factory,
             _logger,
-            llmProbe: _ => gate.Task);
+            llmProbe: _ => gate.Task,
+            probeTimeout: TimeSpan.FromMilliseconds(50));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var report = await service.RunAsync();
         sw.Stop();
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6), $"took {sw.Elapsed}");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.Elapsed}");
         var llm = report.Checks.Single(c => c.Name == "llm");
         Assert.Equal(Diagnosis.Warn, llm.Diagnosis);
         Assert.Contains("timed out", llm.Detail, StringComparison.OrdinalIgnoreCase);
         gate.TrySetResult(true);
+    }
+
+    [Fact]
+    public async Task LakeCheckUsesExplicitRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "econdata-doctor-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var baseCfg = AppConfig.Load(TestPaths.RepoRoot);
+            var cfg = new AppConfig
+            {
+                SqlitePath = baseCfg.SqlitePath,
+                MetricsConfigPath = baseCfg.MetricsConfigPath,
+                EntitiesConfigPath = baseCfg.EntitiesConfigPath,
+                SqliteVecExtensionPath = baseCfg.SqliteVecExtensionPath,
+                LakeDir = "lake",
+            };
+
+            var report = await new DiagnosticsService(cfg, _factory, _logger, root: root).RunAsync();
+
+            var lake = report.Checks.Single(check => check.Name == "lake");
+            Assert.Contains(Path.Combine(root, "lake"), lake.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -222,8 +267,7 @@ public class DiagnosticsServiceTests : IDisposable
             var lake = report.Checks.Single(c => c.Name == "lake");
             Assert.Equal(Diagnosis.Pass, lake.Diagnosis);
             Assert.Contains("bronze", lake.Detail, StringComparison.Ordinal);
-            Assert.Contains("silver", lake.Detail, StringComparison.Ordinal);
-            Assert.False(report.HasBlockers);
+            Assert.Contains("silver", lake.Detail, StringComparison.Ordinal); Assert.False(report.HasBlockers);
         }
         finally
         {

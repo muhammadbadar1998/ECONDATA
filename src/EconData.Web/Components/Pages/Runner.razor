@@ -117,7 +117,7 @@
             {
                 <div class="alert alert-danger py-2 mb-2">@_status.Error</div>
             }
-            <div class="progress mb-2" role="progressbar">
+            <div class="progress mb-2" role="progressbar" aria-label="Pipeline progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@ProgressPercent()">
                 <div class="progress-bar" style="width: @ProgressPercent()%">@ProgressPercent()%</div>
             </div>
             <p class="text-muted small mb-3">@_status.Current / @_status.Total</p>
@@ -241,7 +241,9 @@
     private string? _logJobId;
     private string? _lastStatusSignature;
     private bool _wasRunning;
+    private bool _disposed;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly CancellationTokenSource _disposeCts = new();
 
     private bool IsRunning => _status?.State == JobState.Running;
 
@@ -264,20 +266,53 @@
 
     // JobService raises Changed on progress and terminal transitions; the circuit
     // re-reads status/log on that signal instead of polling on a timer.
-    private void OnJobChanged() => _ = InvokeAsync(RefreshFromNotificationAsync);
+    private void OnJobChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = InvokeAsync(RefreshFromNotificationAsync);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            Logger.Debug(ex, "Runner refresh skipped after teardown.");
+        }
+    }
 
     private async Task RetryAsync() => await RefreshFromNotificationAsync();
 
     private async Task RefreshFromNotificationAsync()
     {
-        await _refreshGate.WaitAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
+        var acquired = false;
         try
         {
-            await RefreshAsync(CancellationToken.None);
+            await _refreshGate.WaitAsync(_disposeCts.Token);
+            acquired = true;
+            await RefreshAsync(_disposeCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Page is navigating away.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Teardown completed while the refresh was queued.
         }
         finally
         {
-            _refreshGate.Release();
+            if (acquired)
+            {
+                _refreshGate.Release();
+            }
         }
     }
 
@@ -325,7 +360,7 @@
             }
 
             _wasRunning = status.State == JobState.Running;
-            if (changed)
+            if (changed && !_disposed)
             {
                 await InvokeAsync(StateHasChanged);
             }
@@ -339,8 +374,12 @@
         catch (Exception ex)
         {
             Logger.Error(ex, "Runner page operation failed.");
-            _pollError = $"Live updates unavailable: {ex.Message}";
-            await InvokeAsync(StateHasChanged);
+            if (!_disposed)
+            {
+                _pollError = $"Live updates unavailable: {ex.Message}";
+                await InvokeAsync(StateHasChanged);
+            }
+
             return false;
         }
     }
@@ -490,7 +529,8 @@
 
     public void Dispose()
     {
+        _disposed = true;
         Jobs.Changed -= OnJobChanged;
-        _refreshGate.Dispose();
+        _disposeCts.Cancel();
     }
 }

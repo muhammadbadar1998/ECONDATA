@@ -205,6 +205,11 @@ from period/series strings. The seed is validated on load: entity codes must be 
 and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
 every membership aggregate and member must be a declared entity, so a typo fails the
 load instead of silently dropping a row.
+Aliases, memberships, and metric synonyms are reconciled with config on every seed (keys
+absent from the catalog are deleted in the same transaction); entities, metrics, and sources
+remain append-only to protect observation foreign keys.
+Auto-registered entities are written in the same SQLite transaction as their observations,
+so a failed observation write leaves no orphan entity rows.
 
 ---
 
@@ -212,10 +217,18 @@ load instead of silently dropping a row.
 
 `output/econdata.db` is the single structured serving store. Analytics, chat tool calls,
 the vectorizer, and the dashboard all read it, and derived aggregates are written back to
-it. There is no serving-mode switch. Analytics opens the database read-only; series and
-rankings break value/date ties on `entity_code`, `source_kind`, `end_date`, then `id`.
-The optional lake is Parquet staging only (bronze/silver) and is never queried by the
-serving path.
+it. There is no serving-mode switch; analytics opens the database read-only. The optional
+lake is Parquet staging only (bronze/silver) and is never queried by the serving path.
+
+The unfiltered snapshot first limits the entity/metric pairs with index probes and ranks
+only those; entity search computes alias/observation counts only for the limited entity
+set, so neither query scans the full observation tables.
+
+Backend HTTP clients use a `SocketsHttpHandler` with a five-minute
+`PooledConnectionLifetime`, so provider connection pools rotate without changing callers.
+
+Structured analytics break value/date ties on `entity_code`, `source_kind`, `end_date`,
+then `id` for deterministic ordering.
 
 ## Semantic catalog & vector search
 

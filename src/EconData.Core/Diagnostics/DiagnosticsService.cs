@@ -1,5 +1,6 @@
 using System.Globalization;
 using EconData.Core.Ai;
+using EconData.Core.Catalog;
 using EconData.Core.Cli;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
@@ -18,13 +19,17 @@ public sealed class DiagnosticsService
     private readonly ILogger _logger;
     private readonly IEmbedder? _embedder;
     private readonly Func<CancellationToken, Task<bool>>? _llmProbe;
+    private readonly string _root;
+    private readonly TimeSpan _probeTimeout;
 
     public DiagnosticsService(
         AppConfig config,
         SqliteConnectionFactory factory,
         ILogger? logger = null,
         IEmbedder? embedder = null,
-        Func<CancellationToken, Task<bool>>? llmProbe = null)
+        Func<CancellationToken, Task<bool>>? llmProbe = null,
+        string? root = null,
+        TimeSpan? probeTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(factory);
@@ -33,6 +38,8 @@ public sealed class DiagnosticsService
         _logger = logger ?? LogManager.CreateNullLogger();
         _embedder = embedder;
         _llmProbe = llmProbe;
+        _root = root ?? CliPaths.Root();
+        _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(3);
     }
 
     public async Task<DoctorReport> RunAsync(CancellationToken cancellationToken = default)
@@ -48,9 +55,8 @@ public sealed class DiagnosticsService
         // 2. Config
         try
         {
-            var root = CliPaths.Root();
-            MetricsCatalog.Load(CliPaths.Resolve(root, _config.MetricsConfigPath));
-            EntitySeed.Load(CliPaths.Resolve(root, _config.EntitiesConfigPath));
+            MetricsCatalog.Load(CliPaths.Resolve(_root, _config.MetricsConfigPath));
+            EntitySeed.Load(CliPaths.Resolve(_root, _config.EntitiesConfigPath));
             checks.Add(new CheckResult("config", Diagnosis.Pass, "metrics and entity seed loaded"));
         }
         catch (Exception ex)
@@ -166,7 +172,7 @@ public sealed class DiagnosticsService
     /// <summary>Reports Parquet staging readiness; SQLite is the serving store.</summary>
     private void AddLakeCheck(List<CheckResult> checks)
     {
-        var paths = LakePaths.Resolve(Directory.GetCurrentDirectory(), _config.LakeDir);
+        var paths = LakePaths.Resolve(_root, _config.LakeDir);
         var tiers = string.Join(", ", new[]
         {
             paths.BronzeExists ? "bronze" : null,
@@ -187,7 +193,7 @@ public sealed class DiagnosticsService
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)
     {
-        var vecPath = CliPaths.Resolve(CliPaths.Root(), _config.SqliteVecExtensionPath);
+        var vecPath = CliPaths.Resolve(_root, _config.SqliteVecExtensionPath);
         var fileExists = File.Exists(vecPath);
 
         bool vecTableExists;
@@ -221,7 +227,7 @@ public sealed class DiagnosticsService
             var ver = Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture);
             checks.Add(new CheckResult("vector", Diagnosis.Pass, $"sqlite-vec {ver}"));
         }
-        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or SqliteException or InvalidOperationException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or SqliteException or InvalidOperationException or VectorStoreException)
         {
             checks.Add(new CheckResult("vector", Diagnosis.Blocker, $"failed to load {vecPath}: {ex.Message}"));
         }
@@ -247,24 +253,24 @@ public sealed class DiagnosticsService
         }
         else
         {
-            await RunProbeAsync(checks, "llm", ct => _llmProbe!(ct), cancellationToken).ConfigureAwait(false);
+            await RunProbeAsync(checks, "llm", _llmProbe, cancellationToken).ConfigureAwait(false);
         }
     }
 
     private async Task RunProbeAsync(List<CheckResult> checks, string name, Func<CancellationToken, Task<bool>> probe, CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(TimeSpan.FromSeconds(3));
+        cts.CancelAfter(_probeTimeout);
 
         var probeTask = SafeProbe(probe, cts.Token);
-        var delayTask = Task.Delay(TimeSpan.FromSeconds(3), cts.Token);
+        var delayTask = Task.Delay(_probeTimeout, cts.Token);
 
         var winner = await Task.WhenAny(probeTask, delayTask).ConfigureAwait(false);
         if (winner == delayTask)
         {
             cts.Cancel();
             _ = probeTask.ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
-            checks.Add(new CheckResult(name, Diagnosis.Warn, "timed out after 3s"));
+            checks.Add(new CheckResult(name, Diagnosis.Warn, $"timed out after {_probeTimeout.TotalSeconds:0.###}s"));
             return;
         }
 

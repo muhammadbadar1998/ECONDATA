@@ -30,7 +30,7 @@ Verify:
 
 ```bash
 dotnet run --project src/EconData.Cli -- check-db
-# -> Database OK (integrity_check=ok; dbe_tables=14).
+# -> Database OK (integrity_check=ok; schema_version=2; missing=none).
 ```
 
 ---
@@ -49,7 +49,7 @@ This:
    dates + unit normalization), and **idempotently upserts** into `dbe_observations`.
 4. Writes a `dbe_pipeline_runs` audit row.
 
-Expected scale: 9 metrics, ~75,000 observations in under two minutes on this machine.
+Expected scale: the 46 metrics in `config/metrics.json`; observation count depends on provider coverage. Runtime is provider- and network-bound.
 
 ---
 
@@ -73,8 +73,8 @@ ollama pull nomic-embed-text
 dotnet run --project src/EconData.Cli -- vectorize
 ```
 
-Builds ~1,892 documents (metric + entity + entity_metric) and their vectors.
-Re-running reports `embedded=0` once nothing changed.
+Builds one document per metric/entity plus one per metric/entity pair and their vectors.
+Re-running reports `embedded=0` once nothing changed; use the printed counts.
 
 ---
 

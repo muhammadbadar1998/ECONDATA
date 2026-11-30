@@ -43,6 +43,31 @@ public class DatabaseLoaderIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void FailedObservationWrite_RollsBackAutoRegisteredEntity()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var metrics = DataTransformer.CreateMetricsRecords(catalog);
+        _loader.UpsertMetrics(metrics);
+        var (metricIdsBeforeSources, _) = _loader.GetMetricAndSourceIds();
+        _loader.UpsertSources(metrics, metricIdsBeforeSources);
+        var (metricIds, sourceIds) = _loader.GetMetricAndSourceIds();
+
+        var observation = Observation("ZZZ", "Zed", 2024, 1.0);
+
+        Assert.ThrowsAny<Exception>(() => _loader.UpsertObservations(
+            "gdp_usd",
+            new[] { observation },
+            metricIds["gdp_usd"],
+            sourceIds["gdp_usd"] + 99999));
+
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM dbe_entities WHERE entity_code = 'ZZZ';";
+        Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void FullSchemaSeedAndUpsertIsIdempotent()
     {
         Assert.True(_loader.VerifyOrInitSchema(), "schema init failed");
@@ -98,6 +123,47 @@ public class DatabaseLoaderIntegrationTests : IDisposable
         using (var connection = _factory.Open())
         {
             Assert.Equal(1, ScalarLong(connection, "SELECT count(*) FROM dbe_pipeline_runs"));
+        }
+    }
+
+    [Fact]
+    public void ReconcilesAliasesMembershipsAndSynonymsWithConfig()
+    {
+        Assert.True(_loader.VerifyOrInitSchema(), "schema init failed");
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        _loader.SeedEntities(seed.Entities, seed.Aliases);
+        _loader.SeedMemberships(seed.Memberships);
+        using (var connection = _factory.Open())
+        {
+            Assert.True(ScalarLong(connection, "SELECT count(*) FROM dbe_entity_aliases") > 0);
+            Assert.True(ScalarLong(connection, "SELECT count(*) FROM dbe_entity_membership") > 0);
+        }
+
+        _loader.SeedEntities(seed.Entities, Array.Empty<EntitySeedAlias>());
+        _loader.SeedMemberships(new Dictionary<string, IReadOnlyList<string>>());
+        using (var connection = _factory.Open())
+        {
+            Assert.Equal(0, ScalarLong(connection, "SELECT count(*) FROM dbe_entity_aliases"));
+            Assert.Equal(0, ScalarLong(connection, "SELECT count(*) FROM dbe_entity_membership"));
+        }
+
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var metrics = DataTransformer.CreateMetricsRecords(catalog);
+        var withSynonym = metrics
+            .Select(metric => metric.MetricCode == "gdp_usd"
+                ? metric with { Synonyms = new[] { "unique-reconcile-synonym" } }
+                : metric)
+            .ToList();
+        _loader.UpsertMetrics(withSynonym);
+        using (var connection = _factory.Open())
+        {
+            Assert.Equal(1, ScalarLong(connection, "SELECT count(*) FROM dbe_metric_synonyms WHERE synonym = 'unique-reconcile-synonym'"));
+        }
+
+        _loader.UpsertMetrics(metrics);
+        using (var connection = _factory.Open())
+        {
+            Assert.Equal(0, ScalarLong(connection, "SELECT count(*) FROM dbe_metric_synonyms WHERE synonym = 'unique-reconcile-synonym'"));
         }
     }
 

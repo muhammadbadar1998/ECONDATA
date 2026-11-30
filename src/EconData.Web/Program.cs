@@ -50,6 +50,10 @@ builder.WebHost.UseUrls(configuredUrls);
 
 var schemaPath = paths.SchemaPath;
 var vecPath = paths.SqliteVectorPath;
+static HttpClient CreateHttpClient() => new(new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+});
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(logSink);
@@ -72,13 +76,13 @@ builder.Services.AddSingleton(sp => new WebReadModel(
     sp.GetRequiredService<LakeStatusService>()));
 builder.Services.AddSingleton<ISeriesSource>(_ =>
 {
-    var client = new HttpClient();
+    var client = CreateHttpClient();
     return new CompositeSeriesSource(
         new DBnomicsExtractor(client, config.DbNomicsBaseUrl, logger: logger),
         new FredExtractor(client, config.FredApiKey, logger: logger),
         new EiaExtractor(client, config.EiaApiKey, logger: logger));
 });
-builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, new HttpClient(), logger));
+builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, CreateHttpClient(), logger));
 builder.Services.AddSingleton(sp => new VectorStore(sp.GetRequiredService<SqliteConnectionFactory>(), vecPath, logger));
 builder.Services.AddSingleton(sp => new SchemaInitializer(sp.GetRequiredService<SqliteConnectionFactory>(), logger));
 builder.Services.AddSingleton<IJobExecutor>(sp => new PipelineJobExecutor(
@@ -106,11 +110,13 @@ builder.Services.AddSingleton<IDocumentSearcher>(sp => new Vectorizer(
     sp.GetRequiredService<VectorStore>(),
     sp.GetRequiredService<IEmbedder>(),
     logger: logger));
-builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, new HttpClient(), logger));
+builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, CreateHttpClient(), logger));
 builder.Services.AddSingleton<IRagAnswerer>(sp => new RagAnswerer(
     sp.GetRequiredService<IDocumentSearcher>(),
     sp.GetRequiredService<IChatModel>(),
-    k: config.RagTopK));
+    k: config.RagTopK,
+    minSimilarity: config.RagMinSimilarity,
+    maxContextChars: config.RagContextMaxChars));
 builder.Services.AddSingleton<WebDataClient>();
 builder.Services.AddSingleton<ChatAnswerService>();
 builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(
@@ -137,8 +143,12 @@ builder.Services.AddResponseCompression(options =>
 
 var app = builder.Build();
 app.Lifetime.ApplicationStopped.Register(logging.Dispose);
+app.Lifetime.ApplicationStopping.Register(() =>
+    app.Services.GetRequiredService<JobService>().StopAsync().GetAwaiter().GetResult());
 
 _ = app.Services.GetRequiredService<AnalyticsService>();
+_ = app.Services.GetRequiredService<MetricsCatalog>();
+_ = app.Services.GetRequiredService<EntitySeed>();
 
 app.UseResponseCompression();
 
@@ -147,7 +157,7 @@ app.Use(async (context, next) =>
     var started = System.Diagnostics.Stopwatch.GetTimestamp();
     await next(context).ConfigureAwait(false);
     var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-    if (HttpLogFilter.ShouldLog(context.Request.Path))
+    if (HttpLogFilter.ShouldLog(context.Request.Path, context.Response.StatusCode))
     {
         logger.Info(
             "HTTP {Method} {Path} -> {Status} in {Elapsed:0.0} ms",
@@ -168,23 +178,22 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapGet("/api/overview", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db) =>
+app.MapGet("/api/overview", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, HttpContext http) =>
 {
     if (!StoreAvailable(db))
     {
         return EndpointResults.DatabaseUnavailable();
     }
 
-    return Results.Ok(await read.GetOverviewAsync());
+    return Results.Ok(await read.GetOverviewAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)));
 });
-app.MapGet("/api/coverage", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db) =>
+app.MapGet("/api/coverage", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetCoverageAsync())
+        ? Results.Ok(await read.GetCoverageAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/series", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric) =>
+app.MapGet("/api/series", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http, string entity, string metric) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetSeriesAsync(entity, metric))
-        : EndpointResults.DatabaseUnavailable());
+        ? Results.Ok(await read.GetSeriesAsync(entity, metric, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request))) : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric, HttpContext http) =>
 {
     if (!StoreAvailable(db))
@@ -192,7 +201,7 @@ app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel
         return EndpointResults.DatabaseUnavailable();
     }
 
-    var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted);
+    var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request));
     return Results.Stream(
         async stream =>
         {
@@ -201,24 +210,23 @@ app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel
                 new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 bufferSize: 1024,
                 leaveOpen: true);
-            await CsvExport.WriteAsync(writer, points);
+            await CsvExport.WriteAsync(writer, points, http.RequestAborted);
             await writer.FlushAsync();
         },
         contentType: "text/csv",
         fileDownloadName: $"{entity}-{metric}.csv");
 });
-app.MapGet("/api/snapshot", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string? entity, string? metric, string? category, int limit = 200) =>
+app.MapGet("/api/snapshot", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http, string? entity, string? metric, string? category, int limit = 200) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit))
+        ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/entities", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string? q, string? type, int limit = 500) =>
+app.MapGet("/api/entities", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http, string? q, string? type, int limit = 500) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetEntitiesAsync(q, type, limit))
+        ? Results.Ok(await read.GetEntitiesAsync(q, type, limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request)))
         : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/runs", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, int limit = 50) =>
+app.MapGet("/api/runs", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http, int limit = 50) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetRunsAsync(limit))
-        : EndpointResults.DatabaseUnavailable());
+        ? Results.Ok(await read.GetRunsAsync(limit, http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request))) : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/growth", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string entity, string kind = "yoy", int periods = 10) =>
 {
     if (!StoreAvailable(db))
@@ -243,11 +251,10 @@ app.MapGet("/api/analytics/correlation", (AnalyticsService analytics, SqliteConn
     StoreAvailable(db)
         ? Results.Ok(analytics.GetCorrelation(metricA, metricB, period))
         : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/analytics/freshness", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db) =>
+app.MapGet("/api/analytics/freshness", async (WebReadModel read, SqliteConnectionFactory db, HttpContext http) =>
     StoreAvailable(db)
-        ? Results.Ok(await read.GetFreshnessAsync())
-        : EndpointResults.DatabaseUnavailable());
-app.MapGet("/api/lake/status", async (WebReadModel read) => Results.Ok(await read.GetLakeStatusAsync()));
+        ? Results.Ok(await read.GetFreshnessAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request))) : EndpointResults.DatabaseUnavailable());
+app.MapGet("/api/lake/status", async (WebReadModel read, HttpContext http) => Results.Ok(await read.GetLakeStatusAsync(http.RequestAborted, HttpCachePolicy.IsNoCache(http.Request))));
 
 app.MapGet("/api/catalog/metrics", (MetricsCatalog catalog) => Results.Ok(catalog.ByCode
     .Select(pair => new MetricItem(pair.Key, pair.Value.MetricName, pair.Value.Category, pair.Value.Frequency))
@@ -266,7 +273,7 @@ app.MapPost("/api/jobs", (JobRequest request, JobService jobs) =>
         return Results.Conflict(new { busy = true, job = jobs.Snapshot() });
     }
 
-    return Results.Accepted($"/api/jobs/{jobId}", new { job_id = jobId });
+    return Results.Accepted("/api/jobs/current", new { job_id = jobId });
 });
 
 app.MapGet("/api/jobs/current", (JobService jobs) => Results.Ok(jobs.Snapshot()));

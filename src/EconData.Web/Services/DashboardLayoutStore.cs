@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace EconData.Web.Services;
@@ -29,21 +30,52 @@ public sealed class DashboardLayoutStore
 
     public string FilePath { get; }
 
-    public DashboardLayout Load()
+    public DashboardLayout Load() => LoadWithStatus().Layout;
+
+    /// <summary>
+    /// Loads the layout. A corrupt or unreadable file is quarantined to
+    /// <c>.corrupt-&lt;utc&gt;.bak</c> and the default layout is returned with a warning;
+    /// callers should suppress autosave until the warning is acknowledged.
+    /// </summary>
+    public DashboardLayoutLoadResult LoadWithStatus()
     {
         try
         {
             if (!File.Exists(FilePath))
             {
-                return DefaultLayout();
+                return new DashboardLayoutLoadResult(DefaultLayout(), null, null);
             }
 
             var layout = JsonSerializer.Deserialize<DashboardLayout>(File.ReadAllText(FilePath), JsonOptions);
-            return Validate(layout) is null ? layout! : DefaultLayout();
+            var error = Validate(layout);
+            return error is null
+                ? new DashboardLayoutLoadResult(layout!, null, null)
+                : Recover(error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return DefaultLayout();
+            return Recover(ex.Message);
+        }
+    }
+
+    private DashboardLayoutLoadResult Recover(string reason)
+    {
+        var backup = FilePath + ".corrupt-" +
+            DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + ".bak";
+        try
+        {
+            File.Move(FilePath, backup, overwrite: true);
+            return new DashboardLayoutLoadResult(
+                DefaultLayout(),
+                $"The dashboard layout was invalid ({reason}). A backup was saved to {backup}; autosave is paused until you acknowledge.",
+                backup);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new DashboardLayoutLoadResult(
+                DefaultLayout(),
+                $"The dashboard layout was invalid ({reason}) and could not be backed up ({ex.Message}); autosave is paused until you acknowledge.",
+                null);
         }
     }
 
@@ -59,20 +91,73 @@ public sealed class DashboardLayoutStore
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var directory = Path.GetDirectoryName(FilePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var tempPath = FilePath + ".tmp";
-            await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(layout, JsonOptions), cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, FilePath, overwrite: true);
+            var revision = ReadRevision() + 1;
+            await WriteLockedAsync(layout, revision, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Saves only when the persisted revision still matches <paramref name="expectedRevision"/>.
+    /// A stale revision returns a conflict and leaves the file unchanged.
+    /// </summary>
+    public async Task<DashboardSaveResult> TrySaveAsync(
+        DashboardLayout layout,
+        long expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var error = Validate(layout);
+        if (error is not null)
+        {
+            throw new ArgumentException(error, nameof(layout));
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = ReadRevision();
+            if (current != expectedRevision)
+            {
+                return new DashboardSaveResult(false, current, "The layout was changed in another tab.");
+            }
+
+            var revision = current + 1;
+            await WriteLockedAsync(layout, revision, cancellationToken).ConfigureAwait(false);
+            return new DashboardSaveResult(true, revision, null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private long ReadRevision()
+    {
+        if (!File.Exists(FilePath))
+        {
+            return 0;
+        }
+
+        var layout = JsonSerializer.Deserialize<DashboardLayout>(File.ReadAllText(FilePath), JsonOptions);
+        return layout?.Revision ?? 0;
+    }
+
+    private async Task WriteLockedAsync(DashboardLayout layout, long revision, CancellationToken cancellationToken)
+    {
+        var directory = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var tempPath = FilePath + ".tmp";
+        var payload = layout with { Revision = revision };
+        await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(payload, JsonOptions), cancellationToken).ConfigureAwait(false);
+        File.Move(tempPath, FilePath, overwrite: true);
     }
 
     public static string? Validate(DashboardLayout? layout)
@@ -87,9 +172,9 @@ public sealed class DashboardLayoutStore
             return $"Unsupported layout version: {layout.Version}.";
         }
 
-        if (layout.Widgets is null || layout.Widgets.Count == 0)
+        if (layout.Widgets is null)
         {
-            return "At least one widget is required.";
+            return "Widgets are required.";
         }
 
         if (layout.Widgets.Count > MaxWidgets)
