@@ -273,7 +273,7 @@ curl -s "http://127.0.0.1:5000/api/snapshot?entity=USA&metric=gdp_usd&limit=10"
 
 **Un-runnable checks:** `vectorize`/`chat` require Ollama (`ollama serve` + `nomic-embed-text`); live FRED/EIA require keys. If unavailable, name them explicitly and rely on canned-payload/unit coverage.
 
-## 11. Verification ledger
+## Verification ledger
 
 Rows start as TODO; every row must hold observed output before the plan is marked complete.
 

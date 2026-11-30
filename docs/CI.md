@@ -11,7 +11,7 @@ All pull requests run `.github/workflows/ci.yml`. Three jobs are required status
 | `browser tests (playwright)` | `ui` | `bash scripts/verify-ui.sh` |
 | `perf report (non-blocking)` | `perf` | seeds 100k observations and runs `scripts/perf/measure.sh` |
 
-NuGet packages are cached via `actions/setup-dotnet` (`cache: true`); the `ui` job also
+NuGet packages are cached with `actions/cache` keyed on project files/`global.json`; the `ui` job also
 caches `~/.cache/ms-playwright`. `build-test` writes the per-assembly coverage table and the
 slowest tests (`scripts/test-timing.py`) to the job summary, and uploads `output/coverage/`
 plus TRX files under `output/trx/` as the `coverage` artifact. `ui` installs Chromium with OS
