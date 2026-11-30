@@ -213,7 +213,9 @@ from period/series strings.
 
 SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
 regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived
-aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`).
+aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`). Structured analytics
+return the same `source_kind` labels and deterministic ordering on both engines: series
+and rankings break value/date ties on `entity_code`, `source_kind`, `end_date`, then `id`.
 
 ## Semantic catalog & vector search
 

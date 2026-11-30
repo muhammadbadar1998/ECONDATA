@@ -96,6 +96,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Multi-entity series now label derived rows with `source_kind = "derived"` (they
+  previously reported every row as raw). Series and ranking ties now break on
+  `entity_code`, `source_kind`, `end_date`, and `id`, so SQLite and DuckDB return the same
+  order for equal values or same-date raw/derived rows.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of

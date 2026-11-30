@@ -333,7 +333,7 @@ directory from the matching sqlite-vec release asset (see `native/sqlite-vec/REA
 
 ## Derived aggregates
 
-Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts.
+Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts; `GetSeriesForEntities` also labels derived rows. Ordering is deterministic across engines: series and rankings break ties on `entity_code`, `source_kind`, `end_date`, then `id` (the latest-series CTE already breaks on `start_date`/`end_date`/raw-first/`id`).
 
 `AggregationSql` is the single 50%-coverage CTE; SQLite `DerivedAggregator` and
 `GoldTier.Aggregate` both execute it. Growth, ranking, and correlation read

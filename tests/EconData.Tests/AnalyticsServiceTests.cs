@@ -104,6 +104,50 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void GetSeriesForEntities_LabelsDerivedAggregateRows()
+    {
+        var series = _analytics.GetSeriesForEntities("gdp_usd", new[] { "OECD" });
+
+        Assert.NotEmpty(series);
+        Assert.All(series, point => Assert.Equal("derived", point.SourceKind));
+    }
+
+    [Fact]
+    public void RankEntities_BreaksValueTiesByEntityCode()
+    {
+        InsertEntityWithObservation("AAA", "Alpha", "country", isAggregate: false, 300);
+        InsertEntityWithObservation("BBB", "Beta", "country", isAggregate: false, 300);
+
+        var rows = _analytics.RankEntities("gdp_usd", "desc", 10);
+
+        var tied = rows.Where(row => row.Value == 300).Select(row => row.CountryCode).ToList();
+        Assert.Equal(new[] { "AAA", "BBB", "USA" }, tied);
+    }
+
+    [Fact]
+    public void GetRanking_BreaksValueTiesByEntityCode()
+    {
+        InsertEntityWithObservation("ZZZ", "Zeta", "country", isAggregate: false, 500);
+        InsertEntityWithObservation("AAA", "Alpha", "country", isAggregate: false, 500);
+
+        var rows = _analytics.GetRanking("gdp_usd", "2024-01-01", "desc", 10);
+
+        var tied = rows.Where(row => row.Value == 500).Select(row => row.EntityCode).ToList();
+        Assert.Equal(new[] { "AAA", "ZZZ" }, tied);
+    }
+
+    [Fact]
+    public void GetSeries_BreaksSameDateTiesBySourceKind()
+    {
+        InsertObservationForExistingEntity("OECD", "2024-01-01", 1);
+
+        var series = _analytics.GetSeries("OECD", "gdp_usd");
+
+        var sameDate = series.Where(point => point.Period == "2024-01-01").Select(point => point.SourceKind).ToList();
+        Assert.Equal(new[] { "derived", "raw" }, sameDate);
+    }
+
+    [Fact]
     public void RankEntities_OrdersByValueExcludingAggregatesAndPlaceholders()
     {
         InsertEntityWithObservation("ZZAGG", "Test Aggregate", "aggregate", isAggregate: true, 9999);
@@ -136,6 +180,22 @@ public class AnalyticsServiceTests : IDisposable
         command.Parameters.AddWithValue("@name", entityName);
         command.Parameters.AddWithValue("@type", entityType);
         command.Parameters.AddWithValue("@aggregate", isAggregate ? 1 : 0);
+        command.Parameters.AddWithValue("@value", value);
+        command.ExecuteNonQuery();
+    }
+
+    private void InsertObservationForExistingEntity(string entityCode, string startDate, double value)
+    {
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val)
+            SELECT m.metric_id, e.entity_id, s.source_id, @start, @start, @value
+            FROM dbe_metrics m, dbe_entities e, dbe_sources s
+            WHERE m.metric_code = 'gdp_usd' AND e.entity_code = @code AND s.metric_id = m.metric_id;
+            """;
+        command.Parameters.AddWithValue("@code", entityCode);
+        command.Parameters.AddWithValue("@start", startDate);
         command.Parameters.AddWithValue("@value", value);
         command.ExecuteNonQuery();
     }
