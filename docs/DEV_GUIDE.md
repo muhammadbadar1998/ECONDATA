@@ -166,6 +166,7 @@ Layouts persist to `output/dashboards.json`:
 | Symptom | Fix |
 | :--- | :--- |
 | UI unstyled / charts missing | Verify `wwwroot/vendor/**` exists and `App.razor` uses the `vendor/` paths |
+| `sqlite-vec` fails to load | The exception names the resolved path and `ECONDATA_SQLITE_VEC_PATH`; restore `native/sqlite-vec/<rid>/vec0.*` or point the env var at it. `init-db` and `doctor` report this without crashing. |
 | Dashboard resets to defaults | Check write access to `output/`; a corrupt layout is quarantined as `.corrupt-<utc>.bak` and the Builder asks for acknowledgment before autosaving |
 | Job start returns `409` | Another job is running; wait or cancel it on `/runner` |
 | No live logs | Confirm the NLog target is registered via `LoggingSetup.Build`/`AddNLog` in `Program.cs` |

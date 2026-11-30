@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- `VectorStore` validates 768-dimensional vectors before touching SQLite and wraps
+  `sqlite-vec` load failures in `VectorStoreException` naming the resolved path and
+  `ECONDATA_SQLITE_VEC_PATH`; `init-db`/`doctor` still continue with a warning.
 - LLM requests now send a configurable `max_tokens` (`LLM_MAX_TOKENS`, default 1024) and
   retrieved context is capped by `RAG_CONTEXT_MAX_CHARS` (default 12000), so prompts and
   output cost are bounded.

@@ -1,5 +1,6 @@
 using System.Globalization;
 using EconData.Core.Ai;
+using EconData.Core.Catalog;
 using EconData.Core.Cli;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
@@ -234,7 +235,7 @@ public sealed class DiagnosticsService
             var ver = Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture);
             checks.Add(new CheckResult("vector", Diagnosis.Pass, $"sqlite-vec {ver}"));
         }
-        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or SqliteException or InvalidOperationException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or SqliteException or InvalidOperationException or VectorStoreException)
         {
             checks.Add(new CheckResult("vector", Diagnosis.Blocker, $"failed to load {vecPath}: {ex.Message}"));
         }

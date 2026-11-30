@@ -40,7 +40,7 @@ src/EconData.Web/Services/MetricDtos.cs
 
 # Defensive line-level exclusions. Each is a belt-and-braces branch that cannot be
 # reached through the public API; reachable behavior around it is covered.
-src/EconData.Core/Diagnostics/DiagnosticsService.cs:126-129
+src/EconData.Core/Diagnostics/DiagnosticsService.cs:127-130
 src/EconData.Core/Lake/GoldTier.Import.cs:38-42
 src/EconData.Web/Services/JobService.cs:107-108
 src/EconData.Web/Services/JobService.cs:196-198

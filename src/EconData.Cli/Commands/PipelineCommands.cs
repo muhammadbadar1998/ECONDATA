@@ -118,7 +118,7 @@ internal static partial class Program
         {
             new VectorStore(factory, CliPaths.Resolve(root, config.SqliteVecExtensionPath), logger).EnsureVectorTable();
         }
-        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException)
+        catch (Exception ex) when (ex is SqliteException or DllNotFoundException or BadImageFormatException or VectorStoreException)
         {
             logger.Warn("Could not create the sqlite-vec table ({Message}). Run `vectorize` once the extension is available.", ex.Message);
         }
