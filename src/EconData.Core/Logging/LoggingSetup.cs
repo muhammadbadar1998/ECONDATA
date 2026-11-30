@@ -109,12 +109,31 @@ public static class LoggingSetup
 
         if (console)
         {
-            var consoleTarget = new ConsoleTarget("console")
+            if (consoleToStderr)
             {
-                Layout = LogTemplate,
-                StdErr = consoleToStderr,
-            };
-            config.AddRule(minimum, LogLevel.Fatal, consoleTarget);
+                config.AddRule(minimum, LogLevel.Fatal, new ConsoleTarget("console")
+                {
+                    Layout = LogTemplate,
+                    StdErr = true,
+                });
+            }
+            else
+            {
+                if (minimum.Ordinal <= LogLevel.Warn.Ordinal)
+                {
+                    config.AddRule(minimum, LogLevel.Warn, new ConsoleTarget("console-out")
+                    {
+                        Layout = LogTemplate,
+                        StdErr = false,
+                    });
+                }
+
+                config.AddRule(LogLevel.Error, LogLevel.Fatal, new ConsoleTarget("console-err")
+                {
+                    Layout = LogTemplate,
+                    StdErr = true,
+                });
+            }
         }
 
         var factory = new LogFactory { Configuration = config };

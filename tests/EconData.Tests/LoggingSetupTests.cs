@@ -43,6 +43,30 @@ public class LoggingSetupTests
     }
 
     [Fact]
+    public void ConsoleErrorsRouteToStderrAndInfoToStdout()
+    {
+        var outputDir = Path.Combine(Path.GetTempPath(), "econdata-logstream-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outputDir);
+        try
+        {
+            using var host = LoggingSetup.Build(outputDir, LogLevel.Info, "pipeline", console: true);
+            var configuration = Assert.IsType<LoggingConfiguration>(host.Factory.Configuration);
+            var output = Assert.IsType<ConsoleTarget>(configuration.FindTargetByName("console-out"));
+            var error = Assert.IsType<ConsoleTarget>(configuration.FindTargetByName("console-err"));
+            Assert.Equal("False", output.StdErr?.ToString(), ignoreCase: true);
+            Assert.Equal("True", error.StdErr?.ToString(), ignoreCase: true);
+
+            using var chat = LoggingSetup.Build(outputDir, LogLevel.Info, "chat", console: true, consoleToStderr: true);
+            var chatConfig = Assert.IsType<LoggingConfiguration>(chat.Factory.Configuration);
+            Assert.Equal("True", Assert.IsType<ConsoleTarget>(chatConfig.FindTargetByName("console")).StdErr?.ToString(), ignoreCase: true);
+        }
+        finally
+        {
+            Directory.Delete(outputDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void DatedLogAndAsyncQueue_AreBounded()
     {
         var outputDir = Path.Combine(Path.GetTempPath(), "econdata-logbounds-" + Guid.NewGuid().ToString("N"));

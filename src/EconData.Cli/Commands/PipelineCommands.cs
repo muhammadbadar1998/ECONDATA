@@ -73,8 +73,6 @@ internal static partial class Program
         var summary = tiers is null
             ? await runner.RunAsync(metrics, options.Has("db"), cancellationToken: cancellationToken).ConfigureAwait(false)
             : await runner.RunAsync(metrics, options.Has("db"), tiers, cancellationToken: cancellationToken).ConfigureAwait(false);
-        output.WriteLine(
-            $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         if (PipelineStatus.Evaluate(summary) != PipelineRunStatus.Success)
         {
             if (summary.FailedMetrics.Count > 0)
@@ -84,6 +82,9 @@ internal static partial class Program
 
             return 1;
         }
+
+        output.WriteLine(
+            $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         return 0;
     }
 

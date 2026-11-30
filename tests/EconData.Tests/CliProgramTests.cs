@@ -201,6 +201,21 @@ public class CliProgramTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("No valid metric codes", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Extraction complete", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Extract_Failure_PrintsCompletionOnlyOnSuccess()
+    {
+        var exit = await Run(
+            Paths("extract", "--metrics", "gdp_usd", "--db"),
+            out var output,
+            out var error,
+            new CliOverrides(Source: new FailingSource()));
+
+        Assert.Equal(1, exit);
+        Assert.DoesNotContain("Extraction complete", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Failed metrics", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -104,6 +104,8 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- CLI `Error`/`Fatal` logs go to stderr (INFO/WARN stay on stdout), and `extract` prints
+  "Extraction complete" only when the run actually succeeded.
 - Registry seeding reconciles aliases, aggregate memberships, and metric synonyms with the
   JSON catalogs: entries removed from config are deleted in the same transaction, while
   entities/metrics/sources stay append-only to protect observation foreign keys.
