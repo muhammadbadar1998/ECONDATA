@@ -646,3 +646,18 @@
   a cancelled request does not retry or log. Evidence:
   `HttpJsonFetcherTests.CallerCancellation_IsNotRetried` (one handler call,
   `OperationCanceledException`). Commit `655787d`.
+- [2026-11-30] [DECISION] ISS-034 (was `needs-decision`): quarantine an invalid layout to
+  `.corrupt-<utc>.bak`, return the default with a warning, and suppress Builder autosave
+  and Save until the warning is acknowledged.
+- [2026-11-30] [DONE] ISS-034: `DashboardLayoutStore.LoadWithStatus()` reports recovery;
+  the Builder shows the warning plus an Acknowledge button and never autosaves while
+  suppressed. Evidence:
+  `DashboardLayoutStoreTests.Load_CorruptLayout_QuarantinesAndWarns`; Tier 1 mutation
+  (delete instead of backup) failed the test, restored. Commit `d7fb6e8`.
+- [2026-11-30] [DECISION] ISS-035 (was `needs-decision`): allow an empty widget list; the
+  default is only for a missing file.
+- [2026-11-30] [DONE] ISS-035: zero widgets validates and round-trips; the empty-state page
+  autosaves the removal. Evidence:
+  `DashboardLayoutStoreTests.Save_EmptyLayout_RoundTrips`; Tier 1 mutation (re-add the
+  zero-widget rejection) failed the test, restored. `verify-ui.sh` -> 3 passed. Commit
+  `d7fb6e8`.

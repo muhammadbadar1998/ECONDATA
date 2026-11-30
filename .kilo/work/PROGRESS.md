@@ -402,3 +402,20 @@ Branch: `chore/phase2-preflight` from `origin/main` @ `e692547`.
 - Docs-only diff (`.kilo/work/{PLAN,PROGRESS}.md` + the plan file); `git diff --check` clean.
 
 Next: Wave 1.1 `fix/lake-atomicity` (ISS-001, ISS-005).
+
+## Phase 2 — Wave 3.1 `fix/dashboard-recovery` (2026-11-30)
+
+IDs: ISS-034, ISS-035. Branch `fix/audit-remaining` from `origin/main` @ `6ba856a`
+(after PRs #26/#27). Tier: T2.
+
+- Acceptance: corrupt layout warns, preserves a `.corrupt-<utc>.bak`, and does not
+  autosave; removing the last widget saves and reloads as the empty state.
+- Implementation: `DashboardLayoutStore.LoadWithStatus` quarantines and reports recovery;
+  `Validate` allows an empty widget list; Builder suppresses autosave/Save until
+  acknowledged and exposes an Acknowledge action.
+- Tier 1 mutation: deleting instead of backing up failed the quarantine test; re-adding
+  the zero-widget rejection failed the empty-layout test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6452, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`; `bash scripts/verify-ui.sh` -> 3 passed.
+- Commit `d7fb6e8`; docs updated (README, DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.2 `fix/registry-reconcile` (ISS-003).
