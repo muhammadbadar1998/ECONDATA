@@ -82,3 +82,29 @@ Final gates: `verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100% lines/br
 `verify: ok`; `verify-ui.sh` -> 3/3; `check-ledger.sh` -> ok; 3 consecutive full runs green;
 no repo output/log writes. CI run 46328034252: build & test, ledger, Playwright, and
 the non-blocking perf job all pass.
+
+## Kilo tracking + append-only harness (2026-11-30)
+
+Plan: `.kilo/plans/1795999998385-pull-in-tracking-and-append-only-harness.md`. Tier: T1.
+
+Done:
+- Landed `.kilo/plugin/append-only-work.ts` (auto-discovered), `kilo.jsonc` plan-mode
+  permissions, the six-document `.kilo/WORKFLOW.md` union, and the three tracker files.
+- Populated `OPTIMIZATIONS.md` (aggregation/vector perf, test polling, deferred P2-14/15),
+  `SIMPLIFICATIONS.md` (landed kernel/analytics/coverage/schema/page-loopback work;
+  remaining Web endpoint split), and `ABSTRACTIONS.md` (extracted boundaries; proposed
+  endpoint modules).
+
+Observed:
+- Bun policy harness -> `plugin policy: ok`.
+- `git diff --check` -> clean; `git status --short` -> clean.
+- CI: build & test, verification ledger, and browser tests green (`<CI-run-URLs>`).
+- PR: `<PR-URL>`.
+
+Next: review/merge the Draft PR; then pick up the recorded open items in priority order
+(aggregation index/CTE, vector timing, Web endpoint split).
+
+- [2026-11-30] [DONE] CI observed on PR #11 (run 46333055498): build & test (coverage)
+  1m51s, verification ledger 4s, browser tests (playwright) 1m34s all green; non-blocking
+  perf report 35s green. PR URL: https://github.com/muhammadbadar1998/ECONDATA/pull/11
+  (left in Draft for review, not merged).

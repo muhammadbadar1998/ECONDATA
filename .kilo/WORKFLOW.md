@@ -50,8 +50,8 @@ Keep provider prompt caches warm so long sessions stay cheap and consistent.
   dumps ahead of them.
 - Reference files and symbols by path instead of re-pasting their contents; re-read via tools
   only what changed.
-- Keep the working documents (`PROGRESS.md`, `ISSUES.md`, the active plan) short and append
-  to the bottom — churn at the top of the context invalidates the cache.
+- Keep the working documents (`PLAN.md`, `PROGRESS.md`, `ISSUES.md`, `OPTIMIZATIONS.md`, `SIMPLIFICATIONS.md`, `ABSTRACTIONS.md`) short and append
+  to the bottom — never delete or rewrite prior entries, as churn at the top of the context invalidates the cache.
 - Do not rewrite or reorder previously-sent sections mid-session. Amendment, not rewrite.
 - Start a fresh session per phase when the loop changes tier or when the prior conversation
   is only background; the working documents carry the state instead of the transcript.
@@ -72,24 +72,29 @@ Every T2 or T3 plan MUST include, before it is considered approved:
 
 ## Persistent Working Documents (Multi-Step T2 / T3 Tasks)
 
-Three files are the compact source of truth for multi-step or multi-session work. All live in
+Six append-only files are the compact source of truth for multi-step or multi-session work. All live in
 `.kilo/work/` and are committed with the repo, as are phase plans in `.kilo/plans/`. (Skip
 `.kilo/work/` updates on single-shot T1 mechanical edits.)
 
 | File | Purpose | Updated |
 |---|---|---|
-| `.kilo/work/PLAN.md` | Active plan: requirements, architecture, tests, UAT criteria, tier | Step 0; amended when scope is approved |
+| `.kilo/work/PLAN.md` | Active plan: requirements, architecture, tests, UAT criteria, tier | Step 0; amended by appending when scope is approved |
 | `.kilo/work/PROGRESS.md` | Execution progress: phase, checklist, current step, next action | Phase boundaries and blockers |
 | `.kilo/work/ISSUES.md` | Issue tracker: blockers, discovered bugs, follow-ups, broken links | Whenever an issue appears or closes |
+| `.kilo/work/OPTIMIZATIONS.md` | Performance, query/token savings, memory/latency wins & candidates | Phase 3 (Shrink) or whenever a bottleneck is spotted |
+| `.kilo/work/SIMPLIFICATIONS.md` | Dead code removed, flattened flows, unnecessary helpers to cut | Phase 3 (Shrink) or during refactoring |
+| `.kilo/work/ABSTRACTIONS.md` | Reusable interfaces, shared contracts, boundaries extracted or proposed | Step 0 (Plan) and Phase 3 (Shrink) |
 
 Rules:
 
+- **Strictly append-only.** Never delete, truncate, or overwrite existing entries in any `.kilo/work/*.md` file. When closing, resolving, or superseding an item, append a new dated bullet referencing it (e.g., `- [YYYY-MM-DD] [DONE] ...`) rather than removing prior text.
+- **Enforced by the append-only plugin.** `.kilo/plugin/append-only-work.ts` auto-loads; it blocks `write` over an existing `.kilo/work/*.md` and destructive shell edits (`rm`, `mv`, `sed -i`, redirection) against that directory. Use `edit` with the existing text kept as `oldString`; record corrections as a new dated bullet.
 - **Resume from the docs, not the repo.** New session: read `PROGRESS.md`, then `ISSUES.md`,
   then only the files named as the current step's targets.
 - **Checkpoint before major edits.** Record the active phase and target files in `PROGRESS.md` before starting implementation so an interrupted session can resume cleanly.
 - **Be terse.** Bullet points, file paths, decisions, commit SHAs. No narration, no diffs.
-- **Archive on completion.** When a plan ships, move its summary to the bottom of `PLAN.md`
-  under "Done" and reset `PROGRESS.md` for the next task.
+- **Archive on completion.** When a plan ships, append its completion summary to the bottom of `PLAN.md`
+  under `## Done` and append a reset marker to `PROGRESS.md` for the next task.
 - One active plan per worktree. Parallel work uses separate worktrees, each with its own
   `.kilo/work/`.
 
@@ -127,6 +132,7 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
 
 - Re-read the full diff and reduce complexity and footprint: delete dead code, collapse
   unnecessary helpers, drop speculative options, and remove duplicated logic while keeping identifiers and pipeline stages clear and readable.
+- Append any non-trivial simplifications, performance wins, or reusable boundaries discovered during shrinking to `.kilo/work/SIMPLIFICATIONS.md`, `OPTIMIZATIONS.md`, or `ABSTRACTIONS.md`.
 - Re-run tests after shrinking; behavior must not change.
 
 ### 4. Verify
@@ -158,5 +164,5 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
   `verification ledger`, and `browser tests (playwright)` — and `main` is protected until
   all three are green. Confirm with `gh pr checks <n>` before calling the Draft PR ready
   for review; details and the branch-protection command are in `docs/CI.md`.
-- Summarize in `PROGRESS.md`/`ISSUES.md` (for T2/T3): what changed, UAT results, tier used, commit SHA, and Draft PR URL.
+- Append final summary in `.kilo/work/PROGRESS.md` (and `ISSUES.md` / `OPTIMIZATIONS.md` / `SIMPLIFICATIONS.md` / `ABSTRACTIONS.md` if applicable): what changed, UAT results, tier used, commit SHA, and Draft PR URL.
 - Report back

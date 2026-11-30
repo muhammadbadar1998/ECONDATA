@@ -41,3 +41,9 @@ re-architecture.
 ## Done (archive)
 
 - UI performance P0/P1, coverage hardening, sprint close-out (previous branches).
+
+## Done (2026-11-30)
+
+- Kilo tracking docs + append-only harness landed (T1). Open perf and simplification
+  items recorded in
+  `.kilo/work/{OPTIMIZATIONS,SIMPLIFICATIONS,ABSTRACTIONS}.md`.

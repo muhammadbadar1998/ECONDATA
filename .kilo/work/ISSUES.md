@@ -25,3 +25,9 @@
 - Tests wrote repo `output/`/`logs/`: Playwright's real host and the in-process hosts now point
   at a temp `OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR`.
 - Global SQLite pool clears: removed; tests use unique temp paths.
+
+## Cross-references
+
+- [2026-11-30] The Open items above (aggregation perf, vector perf) and the bounded
+  `Task.Delay` notes are tracked with next actions in `.kilo/work/OPTIMIZATIONS.md`;
+  keep the two in sync and append rather than rewrite.
