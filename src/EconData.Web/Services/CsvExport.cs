@@ -10,14 +10,16 @@ public static class CsvExport
 
     private static readonly char[] SpecialChars = { ',', '"', '\r', '\n' };
 
-    public static async Task WriteAsync(TextWriter writer, IReadOnlyList<SeriesPoint> points)
+    public static async Task WriteAsync(TextWriter writer, IReadOnlyList<SeriesPoint> points, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(points);
 
+        cancellationToken.ThrowIfCancellationRequested();
         await writer.WriteLineAsync(Header).ConfigureAwait(false);
         foreach (var point in points)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var line = string.Join(
                 ',',
                 Field(point.EntityCode),

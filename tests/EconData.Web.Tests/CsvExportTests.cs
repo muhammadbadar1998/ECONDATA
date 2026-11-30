@@ -50,6 +50,17 @@ public class CsvExportTests : IClassFixture<WebAppFixture>
     }
 
     [Fact]
+    public async Task WriteAsync_PreCancelledToken_Throws()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var points = new[] { new SeriesPoint("USA", "gdp_usd", "2024", 1, "USD", "2024", "raw") };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CsvExport.WriteAsync(new StringWriter(), points, cancellation.Token));
+    }
+
+    [Fact]
     public async Task Export_ReturnsStreamedCsv()
     {
         var response = await _client.GetAsync("/api/series/export?entity=USA&metric=gdp_usd");

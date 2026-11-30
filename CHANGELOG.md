@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- `POST /api/jobs` now returns a resolvable `Location` (`/api/jobs/current`), read/export
+  endpoints pass `RequestAborted` into the read model, and CSV export checks cancellation
+  per row. The API source-gen context now covers correlation lists and log arrays.
 - CSV exports quote fields containing CR/LF and neutralize formula-leading text
   (`=`, `+`, `-`, `@`) with a leading apostrophe, while numeric values stay numeric.
 - Web job logs are no longer attributed to a finished job: `InMemoryLogSink.EndJob` clears

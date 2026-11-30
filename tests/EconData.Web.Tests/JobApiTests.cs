@@ -48,6 +48,23 @@ public class JobApiTests : IClassFixture<JobsWebAppFixture>
     }
 
     [Fact]
+    public async Task AcceptedLocation_ResolvesToCurrentJob()
+    {
+        _fixture.Executor.Behavior = FakeBehavior.Succeed;
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", new JobRequest(JobKind.Check, null, true, false));
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var location = response.Headers.Location;
+        Assert.NotNull(location);
+        var followed = await _client.GetAsync(location);
+        Assert.Equal(HttpStatusCode.OK, followed.StatusCode);
+        var accepted = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var current = await followed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(accepted.GetProperty("job_id").GetString(), current.GetProperty("job_id").GetString());
+    }
+
+    [Fact]
     public async Task PostJob_UnknownKind_ReturnsBadRequest()
     {
         var response = await _client.PostAsJsonAsync("/api/jobs", new JobRequest((JobKind)999, null, true, false));
