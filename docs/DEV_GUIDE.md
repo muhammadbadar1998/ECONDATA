@@ -179,8 +179,35 @@ Layouts persist to `output/dashboards.json`:
 | Web tests hang on a job | Use `FakeJobExecutor` and always release/cancel blocked runs |
 
 The integration tests are hermetic: they run against a temporary SQLite file,
-including a real `sqlite-vec` kNN round-trip. `LiveChatIntegrationTests` (if run)
-additionally needs Ollama; the offline unit tests use a deterministic fake embedder.
+including a real `sqlite-vec` kNN round-trip. The offline unit tests use a deterministic
+fake embedder; no Ollama is needed for the default `dotnet test` run.
+
+### Chat evals (golden answers)
+
+`tests/EconData.Web.Tests/ChatEvals` runs the real chat stack (Ollama embedder,
+`sqlite-vec`, vectorizer, RAG answerer, LLM, orchestrator, `ChatAnswerService`) against a
+temporary database seeded by the real pipeline with a pinned 4-country x 4-metric x 5-year
+universe. It is opt-in and skipped unless `ECONDATA_CHAT_EVALS=1`.
+
+Prerequisites: a running Ollama with `nomic-embed-text` and a chat model
+(`ollama pull <model>`), plus `LLM_MODEL`/`OLLAMA_HOST` if not using defaults.
+
+```bash
+# One live run: 8 random, category-stratified cases; prints the seed.
+ECONDATA_CHAT_EVALS=1 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"
+
+# Reproduce a run, run the whole pool, or change the sample size.
+ECONDATA_CHAT_EVALS=1 ECONDATA_CHAT_EVAL_SEED=12345 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"
+ECONDATA_CHAT_EVALS=1 ECONDATA_CHAT_EVAL_ALL=1 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"
+ECONDATA_CHAT_EVALS=1 ECONDATA_CHAT_EVAL_SAMPLE=4 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"
+```
+
+Assertions are deterministic (`tests/EconData.Web.Tests/ChatEvals/cases.json`): numeric values
+match after commas, percent signs, and k/thousand/million/billion/trillion suffixes; phrase,
+ordering, tool, and source expectations are checked directly. A failing case is a product
+finding, not a prompt-tuning opportunity. The case-pool, sampler, and assertion helpers have
+regular CI tests and run without Ollama.
+
 
 ## Configuration
 

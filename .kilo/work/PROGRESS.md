@@ -817,3 +817,22 @@ Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
   restored composer passes.
 - Observed: build 0 warnings; Web tests 179 passed; `scripts/verify-ui.sh` 6/6; format clean.
 
+## Phase 2 — `test/chat-golden-evals` (2026-11-30)
+
+Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
+
+- Added `tests/EconData.Web.Tests/ChatEvals`: `ChatEvalFactAttribute`, `ChatEvalCase` +
+  loader/validator, seeded stratified `ChatEvalSampler`, `ChatEvalAssertions`,
+  `ChatEvalFixture` (real pipeline seed + Ollama/sqlite-vec/vectorizer/RAG/LLM/
+  `ChatAnswerService`), `ChatEvalSeededSource`, live `ChatEvalTests`, and CI-only case/
+  sampler/assertion tests.
+- Fixture config: 4 metrics, USA/DEU/FRA/JPN, 22 cases across latest/series/compare/rank/
+  list/subjective/refusal.
+- Tier 1 mutation: removing comma normalization failed 3 `ChatEvalAssertionsTests`;
+  restored -> 8/8 pass.
+- Observed: build 0 warnings; `--filter FullyQualifiedName~ChatEval` -> 14 passed,
+  1 live test skipped (no `ECONDATA_CHAT_EVALS`).
+- Live eval run: **un-runnable in this environment** — no `ollama` binary and nothing
+  listening on `127.0.0.1:11434`.
+- Combined Phase 1 + Phase 2 into PR #30 per user request; docs and CHANGELOG updated.
+

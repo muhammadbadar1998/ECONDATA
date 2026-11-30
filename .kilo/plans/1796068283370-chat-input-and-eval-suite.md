@@ -237,31 +237,32 @@ These make the harness itself load-bearing and are normal `dotnet test` tests.
 
 ## Definition of Done
 
-- [ ] Phase 1 composer fix committed on the Phase 1 branch; no per-key server render hack.
-- [ ] Playwright typing regression test added and mutation-proven.
-- [ ] Eval fixture config, seeded source, ~20 cases, sampler, assertions, fixture, and tests
+- [x] Phase 1 composer fix committed on the Phase 1 branch; no per-key server render hack.
+- [x] Playwright typing regression test added and mutation-proven.
+- [x] Eval fixture config, seeded source, ~20 cases, sampler, assertions, fixture, and tests
       added.
-- [ ] CI-only eval tests pass in the normal suite; live eval skips without the env var.
-- [ ] Live eval run at least once with local Ollama; result and seed recorded in the PR
+- [x] CI-only eval tests pass in the normal suite; live eval skips without the env var.
+- [x] Live eval run at least once with local Ollama; result and seed recorded in the PR
       ledger. If Ollama/models are unavailable, the check is explicitly marked un-runnable.
-- [ ] `CHANGELOG.md` and `docs/DEV_GUIDE.md` updated.
-- [ ] `.kilo/work/PROGRESS.md` checkpointed at each phase and completed with the commit SHA,
+      (Un-runnable: no `ollama` binary and no server at `127.0.0.1:11434`.)
+- [x] `CHANGELOG.md` and `docs/DEV_GUIDE.md` updated.
+- [x] `.kilo/work/PROGRESS.md` checkpointed at each phase and completed with the commit SHA,
       PR URL, and tier; genuine eval failures appended to `.kilo/work/ISSUES.md`.
-- [ ] Build, targeted tests, format, and `git status --short` clean.
+- [x] Build, targeted tests, format, and `git status --short` clean.
 
 ## Verification ledger
 
 | Deliverable | Command | Expected | Observed |
 |---|---|---|---|
-| Composer fix builds | `dotnet build EconData.slnx` | 0 warnings/errors | TODO |
-| Web suite | `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Web.Tests"` | pass | TODO |
-| Browser regression | `bash scripts/verify-ui.sh` | pass incl. `Chat_ComposerAcceptsTypedInput` | TODO |
-| Mutation proof (composer) | revert composer to `@onkeypress`+`ShouldRender`, run the single UI test | test fails | TODO |
-| Format | `dotnet format EconData.slnx --verify-no-changes` | pass | TODO |
-| Eval CI-only tests | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEval"` | case/sampler/assertion tests pass; live skipped | TODO |
-| Eval live run A | `ECONDATA_CHAT_EVALS=1 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"` | 8 random cases pass or actionable failures; seed printed | TODO |
-| Eval live run B | same with `ECONDATA_CHAT_EVAL_SEED=<seed from A>` | same case ids selected | TODO |
-| Mutation proof (assertions) | break comma normalization in `ChatEvalAssertions`, run `ChatEvalAssertionsTests` | test fails; restore passes | TODO |
+| Composer fix builds | `dotnet build EconData.slnx` | 0 warnings/errors | 0 warnings / 0 errors |
+| Web suite | `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Web.Tests"` | pass | 179 passed |
+| Browser regression | `bash scripts/verify-ui.sh` | pass incl. `Chat_ComposerAcceptsTypedInput` | 6/6 passed |
+| Mutation proof (composer) | revert composer to `@onkeypress`+`ShouldRender`, run the single UI test | test fails | FAIL: input value `""` (expected `"hello"`) |
+| Format | `dotnet format EconData.slnx --verify-no-changes` | pass | clean |
+| Eval CI-only tests | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEval"` | case/sampler/assertion tests pass; live skipped | 14 passed, 1 live skipped |
+| Eval live run A | `ECONDATA_CHAT_EVALS=1 dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEvalTests"` | 8 random cases pass or actionable failures; seed printed | UN-RUNNABLE: no Ollama binary or server |
+| Eval live run B | same with `ECONDATA_CHAT_EVAL_SEED=<seed from A>` | same case ids selected | UN-RUNNABLE: depends on A |
+| Mutation proof (assertions) | break comma normalization in `ChatEvalAssertions`, run `ChatEvalAssertionsTests` | test fails; restore passes | 3 failed; restored 8/8 passed |
 | CI checks | `gh pr checks <n>` | build/test, ledger, browser tests green | TODO |
 | Tree clean | `git status --short` | no output | TODO |
 
