@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Removed
+- Dropped seven redundant SQLite indexes whose columns duplicate UNIQUE-constraint
+  prefixes, reducing write amplification on the observation upsert path; query plans and
+  fresh/migrated schema parity tests are unchanged.
 - Removed the unused `v_dated_execution_snapshot` view from both schemas; the remaining
   latest-per-series rule is guarded by a raw/derived tie equivalence test against
   `v_latest_metrics_snapshot`.

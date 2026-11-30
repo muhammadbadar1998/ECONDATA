@@ -10,6 +10,15 @@ PRAGMA foreign_keys = ON;
 
 BEGIN;
 
+-- Drop prefix duplicates of UNIQUE constraints (write amplification only).
+DROP INDEX IF EXISTS idx_dbe_entities_code;
+DROP INDEX IF EXISTS idx_dbe_entity_aliases_provider;
+DROP INDEX IF EXISTS idx_dbe_metrics_code;
+DROP INDEX IF EXISTS idx_dbe_sources_provider;
+DROP INDEX IF EXISTS idx_dbe_entity_membership_aggregate;
+DROP INDEX IF EXISTS idx_dbe_observations_metric;
+DROP INDEX IF EXISTS idx_dbe_embeddings_key;
+
 -- dbe_schema_meta: schema generation and one-time migration bookkeeping.
 CREATE TABLE IF NOT EXISTS dbe_schema_meta (
     key TEXT PRIMARY KEY,
@@ -31,7 +40,6 @@ CREATE TABLE IF NOT EXISTS dbe_entities (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_entities_code ON dbe_entities(entity_code);
 CREATE INDEX IF NOT EXISTS idx_dbe_entities_type ON dbe_entities(entity_type);
 CREATE INDEX IF NOT EXISTS idx_dbe_entities_active ON dbe_entities(is_active);
 
@@ -45,7 +53,6 @@ CREATE TABLE IF NOT EXISTS dbe_entity_aliases (
     UNIQUE (provider, provider_code)
 );
 CREATE INDEX IF NOT EXISTS idx_dbe_entity_aliases_entity ON dbe_entity_aliases(entity_id);
-CREATE INDEX IF NOT EXISTS idx_dbe_entity_aliases_provider ON dbe_entity_aliases(provider);
 
 -- dbe_metrics: metadata registry for economic indicators
 CREATE TABLE IF NOT EXISTS dbe_metrics (
@@ -62,7 +69,6 @@ CREATE TABLE IF NOT EXISTS dbe_metrics (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_metrics_code ON dbe_metrics(metric_code);
 CREATE INDEX IF NOT EXISTS idx_dbe_metrics_category ON dbe_metrics(category);
 CREATE INDEX IF NOT EXISTS idx_dbe_metrics_frequency ON dbe_metrics(frequency);
 
@@ -88,7 +94,6 @@ CREATE TABLE IF NOT EXISTS dbe_sources (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     UNIQUE (provider, dataset, indicator_code)
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_sources_provider ON dbe_sources(provider);
 CREATE INDEX IF NOT EXISTS idx_dbe_sources_dataset ON dbe_sources(dataset);
 
 -- dbe_entity_membership: aggregate -> constituent entity relationships
@@ -101,7 +106,6 @@ CREATE TABLE IF NOT EXISTS dbe_entity_membership (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     UNIQUE (aggregate_entity_id, member_entity_id, start_date)
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_entity_membership_aggregate ON dbe_entity_membership(aggregate_entity_id);
 
 -- dbe_observations: time-series core (typed ranges)
 CREATE TABLE IF NOT EXISTS dbe_observations (
@@ -119,7 +123,6 @@ CREATE TABLE IF NOT EXISTS dbe_observations (
     UNIQUE (metric_id, entity_id, start_date, end_date),
     CHECK (start_date <= end_date)
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_observations_metric ON dbe_observations(metric_id);
 CREATE INDEX IF NOT EXISTS idx_dbe_observations_entity ON dbe_observations(entity_id);
 CREATE INDEX IF NOT EXISTS idx_dbe_observations_dates ON dbe_observations(start_date, end_date);
 CREATE INDEX IF NOT EXISTS idx_dbe_observations_extracted ON dbe_observations(extracted_at);
@@ -153,7 +156,6 @@ CREATE TABLE IF NOT EXISTS dbe_embeddings (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     UNIQUE (doc_key, doc_type)
 );
-CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_key ON dbe_embeddings(doc_key, doc_type);
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_hash ON dbe_embeddings(doc_hash);
 CREATE INDEX IF NOT EXISTS idx_dbe_embeddings_model ON dbe_embeddings(embedding_model);
 

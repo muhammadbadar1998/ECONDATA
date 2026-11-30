@@ -259,10 +259,8 @@ public class SchemaParityTests : IDisposable
             SELECT name FROM sqlite_master
             WHERE type = 'index'
               AND name IN (
-                'idx_dbe_observations_metric',
                 'idx_dbe_observations_entity',
-                'idx_dbe_observations_dates',
-                'idx_dbe_entity_membership_aggregate')
+                'idx_dbe_observations_dates')
             ORDER BY name
             """;
         using var reader = command.ExecuteReader();
@@ -275,11 +273,39 @@ public class SchemaParityTests : IDisposable
         Assert.Equal(
             new[]
             {
-                "idx_dbe_entity_membership_aggregate",
                 "idx_dbe_observations_dates",
                 "idx_dbe_observations_entity",
-                "idx_dbe_observations_metric",
             },
             indexes);
+    }
+
+    [Fact]
+    public void RedundantPrefixIndexesAreAbsent()
+    {
+        var factory = new SqliteConnectionFactory(_store.DatabasePath);
+        Assert.True(new SchemaInitializer(factory, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql")));
+
+        using var connection = factory.OpenReadOnly();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT name FROM sqlite_master
+            WHERE type = 'index'
+              AND name IN (
+                'idx_dbe_entities_code',
+                'idx_dbe_entity_aliases_provider',
+                'idx_dbe_metrics_code',
+                'idx_dbe_sources_provider',
+                'idx_dbe_entity_membership_aggregate',
+                'idx_dbe_observations_metric',
+                'idx_dbe_embeddings_key')
+            """;
+        using var reader = command.ExecuteReader();
+        var found = new List<string>();
+        while (reader.Read())
+        {
+            found.Add(reader.GetString(0));
+        }
+
+        Assert.Empty(found);
     }
 }

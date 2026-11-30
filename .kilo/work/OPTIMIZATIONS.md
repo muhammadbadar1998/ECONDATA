@@ -94,3 +94,10 @@ cold query timings and plans via `python3` `sqlite3` on the same 1M-row file.
   default. Cold and warm runs recorded above.
 - [DEFERRED] Aggregation-target and vector-document perf items need a dedicated benchmark;
   no code change is claimed without numbers.
+
+- [DONE] OPT-004: dropped seven prefix-duplicate indexes (`entities_code`,
+  `entity_aliases_provider`, `metrics_code`, `sources_provider`,
+  `entity_membership_aggregate`, `observations_metric`, `embeddings_key`); UNIQUE
+  constraints cover them. Schema DDL drops them on existing DBs, the migration no longer
+  recreates them, `SchemaParityTests.RedundantPrefixIndexesAreAbsent` guards it, and the
+  snapshot/entity plan tests are unchanged. Commit `6737c4d` follow-up.

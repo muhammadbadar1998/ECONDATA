@@ -123,7 +123,6 @@ public sealed class SchemaInitializer
             """,
             "DROP TABLE dbe_entities;",
             "ALTER TABLE dbe_entities_new RENAME TO dbe_entities;",
-            "CREATE INDEX IF NOT EXISTS idx_dbe_entities_code ON dbe_entities(entity_code);",
             "CREATE INDEX IF NOT EXISTS idx_dbe_entities_type ON dbe_entities(entity_type);",
             "CREATE INDEX IF NOT EXISTS idx_dbe_entities_active ON dbe_entities(is_active);",
             """
@@ -151,7 +150,6 @@ public sealed class SchemaInitializer
             """,
             "DROP TABLE dbe_metrics;",
             "ALTER TABLE dbe_metrics_new RENAME TO dbe_metrics;",
-            "CREATE INDEX IF NOT EXISTS idx_dbe_metrics_code ON dbe_metrics(metric_code);",
             "CREATE INDEX IF NOT EXISTS idx_dbe_metrics_category ON dbe_metrics(category);",
             "CREATE INDEX IF NOT EXISTS idx_dbe_metrics_frequency ON dbe_metrics(frequency);",
         };
