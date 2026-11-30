@@ -9,6 +9,21 @@
   // "model": "deepseek/deepseek-v4.1-flash",
   // "small_model": "deepseek/deepseek-v4.1-flash",
   "agent": {
+    "plan": {
+      "permission": {
+        "read": {
+          "*": "allow",
+          "*.env*": "deny",
+          "**/*secrets*": "deny"
+        },
+        "edit": {
+          "*": "deny",
+          ".kilo/work/*.md": "allow",
+          ".kilo/plans/*.md": "allow"
+        },
+        "bash": "deny"
+      }
+    },
     "code": {
       "steps": 30,
       "permission": {
@@ -24,6 +39,7 @@
           "AGENTS.md": "ask",
           "kilo.jsonc": "ask",
           ".kilo/WORKFLOW.md": "ask",
+          ".kilo/plugin/**": "ask",
           "*.env*": "deny",
           "*.db": "deny",
           "*.sqlite": "deny",
