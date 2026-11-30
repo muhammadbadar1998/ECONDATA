@@ -894,3 +894,11 @@
 - [2026-11-30] [DONE] ISS-056: `LoggingSetup` bounds the dated `FileTarget` and the
   `AsyncTargetWrapper`. Evidence: `LoggingSetupTests.DatedLogAndAsyncQueue_AreBounded`;
   Tier 1 mutation (drop the archive limit) failed, restored. Commit `e549bdb`.
+
+- [2026-11-30] [DECISION] ISS-006 (was `needs-decision`): add
+  `PipelineOutcome.PartiallySucceeded` for a gold failure after SQLite committed, carrying
+  the SQLite row count and gold error; run status becomes `PARTIAL`.
+- [2026-11-30] [DONE] ISS-006: gold upsert is isolated in its own catch; partial outcomes
+  count as failures for status/failed-metric reporting without losing committed SQLite
+  rows. Evidence: `PipelineRunnerTests.PartialOutcome_ReportsCommittedRowsAndPartialStatus`;
+  Tier 1 mutation (partial not treated as failed) failed, restored. Commit `914fd17`.

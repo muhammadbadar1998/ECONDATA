@@ -757,3 +757,13 @@ IDs: ISS-056 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
 - Tier 1 mutation: dropping the archive limit failed the config test.
 - Observed: 552 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `e549bdb`.
+
+## Phase 2 — Wave 5.11 `fix/cross-store-outcome` (2026-11-30)
+
+IDs: ISS-006 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Gold upsert has its own guarded failure path; `PartiallySucceeded` reports committed
+  SQLite rows + gold error; run status is `PARTIAL`.
+- Tier 1 mutation: dropping partial from `FailedMetrics` failed the status test.
+- Observed: 553 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `914fd17`.
