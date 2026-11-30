@@ -80,4 +80,4 @@
   (restore old ordering) failed. Commit `e5eb6ba`.
 
 - [DONE] SIM-003: SQLite and gold observation upserts share `ObservationWrite` for
-  auto-registered entity rows and observation row/timestamp formatting. Commit `TBD`.
+  auto-registered entity rows and observation row/timestamp formatting. Commit `4ae4ef4`.
