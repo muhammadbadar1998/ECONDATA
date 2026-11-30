@@ -574,3 +574,10 @@
   source, cancel mid-extract, exit 130, no `.parquet`/`.tmp-*` in silver); Tier 1 mutation
   (return 0 instead of 130) failed the test, restored. Commit `c6a360e` (stacked on
   ISS-024).
+- [2026-11-30] [DECISION] ISS-026 (was `needs-decision`): reject the flag with exit code 2
+  on commands that do not implement preview; keep it on `lake import-from-sqlite`.
+- [2026-11-30] [DONE] ISS-026: `extract --dry-run` now exits 2 before loading the catalog or
+  touching SQLite/lake. Evidence:
+  `CliProgramTests.ExtractDryRun_IsRejectedWithoutSideEffects` (exit 2, no DB, no
+  parquet); Tier 1 mutation (remove the guard) failed the test, restored. Commit
+  `04ec66c` (stacked on ISS-025).
