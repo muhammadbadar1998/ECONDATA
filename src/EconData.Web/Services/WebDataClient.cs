@@ -83,6 +83,8 @@ public sealed class WebDataClient
 
     public DashboardLayout LoadLayout() => _layouts.Load();
 
+    public DashboardLayoutLoadResult LoadLayoutWithStatus() => _layouts.LoadWithStatus();
+
     public async Task<string?> SaveLayoutAsync(DashboardLayout? layout)
     {
         var error = DashboardLayoutStore.Validate(layout);

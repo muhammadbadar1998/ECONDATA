@@ -138,8 +138,12 @@ Layouts persist to `output/dashboards.json`:
 - Types: `series`, `coverage`, `snapshot`, `runs`; grid is 12 columns.
 - Validation: `x` 0–11, `y` 0–1000, `w`/`h` 1–12, ≤ 24 widgets, unique ids
   (≤ 64 chars), title ≤ 120, config strings ≤ 64.
-- `DashboardLayoutStore.Load()` falls back to the four-widget default on missing,
-  corrupt, or invalid files. `SaveAsync` validates and writes atomically.
+- `DashboardLayoutStore.LoadWithStatus()` quarantines a corrupt or invalid file to
+  `.corrupt-<utc>.bak`, returns the four-widget default with a warning, and the Builder
+  suppresses autosave until the warning is acknowledged. `Load()` returns the layout only.
+- A missing file returns the default; a saved empty widget list is valid and round-trips
+  (removing the last widget is saveable and reloads as the empty state).
+  `SaveAsync` validates and writes atomically.
 - Endpoints: `GET|PUT /api/dashboard/layout`. See README for the full API table.
 - `wwwroot/js/dashboard.js` (ES module) owns GridStack/ECharts instances:
   `initGrid`, `renderCharts`, `resizeCharts`, `disposeChart`, `dispose`.
@@ -158,7 +162,7 @@ Layouts persist to `output/dashboards.json`:
 | Symptom | Fix |
 | :--- | :--- |
 | UI unstyled / charts missing | Verify `wwwroot/vendor/**` exists and `App.razor` uses the `vendor/` paths |
-| Dashboard resets to defaults | Check write access to `output/`; invalid/corrupt JSON intentionally falls back |
+| Dashboard resets to defaults | Check write access to `output/`; a corrupt layout is quarantined as `.corrupt-<utc>.bak` and the Builder asks for acknowledgment before autosaving |
 | Job start returns `409` | Another job is running; wait or cancel it on `/runner` |
 | No live logs | Confirm the NLog target is registered via `LoggingSetup.Build`/`AddNLog` in `Program.cs` |
 | Web tests hang on a job | Use `FakeJobExecutor` and always release/cancel blocked runs |

@@ -310,7 +310,7 @@ dotnet run --project src/EconData.Web
 | `/entities` | Searchable entity registry |
 | `/runs` | Pipeline run history, including which tiers each run wrote |
 | `/lake` | Bronze/silver/gold state: rows, files, size, newest, gold tables |
-| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` |
+| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` (empty layouts allowed; corrupt files are quarantined to `.corrupt-<utc>.bak`) |
 
 The app is localhost-only, single-user, and runs one pipeline job at a time.
 Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.

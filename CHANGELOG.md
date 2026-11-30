@@ -96,6 +96,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- The dashboard builder no longer silently overwrites a corrupt layout: invalid
+  JSON/IO/validation is renamed to `.corrupt-<utc>.bak`, the page shows a warning, and
+  autosave is paused until acknowledged. Removing the last widget is now saveable and
+  reloads as the empty state.
 - Entity membership references are validated on load: every aggregate and member must be
   a declared entity. Removed the stray `CL` from CPTPP (Chile is `CHL`, already present),
   so all 95 membership pairs now resolve instead of one being silently dropped.

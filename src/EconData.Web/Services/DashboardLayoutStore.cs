@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace EconData.Web.Services;
@@ -29,21 +30,52 @@ public sealed class DashboardLayoutStore
 
     public string FilePath { get; }
 
-    public DashboardLayout Load()
+    public DashboardLayout Load() => LoadWithStatus().Layout;
+
+    /// <summary>
+    /// Loads the layout. A corrupt or unreadable file is quarantined to
+    /// <c>.corrupt-&lt;utc&gt;.bak</c> and the default layout is returned with a warning;
+    /// callers should suppress autosave until the warning is acknowledged.
+    /// </summary>
+    public DashboardLayoutLoadResult LoadWithStatus()
     {
         try
         {
             if (!File.Exists(FilePath))
             {
-                return DefaultLayout();
+                return new DashboardLayoutLoadResult(DefaultLayout(), null, null);
             }
 
             var layout = JsonSerializer.Deserialize<DashboardLayout>(File.ReadAllText(FilePath), JsonOptions);
-            return Validate(layout) is null ? layout! : DefaultLayout();
+            var error = Validate(layout);
+            return error is null
+                ? new DashboardLayoutLoadResult(layout!, null, null)
+                : Recover(error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return DefaultLayout();
+            return Recover(ex.Message);
+        }
+    }
+
+    private DashboardLayoutLoadResult Recover(string reason)
+    {
+        var backup = FilePath + ".corrupt-" +
+            DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + ".bak";
+        try
+        {
+            File.Move(FilePath, backup, overwrite: true);
+            return new DashboardLayoutLoadResult(
+                DefaultLayout(),
+                $"The dashboard layout was invalid ({reason}). A backup was saved to {backup}; autosave is paused until you acknowledge.",
+                backup);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new DashboardLayoutLoadResult(
+                DefaultLayout(),
+                $"The dashboard layout was invalid ({reason}) and could not be backed up ({ex.Message}); autosave is paused until you acknowledge.",
+                null);
         }
     }
 
@@ -87,9 +119,9 @@ public sealed class DashboardLayoutStore
             return $"Unsupported layout version: {layout.Version}.";
         }
 
-        if (layout.Widgets is null || layout.Widgets.Count == 0)
+        if (layout.Widgets is null)
         {
-            return "At least one widget is required.";
+            return "Widgets are required.";
         }
 
         if (layout.Widgets.Count > MaxWidgets)

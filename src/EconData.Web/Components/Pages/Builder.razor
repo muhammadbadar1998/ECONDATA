@@ -18,7 +18,7 @@
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button class="btn btn-primary" @onclick="RefreshDataAsync" disabled="@_loading">Refresh data</button>
-    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving)">
+    <button class="btn btn-success" @onclick="SaveAsync" disabled="@(!_dirty || _saving || _autosaveSuppressed)">
         @(_saving ? "Saving..." : "Save layout")
     </button>
     @if (_dirty)
@@ -34,6 +34,14 @@
 @if (!string.IsNullOrEmpty(_softError))
 {
     <div class="alert alert-warning">@_softError</div>
+}
+
+@if (_autosaveSuppressed && !string.IsNullOrEmpty(_layoutWarning))
+{
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <span>@_layoutWarning</span>
+        <button class="btn btn-sm btn-outline-dark" @onclick="AcknowledgeRecovery">Acknowledge</button>
+    </div>
 }
 
 <div class="card mb-3">
@@ -242,6 +250,8 @@ else
     private bool _dirty;
     private bool _saving;
     private bool _resave;
+    private bool _autosaveSuppressed;
+    private string? _layoutWarning;
     private string? _saveError;
     private string? _softError;
     private int _structureVersion;
@@ -255,12 +265,16 @@ else
         await LoadLookupsAsync();
         try
         {
-            _layout = Data.LoadLayout();
+            var loaded = Data.LoadLayoutWithStatus();
+            _layout = loaded.Layout;
+            _layoutWarning = loaded.Warning;
+            _autosaveSuppressed = loaded.Warning is not null;
         }
         catch (Exception ex)
         {
             Logger.Error(ex, "Builder page operation failed.");
-            _softError = $"Could not load the layout: {ex.Message}";
+            _layoutWarning = $"Could not load the layout: {ex.Message}. Autosave is paused until you acknowledge.";
+            _autosaveSuppressed = true;
             _layout = DashboardLayoutStore.DefaultLayout();
         }
 
@@ -716,10 +730,21 @@ else
     {
         _dirty = true;
         _saveError = null;
+        if (_autosaveSuppressed)
+        {
+            return;
+        }
+
         _saveCts?.Cancel();
         _saveCts?.Dispose();
         _saveCts = new CancellationTokenSource();
         _ = DebounceSaveAsync(_saveCts.Token);
+    }
+
+    private void AcknowledgeRecovery()
+    {
+        _autosaveSuppressed = false;
+        _layoutWarning = null;
     }
 
     private async Task DebounceSaveAsync(CancellationToken cancellationToken)
@@ -739,6 +764,12 @@ else
     {
         if (_layout is null)
         {
+            return;
+        }
+
+        if (_autosaveSuppressed)
+        {
+            _saveError = "Acknowledge the recovered layout before saving.";
             return;
         }
 

@@ -26,3 +26,9 @@ public sealed record DashboardWidget(
 public sealed record DashboardLayout(
     [property: JsonPropertyName("version")] int Version,
     [property: JsonPropertyName("widgets")] IReadOnlyList<DashboardWidget> Widgets);
+
+/// <summary>Result of loading a dashboard layout, including any corrupt-file recovery.</summary>
+public sealed record DashboardLayoutLoadResult(
+    DashboardLayout Layout,
+    string? Warning,
+    string? BackupPath);

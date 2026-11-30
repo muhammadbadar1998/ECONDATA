@@ -55,6 +55,31 @@ public class DashboardLayoutStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_CorruptLayout_QuarantinesAndWarns()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(_layoutPath, "{ not-json");
+
+        var result = _store.LoadWithStatus();
+
+        Assert.Equal(DashboardLayoutStore.DefaultLayout().Widgets.Count, result.Layout.Widgets.Count);
+        Assert.NotNull(result.Warning);
+        Assert.NotNull(result.BackupPath);
+        Assert.True(File.Exists(result.BackupPath));
+        Assert.False(File.Exists(_layoutPath));
+    }
+
+    [Fact]
+    public async Task Save_EmptyLayout_RoundTrips()
+    {
+        var empty = new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>());
+
+        await _store.SaveAsync(empty);
+
+        Assert.Empty(_store.Load().Widgets);
+    }
+
+    [Fact]
     public void Load_CorruptOrWrongVersion_ReturnsDefaults()
     {
         Directory.CreateDirectory(_directory);
@@ -108,7 +133,7 @@ public class DashboardLayoutStoreTests : IDisposable
         var series = DashboardLayoutStore.DefaultLayout().Widgets[0];
 
         Assert.NotNull(DashboardLayoutStore.Validate(defaults(null!)));
-        Assert.NotNull(DashboardLayoutStore.Validate(new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>())));
+        Assert.Null(DashboardLayoutStore.Validate(new DashboardLayout(DashboardLayoutStore.CurrentVersion, Array.Empty<DashboardWidget>())));
         Assert.NotNull(DashboardLayoutStore.Validate(one(null!)));
         Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = "   " })));
         Assert.NotNull(DashboardLayoutStore.Validate(one(series with { Id = new string('x', 65) })));

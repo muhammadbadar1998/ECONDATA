@@ -46,6 +46,9 @@ src/EconData.Web/Services/JobService.cs:107-108
 src/EconData.Web/Services/JobService.cs:196-198
 src/EconData.Web/Services/PipelineJobExecutor.cs:97-99
 
+# Layout quarantine fallback when the corrupt file cannot be renamed (locked/read-only).
+src/EconData.Web/Services/DashboardLayoutStore.cs:73-78
+
 # Console SIGINT hook body; a process signal cannot be raised from an in-process test.
 # The cancellation path it triggers is covered by
 # CliProgramTests.CancelledExtract_Returns130AndLeavesNoSilverPartition.
