@@ -204,6 +204,12 @@ Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):
 | :--- | :--- | :--- | :--- |
 | Bronze | `BronzeTier` | `bronze/<provider>/<dataset>/<metric>/<run>.parquet` | Append-only; one row per `RawSeries` with JSON `dimensions`/`periods`/`values` |
 | Silver | `SilverTier` | `silver/<metric>.parquet` | Whole-partition overwrite from `DataTransformer` output |
+
+Bronze and silver files are written to a sibling temporary file and atomically moved into
+place (the silver `.count` sidecar is written after the move), so an interrupted write or
+crash leaves the previous partition readable. `lake status` calls
+`BronzeTier.RowCountsAsync`/`SilverTier.RowCountsAsync`, which catch an unreadable
+partition, log a warning naming the metric, and continue rather than failing the page.
 | Gold | `GoldTier` | `gold/econdata.duckdb` | DuckDB `dbe_*` tables + views; chunked `ON CONFLICT` upserts |
 
 `PipelineRunner.RunAsync(metrics, loadToDb, PipelineTiers?)` drives all three with

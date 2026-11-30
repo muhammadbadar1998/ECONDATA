@@ -1,3 +1,4 @@
+using System.Collections;
 using DuckDB.NET.Data;
 using EconData.Core.Analytics;
 using EconData.Core.Configuration;
@@ -86,6 +87,81 @@ public class LakeTierTests : IDisposable
 
         var all = await bronze.ReadAsync("gdp_usd");
         Assert.Equal(2, all.Count);
+    }
+
+    [Fact]
+    public async Task Silver_InjectedWriteFailureLeavesPriorPartitionReadable()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10) });
+        var parquet = _paths.SilverFile("gdp_usd");
+        var prior = await File.ReadAllBytesAsync(parquet);
+
+        var failing = new ThrowingObservations(new[] { Obs("USA", 2020, 99), Obs("USA", 2021, 98) }, throwOnEnumeration: 2);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => silver.WriteAsync("gdp_usd", failing));
+
+        Assert.Equal(prior, await File.ReadAllBytesAsync(parquet));
+        var back = await silver.ReadAsync("gdp_usd");
+        var row = Assert.Single(back);
+        Assert.Equal(10, row.Val);
+        Assert.Empty(Directory.GetFiles(_paths.SilverDir, "*.tmp-*"));
+    }
+
+    [Fact]
+    public async Task Silver_CorruptPartitionIsSkippedAndStatusStaysSuccessful()
+    {
+        var silver = new SilverTier(_paths, _logger);
+        await silver.WriteAsync("gdp_usd", new[] { Obs("USA", 2020, 10) });
+        var corrupt = _paths.SilverFile("gdp_growth");
+        Directory.CreateDirectory(Path.GetDirectoryName(corrupt)!);
+        await File.WriteAllTextAsync(corrupt, "not parquet");
+
+        var counts = await silver.RowCountsAsync();
+
+        Assert.Equal(1, counts["gdp_usd"]);
+        Assert.False(counts.ContainsKey("gdp_growth"));
+
+        var service = new LakeStatusService(_paths, new GoldTier(_paths.GoldPath, SchemaPath, _logger), _logger);
+        var status = await service.GetAsync();
+        Assert.Equal(1, status.Silver.Rows);
+        Assert.True(status.Silver.Present);
+    }
+
+    [Fact]
+    public async Task Bronze_InjectedWriteFailureLeavesPriorRunReadable()
+    {
+        var bronze = new BronzeTier(_paths, _logger);
+        var path = await bronze.AppendAsync("gdp_usd", new[] { RawSeries("USA", new[] { "2020" }, new[] { "10" }) }, _catalog, "run1");
+        var prior = await File.ReadAllBytesAsync(path);
+
+        var failing = new ThrowingRawSeries(new[] { RawSeries("FRA", new[] { "2021" }, new[] { "20" }) }, throwOnEnumeration: 2);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => bronze.AppendAsync("gdp_usd", failing, _catalog, "run1"));
+
+        Assert.Equal(prior, await File.ReadAllBytesAsync(path));
+        Assert.Single(await bronze.ReadAsync("gdp_usd"));
+        Assert.Empty(Directory.GetFiles(_paths.BronzeDir, "*.tmp-*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Bronze_CorruptPartitionIsSkippedAndStatusStaysSuccessful()
+    {
+        var bronze = new BronzeTier(_paths, _logger);
+        await bronze.AppendAsync("gdp_usd", new[] { RawSeries("USA", new[] { "2020" }, new[] { "10" }) }, _catalog, "run1");
+        var corrupt = _paths.BronzeFile("UNKNOWN", "UNKNOWN", "gdp_growth", "run1");
+        Directory.CreateDirectory(Path.GetDirectoryName(corrupt)!);
+        await File.WriteAllTextAsync(corrupt, "not parquet");
+
+        var counts = await bronze.RowCountsAsync();
+
+        Assert.Equal(1, counts["gdp_usd"]);
+        Assert.Equal(0, counts["gdp_growth"]);
+
+        var service = new LakeStatusService(_paths, new GoldTier(_paths.GoldPath, SchemaPath, _logger), _logger);
+        var status = await service.GetAsync();
+        Assert.Equal(1, status.Bronze.Rows);
+        Assert.True(status.Bronze.Present);
     }
 
     [Fact]
@@ -592,6 +668,64 @@ public class LakeTierTests : IDisposable
             "USD",
             year.ToString(System.Globalization.CultureInfo.InvariantCulture),
             DateTimeOffset.UtcNow);
+
+    private sealed class ThrowingObservations : IReadOnlyList<ObservationRecord>
+    {
+        private readonly IReadOnlyList<ObservationRecord> _items;
+        private readonly int _throwOnEnumeration;
+        private int _enumerations;
+
+        public ThrowingObservations(IReadOnlyList<ObservationRecord> items, int throwOnEnumeration)
+        {
+            _items = items;
+            _throwOnEnumeration = throwOnEnumeration;
+        }
+
+        public ObservationRecord this[int index] => _items[index];
+
+        public int Count => _items.Count;
+
+        public IEnumerator<ObservationRecord> GetEnumerator()
+        {
+            if (++_enumerations == _throwOnEnumeration)
+            {
+                throw new InvalidOperationException("injected observation write failure");
+            }
+
+            return _items.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class ThrowingRawSeries : IReadOnlyList<RawSeries>
+    {
+        private readonly IReadOnlyList<RawSeries> _items;
+        private readonly int _throwOnEnumeration;
+        private int _enumerations;
+
+        public ThrowingRawSeries(IReadOnlyList<RawSeries> items, int throwOnEnumeration)
+        {
+            _items = items;
+            _throwOnEnumeration = throwOnEnumeration;
+        }
+
+        public RawSeries this[int index] => _items[index];
+
+        public int Count => _items.Count;
+
+        public IEnumerator<RawSeries> GetEnumerator()
+        {
+            if (++_enumerations == _throwOnEnumeration)
+            {
+                throw new InvalidOperationException("injected raw-series write failure");
+            }
+
+            return _items.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private void Seed(GoldTier g)
     {

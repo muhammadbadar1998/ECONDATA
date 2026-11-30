@@ -83,6 +83,10 @@ derived-aggregation CTE (`Aggregation/AggregationSql`).
   declares no `FOREIGN KEY` constraints — DuckDB's `ON CONFLICT` rewrite trips them.
   Stale rows are reconciled with `lake rebuild` (temporary file, validate, swap), never
   with `DELETE`.
+- Bronze and silver Parquet partitions are written to a sibling temporary file and
+  atomically moved into place; the silver `.count` sidecar follows the move. An
+  interrupted write therefore leaves the previous partition intact, and `lake status`
+  skips and warns about an unreadable partition instead of throwing.
 
 Typed `DATE` ranges (`start_date`, `end_date`, stored as ISO-8601 text) replace the
 old free-text period column, so chronological ordering is correct.

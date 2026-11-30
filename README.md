@@ -240,9 +240,14 @@ dotnet run --project src/EconData.Cli -- lake import-from-sqlite
 
 | Tier | Location | Format | Refresh |
 | :--- | :--- | :--- | :--- |
-| Bronze | `output/lake/bronze/<provider>/<dataset>/<metric>/` | Parquet, raw series | Append-only, one file per run |
-| Silver | `output/lake/silver/<metric>.parquet` | Parquet, typed observations | Partition overwritten per run |
+| Bronze | `output/lake/bronze/<provider>/<dataset>/<metric>/` | Parquet, raw series | Append-only, one file per run (atomic temp+move) |
+| Silver | `output/lake/silver/<metric>.parquet` | Parquet, typed observations | Partition overwritten per run (atomic temp+move) |
 | Gold | `output/lake/gold/econdata.duckdb` | DuckDB `dbe_*` tables + views | Idempotent upsert from silver |
+
+Bronze and silver partitions are written to a temporary file in the same directory and
+atomically moved into place, so an interrupted write leaves the prior partition intact.
+`lake status` skips any unreadable partition (logging a warning that names the metric)
+instead of failing the whole page.
 
 A run with no tier flags keeps the original behaviour and writes only SQLite.
 
