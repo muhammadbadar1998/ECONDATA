@@ -521,3 +521,17 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-011: `GetSeriesForEntities` now passes `withSourceKind: true`, so
+  aggregate-entity series report `source_kind = "derived"` like `GetSeries`. Evidence:
+  `AnalyticsServiceTests.GetSeriesForEntities_LabelsDerivedAggregateRows`; Tier 1 mutation
+  (revert the flag) failed the test, restored. Commit `5aa9720`.
+- [2026-11-30] [DONE] ISS-013: series and ranking order append deterministic tie-breakers
+  (`entity_code`, `source_kind`, `end_date`, `id`), so equal-value and same-date
+  raw/derived rows match across engines. Evidence:
+  `AnalyticsServiceTests.GetSeries_BreaksSameDateTiesBySourceKind`,
+  `RankEntities_BreaksValueTiesByEntityCode`, `GetRanking_BreaksValueTiesByEntityCode`;
+  Tier 1 mutation (drop the ranking tie-breaker) failed the test, restored. Commit
+  `5aa9720`.

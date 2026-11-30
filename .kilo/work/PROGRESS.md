@@ -192,3 +192,20 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 1.3 `fix/analytics-order-kind` (2026-11-30)
+
+IDs: ISS-011, ISS-013. Branch `fix/analytics-order-kind` from `origin/main` @ `e692547`.
+Tier: T2.
+
+- Acceptance: aggregate-entity multi-series report `source_kind = "derived"`; tie
+  fixtures order identically regardless of engine.
+- Implementation: `GetSeriesForEntities` uses `withSourceKind: true`; series order appends
+  `source_kind`/`end_date`/`id`; `RankEntities` appends `country_code`/`source_kind`;
+  `GetRanking` appends `entity_code`/`source_kind`/`end_date`/`id`.
+- Tier 1 mutation: reverting the analytics file failed the derived-label and series-tie
+  tests; dropping the ranking tie-breaker failed the ranking-tie test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `5aa9720`; docs updated (README, EXPLAINER, DEV_GUIDE, CHANGELOG).
+- Next: Wave 1.4 `fix/cache-invalidation` (ISS-012).
