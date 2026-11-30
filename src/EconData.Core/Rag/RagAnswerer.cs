@@ -42,17 +42,20 @@ public sealed class RagAnswerer : IRagAnswerer
 
     public int K { get; }
 
+    public double MinSimilarity { get; }
+
     public string SystemPrompt { get; }
 
     public string Model => _llm.Model;
 
-    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = 8, string? systemPrompt = null, ILogger? logger = null)
+    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = 8, string? systemPrompt = null, ILogger? logger = null, double minSimilarity = 0.0)
     {
         ArgumentNullException.ThrowIfNull(searcher);
         ArgumentNullException.ThrowIfNull(llm);
         _searcher = searcher;
         _llm = llm;
         K = k > 0 ? k : 8;
+        MinSimilarity = Math.Clamp(minSimilarity, 0.0, 1.0);
         SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultSystemPrompt : systemPrompt;
         _logger = logger ?? LogManager.CreateNullLogger();
     }
@@ -65,7 +68,8 @@ public sealed class RagAnswerer : IRagAnswerer
         }
 
         var query = question.Trim();
-        var docs = await _searcher.SearchDocumentsAsync(query, k ?? K, cancellationToken).ConfigureAwait(false);
+        var results = await _searcher.SearchDocumentsAsync(query, k ?? K, cancellationToken).ConfigureAwait(false);
+        var docs = results.Where(hit => hit.Similarity >= MinSimilarity).ToList();
         _logger.Info("Retrieved {Count} document(s) for query.", docs.Count);
         _logger.Debug("Query text: {Query}", query.Length > 80 ? query[..80] : query);
         return docs;

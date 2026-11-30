@@ -121,7 +121,8 @@ builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, new HttpCli
 builder.Services.AddSingleton<IRagAnswerer>(sp => new RagAnswerer(
     sp.GetRequiredService<IDocumentSearcher>(),
     sp.GetRequiredService<IChatModel>(),
-    k: config.RagTopK));
+    k: config.RagTopK,
+    minSimilarity: config.RagMinSimilarity));
 builder.Services.AddSingleton<WebDataClient>();
 builder.Services.AddSingleton<ChatAnswerService>();
 builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(

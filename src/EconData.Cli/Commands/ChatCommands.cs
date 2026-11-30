@@ -37,7 +37,7 @@ internal static partial class Program
             gold);
         var k = options.IntValue("k", config.RagTopK);
 
-        IRagAnswerer AnswererFactory(string systemPrompt) => new RagAnswerer(vectorizer, llm, k, systemPrompt, logger);
+        IRagAnswerer AnswererFactory(string systemPrompt) => new RagAnswerer(vectorizer, llm, k, systemPrompt, logger, config.RagMinSimilarity);
 
         var chatOptions = new ChatOptions(
             K: k,

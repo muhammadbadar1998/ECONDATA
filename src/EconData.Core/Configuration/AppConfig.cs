@@ -44,6 +44,7 @@ public sealed class AppConfig
     public double LlmTemperature { get; init; } = 0.2;
     public int RagTopK { get; init; } = 8;
     public int RagRecentPoints { get; init; } = 5;
+    public double RagMinSimilarity { get; init; }
     public string LogLevel { get; init; } = "INFO";
     public ServingStore ServingStore { get; init; } = ServingStores.Parse(DefaultServingStore);
 
@@ -72,6 +73,7 @@ public sealed class AppConfig
             LlmTemperature = GetDouble(configuration, "LLM_TEMPERATURE", 0.2),
             RagTopK = GetInt(configuration, "RAG_TOP_K", 8),
             RagRecentPoints = GetInt(configuration, "RAG_RECENT_POINTS", 5),
+            RagMinSimilarity = GetDouble(configuration, "RAG_MIN_SIMILARITY", 0.0),
             LogLevel = (configuration["LOG_LEVEL"] ?? "INFO").ToUpperInvariant(),
             ServingStore = ServingStores.Parse(configuration["ECONDATA_SERVING_STORE"] ?? DefaultServingStore),
         };

@@ -205,6 +205,7 @@ compiled defaults below apply.
 | `LLM_TEMPERATURE` | `0.2` | Lower = more factual |
 | `RAG_TOP_K` | `8` | Documents retrieved per question |
 | `RAG_RECENT_POINTS` | `5` | Trailing observations per `entity_metric` document |
+| `RAG_MIN_SIMILARITY` | `0.0` | Minimum cosine similarity for a retrieved document; below it the answerer returns its no-context reply without an LLM call |
 | `LOG_LEVEL` | `INFO` | NLog minimum level |
 
 `LLM_TIMEOUT` is deliberately separate from `OLLAMA_TIMEOUT`: chat completions

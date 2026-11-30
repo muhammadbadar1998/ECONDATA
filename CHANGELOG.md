@@ -96,6 +96,8 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- RAG retrieval has a configurable similarity floor (`RAG_MIN_SIMILARITY`, default `0.0`);
+  below it, `RagAnswerer` returns its no-context answer without calling the LLM.
 - `POST /api/jobs` now returns a resolvable `Location` (`/api/jobs/current`), read/export
   endpoints pass `RequestAborted` into the read model, and CSV export checks cancellation
   per row. The API source-gen context now covers correlation lists and log arrays.
