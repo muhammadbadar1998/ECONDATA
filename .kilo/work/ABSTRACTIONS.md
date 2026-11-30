@@ -48,3 +48,9 @@
   loaders, but no shared boundary type was introduced; re-evaluate if a third consumer
   appears.
 - [OPEN] ABS-004 shared page load-error/retry banner: pending with ISS-039.
+
+- [DONE] ABS-004: shared retryable `ErrorBanner` is used by Overview, Metrics, Runs, and
+  Lake with loader callbacks. Commit `a96566d`.
+- [DEFERRED] ABS-001/SIM-003 and ABS-002/SIM-004: extracting a shared observation-write
+  seam and a single pipeline execution contract are T3 design work; intentionally not
+  bundled into this correctness branch.

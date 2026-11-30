@@ -787,3 +787,12 @@ IDs: SIM-005. Branch `fix/audit-remaining`. Tier: T2.
 - Tier 1 mutation: old completion ordering failed the failing-extract test.
 - Observed: 556 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `e5eb6ba`.
+
+## Phase 2 — structural status (2026-11-30)
+
+- All 66 ISS findings closed; OPT-001..006 closed; SIM-001/002/005 closed; ABS-004 closed.
+- Deferred to a separate T3 design PR: SIM-003/ABS-001 (observation-write seam) and
+  SIM-004/ABS-002 (pipeline execution contract / endpoint split). ABS-003 remains partial
+  (validation lives in loaders; no shared boundary yet).
+- Remaining known blockers: pre-existing aggregation/vector perf measurement notes and the
+  pre-existing analyzer baseline (untouched-file CA/IDE/SLOP errors + LoggingSetup CA2000).
