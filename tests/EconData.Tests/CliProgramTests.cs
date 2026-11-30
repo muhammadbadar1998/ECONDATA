@@ -6,6 +6,7 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
+using Microsoft.Data.Sqlite;
 using NLog;
 
 namespace EconData.Tests;
@@ -294,6 +295,23 @@ public class CliProgramTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Contains("Summary:", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Doctor_WithDroppedSnapshotView_ReturnsNonZero()
+    {
+        Assert.Equal(0, await Run(Paths("init-db")));
+        using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        var exit = await Run(Paths("doctor"));
+
+        Assert.NotEqual(0, exit);
     }
 
     [Fact]

@@ -27,6 +27,10 @@ public static class HttpLogFilter
         ".woff2",
     };
 
+    /// <summary>Errors are always logged, even on otherwise-noisy paths.</summary>
+    public static bool ShouldLog(PathString path, int statusCode)
+        => statusCode >= 400 || ShouldLog(path);
+
     public static bool ShouldLog(PathString path)
     {
         var value = path.Value;

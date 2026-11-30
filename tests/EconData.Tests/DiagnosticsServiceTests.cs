@@ -99,6 +99,22 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DroppedSnapshotView_IsBlocker()
+    {
+        InitSchema();
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        var report = await Create().RunAsync();
+
+        Assert.Contains(report.Checks, check => check.Name == "schema" && check.Diagnosis == Diagnosis.Blocker);
+    }
+
+    [Fact]
     public async Task FlagsStaleSnapshotView()
     {
         InitSchema();

@@ -96,6 +96,8 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- `doctor` and `check-db` treat a dropped snapshot view as a blocker (not a warning), and
+  HTTP errors are logged even for `/api/jobs` and static paths that are normally filtered.
 - `VectorStore` validates 768-dimensional vectors before touching SQLite and wraps
   `sqlite-vec` load failures in `VectorStoreException` naming the resolved path and
   `ECONDATA_SQLITE_VEC_PATH`; `init-db`/`doctor` still continue with a warning.

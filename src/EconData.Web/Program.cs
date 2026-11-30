@@ -162,7 +162,7 @@ app.Use(async (context, next) =>
     var started = System.Diagnostics.Stopwatch.GetTimestamp();
     await next(context).ConfigureAwait(false);
     var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-    if (HttpLogFilter.ShouldLog(context.Request.Path))
+    if (HttpLogFilter.ShouldLog(context.Request.Path, context.Response.StatusCode))
     {
         logger.Info(
             "HTTP {Method} {Path} -> {Status} in {Elapsed:0.0} ms",
