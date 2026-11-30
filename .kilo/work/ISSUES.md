@@ -565,3 +565,12 @@
   `PipelineJobExecutorTests.RecentPoints_ComeFromConfig`; Tier 1 mutations (revert
   `DataTransformer.cs`; hardcode `Vectorizer.DefaultRecentPoints`) failed the tests,
   restored. Commit `da538a4` (stacked on ISS-023).
+- [2026-11-30] [DECISION] ISS-025 (was `needs-decision`): install a `CancellationTokenSource`
+  in `Program.Main` on `CancelKeyPress`, thread its token through `extract`, `vectorize`,
+  `chat`, and `lake`, and return exit code 130. Atomic bronze/silver writes (ISS-001) and
+  the rebuild `finally` cover the no-partial-state requirement.
+- [2026-11-30] [DONE] ISS-025: Ctrl+C now cancels gracefully instead of hard-killing.
+  Evidence: `CliProgramTests.CancelledExtract_Returns130AndLeavesNoSilverPartition` (blocking
+  source, cancel mid-extract, exit 130, no `.parquet`/`.tmp-*` in silver); Tier 1 mutation
+  (return 0 instead of 130) failed the test, restored. Commit `c6a360e` (stacked on
+  ISS-024).

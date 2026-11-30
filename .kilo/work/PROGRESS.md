@@ -259,3 +259,18 @@ stacked on `fix/aggregation-vocabulary`. Tier: T2.
 - Commit `da538a4`; docs updated (EXPLAINER, CHANGELOG); coverage exclusion line range
   shifted for the existing defensive `CheckAsync` catch.
 - Next: Wave 2.5 `fix/cli-cancellation` (ISS-025).
+
+## Phase 2 — Wave 2.5 `fix/cli-cancellation` (2026-11-30)
+
+IDs: ISS-025 (was `needs-decision`, decision recorded). Branch `fix/cli-cancellation`,
+stacked on `fix/config-consumption`. Tier: T2.
+
+- Acceptance: SIGINT mid-extract leaves no partial partition/stage and exits 130.
+- Implementation: `Main` installs a `CancelKeyPress` CTS; `RunAsync` takes a token and
+  threads it to extract/vectorize/chat/lake; `OperationCanceledException` returns 130.
+- Tier 1 mutation: returning 0 instead of 130 failed the cancellation test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 491 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `c6a360e`; docs updated (README, CHANGELOG); SIGINT handler body added to the
+  documented defensive coverage exclusions (the cancellation path itself is tested).
+- Next: Wave 2.6 `fix/dry-run` (ISS-026).
