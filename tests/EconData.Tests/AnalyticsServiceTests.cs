@@ -95,6 +95,12 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void GetSeriesForEntities_EmptyEntityList_ReturnsEmpty()
+    {
+        Assert.Empty(_analytics.GetSeriesForEntities("gdp_usd", Array.Empty<string>()));
+    }
+
+    [Fact]
     public void GetSeriesForEntities_ReturnsPointsForEachEntity()
     {
         var series = _analytics.GetSeriesForEntities("gdp_usd", new[] { "USA", "DEU" });

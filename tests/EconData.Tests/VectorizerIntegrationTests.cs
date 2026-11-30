@@ -159,6 +159,53 @@ public class VectorizerIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void BuildDocuments_DegradeWhenCoverageIsUnreadable()
+    {
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var vecPath = Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath);
+        var store = new VectorStore(_factory, vecPath, _logger);
+        var missing = new SqliteConnectionFactory(
+            Path.Combine(Path.GetTempPath(), "econdata-missing-" + Guid.NewGuid().ToString("N") + ".db"));
+        var vectorizer = new Vectorizer(catalog, seed, missing, store, new StubEmbedder());
+
+        var build = vectorizer.BuildAllDocumentsWithStatus(3);
+
+        Assert.False(build.Complete);
+        Assert.False(string.IsNullOrEmpty(build.DegradedReason));
+        Assert.NotEmpty(build.Documents);
+        Assert.NotEmpty(vectorizer.BuildAllDocuments(3));
+    }
+
+    [Fact]
+    public async Task VectorizeSkipsOrphanCleanupWhenCoverageIsUnreadable()
+    {
+        Assert.True(_loader.VerifyOrInitSchema());
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP TABLE dbe_observations;";
+            command.ExecuteNonQuery();
+        }
+
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        _loader.SeedEntities(seed.Entities, seed.Aliases);
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var store = new VectorStore(_factory, Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath), _logger);
+
+        var orphan = new Document("orphan|metric", "metric", "stale", new Dictionary<string, object?>());
+        var vector = new float[VectorStore.EmbeddingDim];
+        vector[0] = 1;
+        store.Upsert(new[] { orphan }, new[] { vector });
+
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder());
+        await vectorizer.VectorizeAllAsync();
+
+        // Coverage is unreadable, so the build is incomplete and the orphan is left intact.
+        Assert.Contains(store.LoadExisting().Keys, key => key.DocKey == "orphan|metric");
+    }
+
+    [Fact]
     public void VectorStoreRejectsMismatchedCountsAndDeletesOrphans()
     {
         Assert.True(_loader.VerifyOrInitSchema());
