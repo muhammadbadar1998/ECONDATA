@@ -501,3 +501,16 @@ IDs: ISS-031 (decision recorded), ISS-032, ISS-033. Branch `fix/audit-remaining`
   100% lines/branches, `verify: ok`.
 - Commit `941d2e1`; CHANGELOG updated.
 - Next: Wave 3.8 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.8 `fix/rag-relevance` (2026-11-30)
+
+IDs: ISS-042 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: `RAG_MIN_SIMILARITY` (default 0.0) -> `RagAnswerer.MinSimilarity`;
+  retrieve filters before prompt construction.
+- Tier 1 mutation: forcing the floor to 0 failed the no-context test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6486, Cli 386, Web 1139,
+  100% lines/branches, `verify: ok`.
+- Commit `295eeba`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 3.9 `fix/vector-batch-persist` (ISS-043).

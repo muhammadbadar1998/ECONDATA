@@ -713,3 +713,10 @@
 - [2026-11-30] [DONE] ISS-033: `ApiJsonContext` adds `List<CorrelationResult>` and
   `LogEntry[]`. Evidence: `ApiJsonContextTests.SourceGenCoversCorrelationListAndLogArray`.
   Commit `941d2e1`.
+- [2026-11-30] [DECISION] ISS-042 (was `needs-decision`): add a configurable cosine
+  similarity floor (`RAG_MIN_SIMILARITY`, default `0.0` to preserve current behavior) and
+  filter retrieved docs before building the prompt.
+- [2026-11-30] [DONE] ISS-042: `RagAnswerer` filters hits below `MinSimilarity`; a
+  below-threshold query returns `NoContextAnswer` with zero LLM calls. Evidence:
+  `RagAnswererTests.Answer_BelowThreshold_ReturnsNoContextWithoutCallingLlm`; Tier 1
+  mutation (force floor 0) failed, restored. Commit `295eeba`.
