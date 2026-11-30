@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Chat intent classification now rethrows caller cancellation and LLM connectivity failures
+  instead of silently defaulting to a subjective answer, and tool dispatch propagates
+  cancellation instead of reporting a tool failure.
 - Vectorization now persists each successful embedding batch instead of waiting for the
   whole change set; a later batch failure keeps earlier paid embeddings and a retry only
   embeds the remainder.

@@ -402,6 +402,50 @@ public class ChatOrchestratorTests : IDisposable
     }
 
     [Fact]
+    public async Task ClassificationConnectivityFailure_Propagates()
+    {
+        var orchestrator = new ChatOrchestrator(
+            new ConnectivityFailingChatModel(),
+            new FakeRag(),
+            _analytics,
+            _catalog,
+            _seed,
+            _logger);
+
+        await Assert.ThrowsAsync<LLMException>(() => orchestrator.AnswerAsync("What is GDP?"));
+    }
+
+    [Fact]
+    public async Task ClassificationCancellation_Propagates()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var orchestrator = new ChatOrchestrator(
+            new CancellingChatModel(),
+            new FakeRag(),
+            _analytics,
+            _catalog,
+            _seed,
+            _logger);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            orchestrator.AnswerAsync("What is GDP?", cancellationToken: cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ToolDispatchCancellation_Propagates()
+    {
+        var (orchestrator, _, _) = Create(
+            Intent("objective"),
+            ToolCall("c1", "get_series", new { entity = "USA", metric = "gdp_usd" }));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            orchestrator.AnswerAsync("latest US GDP", cancellationToken: cancellation.Token));
+    }
+
+    [Fact]
     public async Task EmptyToolArguments_FallBackToEmptyObject()
     {
         var (orchestrator, model, _) = Create(
@@ -496,6 +540,34 @@ public class ChatOrchestratorTests : IDisposable
 
         public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, JsonElement? tools, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("offline");
+    }
+
+    private sealed class ConnectivityFailingChatModel : IChatModel
+    {
+        public string Model => "offline";
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
+            => throw new LLMException("offline");
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, CancellationToken cancellationToken = default)
+            => Task.FromException<JsonElement>(new LLMException("offline"));
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, JsonElement? tools, CancellationToken cancellationToken = default)
+            => Task.FromException<JsonElement>(new LLMException("offline"));
+    }
+
+    private sealed class CancellingChatModel : IChatModel
+    {
+        public string Model => "cancelling";
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, CancellationToken cancellationToken = default)
+            => Task.FromException<JsonElement>(new OperationCanceledException());
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, JsonElement? tools, CancellationToken cancellationToken = default)
+            => Task.FromException<JsonElement>(new OperationCanceledException());
     }
 
     private sealed class FakeRag : IRagAnswerer
