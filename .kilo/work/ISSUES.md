@@ -854,3 +854,22 @@
 - [2026-11-30] [DONE] ISS-040: search/chat/data/builder fields have labels or ARIA names,
   the nav has an aria-label, and Runner progress exposes aria-valuemin/max/now. Evidence:
   Playwright `KeyControls_HaveAccessibleNames` (5/5 UI tests). Commit `a96566d`.
+
+- [2026-11-30] [DECISION] ISS-018 (was `needs-decision`): warn and count the discrepancy,
+  then use the aligned prefix.
+- [2026-11-30] [DONE] ISS-018: `DataTransformer` logs "N periods but M values", adds the
+  discrepancy to `skipped`, and keeps the first `min` rows. Evidence:
+  `DataTransformerTests.WarnsWhenPeriodAndValueCountsDiffer`; Tier 1 mutation (remove the
+  warning) failed, restored. Commit `9c7b344`.
+- [2026-11-30] [DECISION] ISS-019 (was `needs-decision`): reuse the existing canonical code
+  and name, only recording the alias.
+- [2026-11-30] [DONE] ISS-019: `RegisterUnknown` returns the canonical code without
+  overwriting `_entityNames`. Evidence:
+  `EntityResolverTests.RegisterUnknown_ExistingCanonicalKeepsCuratedName`; Tier 1 mutation
+  (disable the guard) failed, restored. Commit `9c7b344`.
+- [2026-11-30] [DECISION] ISS-020 (was `needs-decision`): treat `no such table` as an absent
+  registry (gold-only runs), but propagate other `SqliteException`s.
+- [2026-11-30] [DONE] ISS-020: alias lookup no longer swallows transient DB failures; a
+  corrupt/unreadable registry throws and does not register the code. Evidence:
+  `EntityResolverTests.AliasQueryFailure_PropagatesAndDoesNotRegister`; gold-only analytics
+  tests also pass. Commit `9c7b344`.

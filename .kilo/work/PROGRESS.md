@@ -716,3 +716,15 @@ IDs: ISS-038, ISS-039, ISS-040. Branch `fix/audit-remaining`. Tier: T2. Antislop
 - Associated labels/ARIA on search, chat, data, builder, nav, and progress controls.
 - Playwright now asserts accessible names for the key controls (5/5 UI tests).
 - Commit `a96566d`.
+
+## Phase 2 — Wave 5.7b `fix/entity-transform-diagnostics` (2026-11-30)
+
+IDs: ISS-018, ISS-019, ISS-020 (all decisions recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Warn/count mismatched period/value arrays; preserve curated names; propagate real alias
+  DB failures while allowing gold-only runs with no registry schema.
+- Tier 1 mutations: removing the warning and disabling the canonical-name guard both fail
+  their tests.
+- Observed: 549 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `9c7b344`.
