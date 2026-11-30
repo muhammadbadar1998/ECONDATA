@@ -419,3 +419,19 @@ IDs: ISS-034, ISS-035. Branch `fix/audit-remaining` from `origin/main` @ `6ba856
   100% lines/branches, `verify: ok`; `bash scripts/verify-ui.sh` -> 3 passed.
 - Commit `d7fb6e8`; docs updated (README, DEV_GUIDE, CHANGELOG).
 - Next: Wave 3.2 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.2 `fix/schema-strictness` (2026-11-30)
+
+IDs: ISS-008, ISS-009. Branch `fix/audit-remaining`. Tier: T2.
+
+- Decision: fresh DDL drops the vocabulary CHECKs; `check-db`/`doctor` require version 2 +
+  the full object set.
+- Implementation: removed `entity_type`/`category`/`frequency` CHECKs; `Verify` now checks
+  version and required tables/views (`missing=...`).
+- Tier 1 mutation: re-adding the entity_type CHECK failed the fresh-schema insert; reverting
+  `Verify` failed the version/missing-view tests.
+- Tier 2: scratch `check-db` -> exit 1 (`schema_version=1`), exit 0 on a fresh schema.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6467, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `a8f0873`; docs updated (README, CHANGELOG).
+- Next: Wave 3.3 `fix/schema-parity` (ISS-010).

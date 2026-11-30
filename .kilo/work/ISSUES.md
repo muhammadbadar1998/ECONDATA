@@ -661,3 +661,14 @@
   `DashboardLayoutStoreTests.Save_EmptyLayout_RoundTrips`; Tier 1 mutation (re-add the
   zero-widget rejection) failed the test, restored. `verify-ui.sh` -> 3 passed. Commit
   `d7fb6e8`.
+- [2026-11-30] [DECISION] ISS-008 (was `needs-decision`): remove the three vocabulary CHECKs
+  from fresh DDL so fresh and migrated databases both rely on `Configuration/Vocabulary.cs`.
+- [2026-11-30] [DONE] ISS-008: `sql/sqlite/schema.sql` no longer CHECKs
+  `entity_type`/`category`/`frequency` (the aggregation CHECK remains). Evidence:
+  `SchemaInitializerTests.FreshSchema_DoesNotEnforceVocabularyChecks`; Tier 1 mutation
+  (re-add the entity_type CHECK) failed the insert, restored. Commit `a8f0873`.
+- [2026-11-30] [DONE] ISS-009: `SchemaInitializer.Verify` now requires `schema_version=2`
+  and the full expected 11-table/3-view set, and reports missing names. Evidence:
+  `Verify_FailsOnOldSchemaVersion`, `Verify_FailsOnMissingView`; Tier 1 mutation (revert
+  `Verify`) failed both, restored; Tier 2 scratch `check-db` -> exit 1 for version 1,
+  exit 0 for a fresh schema. Commit `a8f0873`.
