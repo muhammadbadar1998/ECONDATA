@@ -12,7 +12,13 @@ public class LoggingSetupTests
         Directory.CreateDirectory(outputDir);
         try
         {
-            using var logging = LoggingSetup.Build(outputDir, LogLevel.Info, "pipeline", console: false);
+            var solution = Path.Combine(outputDir, "econdata.txt");
+            using var logging = LoggingSetup.Build(
+                outputDir,
+                LogLevel.Info,
+                "pipeline",
+                console: false,
+                solutionLogPath: solution);
             logging.Logger.Info("PROBE-log-12345");
             logging.Factory.Flush();
 
@@ -21,7 +27,6 @@ public class LoggingSetupTests
 
             Assert.True(File.Exists(dated), $"missing dated log: {dated}");
             Assert.True(File.Exists(latest), $"missing latest log: {latest}");
-            var solution = LoggingSetup.SolutionLogPath();
             Assert.Contains("PROBE-log-12345", File.ReadAllText(dated));
             Assert.Contains("PROBE-log-12345", File.ReadAllText(latest));
             Assert.True(File.Exists(solution), $"missing solution log: {solution}");
