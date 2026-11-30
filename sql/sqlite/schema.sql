@@ -224,26 +224,4 @@ SELECT country_code, country_name, metric_code, metric_name, category, frequency
 FROM ranked
 WHERE rank_no = 1;
 
-DROP VIEW IF EXISTS v_dated_execution_snapshot;
-CREATE VIEW IF NOT EXISTS v_dated_execution_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code,
-    m.metric_name,
-    m.category,
-    m.frequency,
-    m.base_unit,
-    o.val,
-    o.start_date AS start_period,
-    o.end_date AS end_period,
-    o.unit,
-    o.period_str,
-    o.extracted_at,
-    date('now') AS snapshot_date
-FROM dbe_entities e
-JOIN v_observations_all o ON e.entity_id = o.entity_id
-JOIN dbe_metrics m ON o.metric_id = m.metric_id
-WHERE e.is_active = 1;
-
 COMMIT;

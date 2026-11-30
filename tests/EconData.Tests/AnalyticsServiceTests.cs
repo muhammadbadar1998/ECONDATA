@@ -104,6 +104,39 @@ public class AnalyticsServiceTests : IDisposable
     }
 
     [Fact]
+    public void LatestRule_AgreesWithViewWhenRawAndDerivedTie()
+    {
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO dbe_observations (metric_id, entity_id, source_id, start_date, end_date, val)
+                SELECT m.metric_id, e.entity_id, s.source_id, d.start_date, d.end_date, 12345.0
+                FROM dbe_derived_observations d
+                JOIN dbe_metrics m ON m.metric_id = d.metric_id
+                JOIN dbe_entities e ON e.entity_id = d.entity_id
+                JOIN dbe_sources s ON s.metric_id = m.metric_id
+                WHERE m.metric_code = 'gdp_usd' AND e.entity_code = 'OECD'
+                ORDER BY d.start_date DESC
+                LIMIT 1;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var row = Assert.Single(_analytics.GetLatestSnapshot("OECD", "gdp_usd", null, 10));
+
+        using var check = _factory.Open();
+        using var view = check.CreateCommand();
+        view.CommandText = "SELECT value, source_kind FROM v_latest_metrics_snapshot WHERE country_code = 'OECD' AND metric_code = 'gdp_usd';";
+        using var reader = view.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(12345.0, reader.GetDouble(0));
+        Assert.Equal("raw", reader.GetString(1));
+        Assert.Equal(reader.GetDouble(0), row.Value);
+        Assert.Equal(reader.GetString(1), row.SourceKind);
+    }
+
+    [Fact]
     public void FilteredEntitiesPlan_UsesTheEntityIndex()
     {
         using var connection = _factory.Open();

@@ -95,6 +95,11 @@ All notable changes to this project are documented here. Format loosely follows
 - Doctor now reports lake readiness via `GoldTier.IsReady`, fails 401/403/404 LLM probes,
   and warns on schema-only/empty gold instead of reporting it healthy.
 
+### Removed
+- Removed the unused `v_dated_execution_snapshot` view from both schemas; the remaining
+  latest-per-series rule is guarded by a raw/derived tie equivalence test against
+  `v_latest_metrics_snapshot`.
+
 ### Fixed
 - CI jobs now have explicit timeouts, the Playwright cache key hashes the test project, the
   perf harness selects an ephemeral free port, and `verify.sh --uat` cleans its scratch

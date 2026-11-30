@@ -514,7 +514,7 @@ public class LakeTierTests : IDisposable
 
         Assert.Contains("v_observations_all", names);
         Assert.Contains("v_latest_metrics_snapshot", names);
-        Assert.Contains("v_dated_execution_snapshot", names);
+        Assert.DoesNotContain("v_dated_execution_snapshot", names);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public sealed class SchemaInitializer
     {
         "dbe_schema_meta", "dbe_entities", "dbe_entity_aliases", "dbe_metrics", "dbe_metric_synonyms",
         "dbe_sources", "dbe_entity_membership", "dbe_observations", "dbe_pipeline_runs", "dbe_embeddings",
-        "dbe_derived_observations", "v_observations_all", "v_latest_metrics_snapshot", "v_dated_execution_snapshot",
+        "dbe_derived_observations", "v_observations_all", "v_latest_metrics_snapshot",
     };
 
     private readonly SqliteConnectionFactory _factory;

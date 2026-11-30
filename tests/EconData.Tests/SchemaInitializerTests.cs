@@ -111,12 +111,12 @@ public class SchemaInitializerTests : IDisposable
         using (var connection = _factory.Open())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "DROP VIEW v_dated_execution_snapshot;";
+            command.CommandText = "DROP VIEW v_latest_metrics_snapshot;";
             command.ExecuteNonQuery();
         }
 
         Assert.False(initializer.Verify(out var message));
-        Assert.Contains("v_dated_execution_snapshot", message, StringComparison.Ordinal);
+        Assert.Contains("v_latest_metrics_snapshot", message, StringComparison.Ordinal);
     }
 
     [Fact]
