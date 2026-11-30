@@ -98,7 +98,7 @@ internal static partial class Program
         var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
         var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, options.Has("reembed"), logger,
             gold);
-        var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", Vectorizer.DefaultRecentPoints)).ConfigureAwait(false);
+        var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", config.RagRecentPoints)).ConfigureAwait(false);
 
         output.WriteLine(
             $"Vectorization complete: embedded={stats["embedded"]} updated={stats["updated"]} " +

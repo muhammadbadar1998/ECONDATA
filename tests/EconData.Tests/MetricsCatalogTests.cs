@@ -36,7 +36,6 @@ public class MetricsCatalogTests
 
         Assert.Equal(1960, catalog.Settings.DefaultStartYear);
         Assert.Equal(2060, catalog.Settings.DefaultEndYear);
-        Assert.Equal(100, catalog.Settings.DbBatchSize);
     }
 
     [Fact]

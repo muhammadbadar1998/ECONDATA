@@ -107,6 +107,9 @@ All notable changes to this project are documented here. Format loosely follows
 - `aggregation` is validated at load (`none`/`sum`/`mean`); an unknown value now fails
   with `InvalidDataException` instead of silently producing no derived rows. The DuckDB
   derived table gains the same `CHECK` as SQLite.
+- `RAG_RECENT_POINTS` now controls CLI and Web vectorization, and
+  `pipeline_settings.default_start_year`/`default_end_year` bound metrics that omit their
+  own years. Removed the unused `include_forecasts` and `db_batch_size` keys.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of

@@ -101,7 +101,8 @@ builder.Services.AddSingleton<IJobExecutor>(sp => new PipelineJobExecutor(
     logger,
     sp.GetRequiredService<LakePaths>(),
     sp.GetRequiredService<GoldTier>(),
-    goldSchemaPath));
+    goldSchemaPath,
+    sp.GetRequiredService<AppConfig>()));
 builder.Services.AddSingleton(sp => new JobService(
     sp.GetRequiredService<IJobExecutor>(),
     sp.GetRequiredService<InMemoryLogSink>(),

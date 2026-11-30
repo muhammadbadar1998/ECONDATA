@@ -112,6 +112,10 @@ naming it.
 | `fixed_entity_code` | Canonical entity when the series carries no entity dimension |
 | `dimension_filters` | Fixed provider dimension filters (DBnomics-style JSON object) |
 
+`pipeline_settings.default_start_year` / `default_end_year` bound metrics that omit their
+own `start_year`/`end_year`; `RAG_RECENT_POINTS` controls how many trailing observations
+each `entity_metric` document carries in both CLI and Web vectorization.
+
 ### Adding a historical indicator
 
 ```json

@@ -60,8 +60,8 @@ public static class DataTransformer
         var provider = metric?.Provider ?? string.Empty;
         var baseUnit = metric?.EffectiveBaseUnit ?? string.Empty;
         var unitNormalization = metric?.UnitNormalization ?? string.Empty;
-        var startYear = metric?.StartYear;
-        var endYear = metric?.EndYear;
+        var startYear = metric?.StartYear ?? catalog.Settings.DefaultStartYear;
+        var endYear = metric?.EndYear ?? catalog.Settings.DefaultEndYear;
         var entityType = metric?.EntityType ?? "country";
         var fixedEntityCode = metric?.FixedEntityCode;
         var entityDimension = metric?.EntityDimension;
@@ -155,12 +155,12 @@ public static class DataTransformer
 
                 var startDate = period.Start.Value;
                 var endDate = period.End.Value;
-                if (startYear is not null && startDate.Year < startYear)
+                if (startDate.Year < startYear)
                 {
                     continue;
                 }
 
-                if (endYear is not null && startDate.Year > endYear)
+                if (startDate.Year > endYear)
                 {
                     continue;
                 }

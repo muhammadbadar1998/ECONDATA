@@ -25,6 +25,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
     private readonly LakePaths? _lake;
     private readonly GoldTier? _gold;
     private readonly string? _goldSchemaPath;
+    private readonly int _recentPoints;
 
     public PipelineJobExecutor(
         SqliteConnectionFactory factory,
@@ -38,7 +39,8 @@ public sealed class PipelineJobExecutor : IJobExecutor
         NLog.ILogger logger,
         LakePaths? lake = null,
         GoldTier? gold = null,
-        string? duckDbSchemaPath = null)
+        string? duckDbSchemaPath = null,
+        AppConfig? config = null)
     {
         _factory = factory;
         _schemaInitializer = schemaInitializer;
@@ -52,7 +54,11 @@ public sealed class PipelineJobExecutor : IJobExecutor
         _lake = lake;
         _gold = gold;
         _goldSchemaPath = duckDbSchemaPath;
+        _recentPoints = config?.RagRecentPoints ?? Vectorizer.DefaultRecentPoints;
     }
+
+    /// <summary>Trailing observations per entity_metric document, from <c>RAG_RECENT_POINTS</c>.</summary>
+    internal int RecentPoints => _recentPoints;
 
     public async Task<JobResult> ExecuteAsync(
         JobRequest request,
@@ -172,7 +178,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
                 p.CurrentBatch,
                 p.TotalBatches));
         });
-        await vectorizer.VectorizeAllAsync(5, adapter, cancellationToken).ConfigureAwait(false);
+        await vectorizer.VectorizeAllAsync(_recentPoints, adapter, cancellationToken).ConfigureAwait(false);
         return new JobResult("Vectorization completed");
     }
 

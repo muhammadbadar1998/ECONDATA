@@ -1,9 +1,7 @@
 {
   "pipeline_settings": {
     "default_start_year": 1960,
-    "default_end_year": 2060,
-    "include_forecasts": true,
-    "db_batch_size": 100
+    "default_end_year": 2060
   },
   "metrics": [
     {

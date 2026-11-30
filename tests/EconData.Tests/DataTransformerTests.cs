@@ -72,6 +72,45 @@ public class DataTransformerTests
     }
 
     [Fact]
+    public void FallsBackToPipelineSettingsWhenMetricYearsAreAbsent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "econdata-metric-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, """
+            {
+              "pipeline_settings": { "default_start_year": 2020, "default_end_year": 2021 },
+              "metrics": [{
+                "metric_code": "gdp_usd", "metric_name": "GDP", "provider": "WB", "dataset": "WDI",
+                "indicator_code": "NY.GDP.MKTP.CD", "unit": "USD", "base_unit": "USD"
+              }]
+            }
+            """);
+        MetricsCatalog catalog;
+        try
+        {
+            catalog = MetricsCatalog.Load(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        var raw = new List<RawSeries>
+        {
+            new(
+                new Dictionary<string, string> { ["country"] = "USA" },
+                new[] { "2019", "2020", "2021", "2022" },
+                new[] { "1", "2", "3", "4" },
+                "United States"),
+        };
+
+        var records = DataTransformer.TransformSeriesList("gdp_usd", raw, catalog, CreateResolver());
+
+        Assert.Equal(2, records.Count);
+        Assert.Equal(new DateOnly(2020, 1, 1), records[0].StartDate);
+        Assert.Equal(new DateOnly(2021, 1, 1), records[1].StartDate);
+    }
+
+    [Fact]
     public void UsesCommodityDimensionAndSkipsUnknownCommodities()
     {
         var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
