@@ -414,4 +414,6 @@ database backs it up to `<db>.pre-v2.bak`, rebuilds `dbe_entities`/`dbe_metrics`
 vocabulary CHECK constraints in one transaction, verifies foreign keys, and is a no-op on
 later runs. `entity_type`, `category`, and `frequency` are validated from the JSON catalogs
 (`Configuration/Vocabulary.cs`) when the config loads; adding a value is a config change,
-not a table rebuild.
+not a table rebuild. Fresh DDL intentionally has no vocabulary CHECKs either, so fresh and
+migrated databases behave the same. `check-db`/`doctor` require `schema_version = 2` and the
+full expected table/view set; an old version or dropped view is a blocker.

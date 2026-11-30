@@ -96,6 +96,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Fresh SQLite schemas no longer carry vocabulary CHECK constraints that the v1→v2 migration
+  dropped, so config-added values behave the same on new and migrated databases. `check-db`
+  and `doctor` now fail on a stale `schema_version` or a missing required table/view instead
+  of reporting a false green.
 - The dashboard builder no longer silently overwrites a corrupt layout: invalid
   JSON/IO/validation is renamed to `.corrupt-<utc>.bak`, the page shows a warning, and
   autosave is paused until acknowledged. Removing the last widget is now saveable and

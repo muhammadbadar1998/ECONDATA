@@ -88,6 +88,55 @@ public class SchemaInitializerTests : IDisposable
     }
 
     [Fact]
+    public void Verify_FailsOnOldSchemaVersion()
+    {
+        var initializer = new SchemaInitializer(_factory, _logger);
+        Assert.True(initializer.Initialize(SchemaPath));
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE dbe_schema_meta SET value = '1' WHERE key = 'schema_version';";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(initializer.Verify(out var message));
+        Assert.Contains("schema_version=1", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verify_FailsOnMissingView()
+    {
+        var initializer = new SchemaInitializer(_factory, _logger);
+        Assert.True(initializer.Initialize(SchemaPath));
+        using (var connection = _factory.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP VIEW v_dated_execution_snapshot;";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(initializer.Verify(out var message));
+        Assert.Contains("v_dated_execution_snapshot", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FreshSchema_DoesNotEnforceVocabularyChecks()
+    {
+        Assert.True(new SchemaInitializer(_factory, _logger).Initialize(SchemaPath));
+        using var connection = _factory.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dbe_entities (entity_code, entity_name, entity_type) VALUES ('X', 'X', 'new_type');
+            INSERT INTO dbe_metrics (metric_code, metric_name, category, frequency, base_unit)
+            VALUES ('new_metric', 'New metric', 'new_category', 'Hourly', 'U');
+            """;
+
+        var affected = command.ExecuteNonQuery();
+
+        Assert.Equal(2, affected);
+    }
+
+    [Fact]
     public void FailedMigration_RollsBackAndLeavesBackup()
     {
         CreateLegacyVocabularyTables();

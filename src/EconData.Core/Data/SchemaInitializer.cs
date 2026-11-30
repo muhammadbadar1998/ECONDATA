@@ -7,7 +7,14 @@ namespace EconData.Core.Data;
 /// <summary>Applies the SQLite DDL script and verifies the resulting database.</summary>
 public sealed class SchemaInitializer
 {
-    private const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 2;
+
+    private static readonly string[] RequiredObjects =
+    {
+        "dbe_schema_meta", "dbe_entities", "dbe_entity_aliases", "dbe_metrics", "dbe_metric_synonyms",
+        "dbe_sources", "dbe_entity_membership", "dbe_observations", "dbe_pipeline_runs", "dbe_embeddings",
+        "dbe_derived_observations", "v_observations_all", "v_latest_metrics_snapshot", "v_dated_execution_snapshot",
+    };
 
     private readonly SqliteConnectionFactory _factory;
     private readonly ILogger _logger;
@@ -247,14 +254,23 @@ public sealed class SchemaInitializer
             command.CommandText = "PRAGMA integrity_check;";
             var integrity = Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture);
 
-            command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'dbe_%';";
-            var tables = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type IN ('table', 'view');";
+            var present = new HashSet<string>(StringComparer.Ordinal);
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    present.Add(reader.GetString(0));
+                }
+            }
 
             command.CommandText = "SELECT value FROM dbe_schema_meta WHERE key = 'schema_version';";
             var version = Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture);
 
-            message = $"integrity_check={integrity}; dbe_tables={tables}; schema_version={version}";
-            return string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase);
+            var missing = RequiredObjects.Where(name => !present.Contains(name)).ToList();
+            var versionOk = string.Equals(version, CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            message = $"integrity_check={integrity}; schema_version={version}; missing={(missing.Count == 0 ? "none" : string.Join(",", missing))}";
+            return string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase) && versionOk && missing.Count == 0;
         }
         catch (SqliteException ex)
         {
