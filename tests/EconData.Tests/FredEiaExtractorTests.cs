@@ -91,7 +91,7 @@ public class FredEiaExtractorTests
         using var http = new HttpClient(handler);
         var extractor = new FredExtractor(http, apiKey: "key", retryDelay: _ => TimeSpan.Zero);
 
-        await Assert.ThrowsAsync<HttpRequestException>(() =>
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() =>
             extractor.FetchMetricSeriesAsync("brent_crude_price_daily", Catalog()));
         Assert.Equal(3, handler.Calls);
     }

@@ -196,6 +196,14 @@ compiled defaults below apply.
 `LLM_TIMEOUT` is deliberately separate from `OLLAMA_TIMEOUT`: chat completions
 generate tokens and are far slower than embedding calls.
 
+### Extraction HTTP retries
+
+`HttpJsonFetcher` is the single retry path for DBnomics, FRED, and EIA. It retries only
+408, 429, 5xx, network/timeout errors, and malformed JSON; other 4xx responses throw
+`HttpStatusException` (an `HttpRequestException` carrying `StatusCode`) after one call.
+A `Retry-After` delta or date overrides exponential backoff, and caller cancellation is
+re-thrown without retrying or logging.
+
 ## Medallion lake
 
 Data can be staged as bronze → silver → gold (`src/EconData.Core/Lake/`):

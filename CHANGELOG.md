@@ -96,6 +96,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Extraction HTTP calls now retry only transient failures (408/429/5xx, network/timeout,
+  malformed JSON) and fail fast on other 4xx responses with a typed
+  `HttpStatusException` carrying the status. `Retry-After` overrides backoff, caller
+  cancellation is no longer retried, and DBnomics uses the shared `HttpJsonFetcher`.
 - Chat no longer returns an unhandled 500 plain-text response when Ollama is down: the
   `/api/chat` endpoint maps both `LLMException` and `EmbeddingException` to a 503 JSON
   answer, and the chat page falls back gracefully on non-JSON failures instead of
