@@ -192,3 +192,23 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Fix execution (preflight, 2026-11-30)
+
+Plan: `.kilo/plans/1796001351631-repo-wide-tracker-audit-and-fix-program.md`.
+Branch: `chore/phase2-preflight` from `origin/main` @ `e692547`.
+
+### Wave 0 — preflight (observed)
+
+- `git fetch origin` -> `ba77b65..e692547 main`.
+- `git ls-remote origin main` -> `e6925471432f6dbe642a3b463039e58c0951e22a`.
+- `git ls-tree --name-only origin/main .kilo/work/` -> ABSTRACTIONS.md, ISSUES.md,
+  OPTIMIZATIONS.md, PLAN.md, PROGRESS.md, SIMPLIFICATIONS.md (six trackers).
+- Tracker counts: `grep -cE '^- \*\*\[(...)-'` -> 66 ISS, 6 OPT, 5 SIM, 4 ABS (81 total,
+  matching the Phase 1 record) plus 4 pre-existing open items.
+- Baseline is the Phase 0/1 snapshot above (473 Core + 170 Web, 100% lines/branches,
+  format clean, 3/3 Playwright, 1M-row p95 1.3-1.7 ms); nothing has landed on `main`
+  since that baseline beyond the review/docs merges.
+- Docs-only diff (`.kilo/work/{PLAN,PROGRESS}.md` + the plan file); `git diff --check` clean.
+
+Next: Wave 1.1 `fix/lake-atomicity` (ISS-001, ISS-005).
