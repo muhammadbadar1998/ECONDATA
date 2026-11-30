@@ -881,3 +881,10 @@
   `CliProgramTests.InvalidOptions_ExitTwoWithoutWrites` (unknown flag, duplicate, `--`),
   existing missing-metrics test; Tier 1 mutation (skip allowlist) failed, restored. Commit
   `1bf3162`.
+
+- [2026-11-30] [DECISION] ISS-053 (was `needs-decision`): add a read-only observation
+  parity check to `doctor` when both stores have data, warning with the repair command.
+- [2026-11-30] [DONE] ISS-053: `AddLakeCheck` compares natural keys + value checksums for
+  observations and warns when gold drifts from SQLite. Evidence:
+  `DiagnosticsServiceTests.WarnsWhenGoldObservationDriftsFromSqlite`; Tier 1 mutation
+  (skip mismatch branch) failed, restored. Commit `df97550`.

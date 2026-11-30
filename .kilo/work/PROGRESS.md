@@ -738,3 +738,13 @@ IDs: ISS-027 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
 - Tier 1 mutation: skipping the allowlist check failed the misuse test.
 - Observed: 550 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `1bf3162`.
+
+## Phase 2 — Wave 5.9 `fix/doctor-parity` (2026-11-30)
+
+IDs: ISS-053 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Doctor compares observation keys/checksums when SQLite and gold both exist and warns with
+  `lake rebuild` / `lake import-from-sqlite`.
+- Tier 1 mutation: skipping the mismatch branch failed the drift test.
+- Observed: 551 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `df97550`.
