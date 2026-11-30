@@ -230,7 +230,7 @@ public sealed class SilverTier
         try
         {
             var json = File.ReadAllText(sidecar);
-            var doc = JsonDocument.Parse(json);
+            using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("rows", out var rowsElement))
             {
                 rows = rowsElement.GetInt64();

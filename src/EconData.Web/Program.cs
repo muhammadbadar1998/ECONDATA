@@ -51,6 +51,10 @@ builder.WebHost.UseUrls(configuredUrls);
 var schemaPath = paths.SchemaPath;
 var goldSchemaPath = paths.GoldSchemaPath;
 var vecPath = paths.SqliteVectorPath;
+static HttpClient CreateHttpClient() => new(new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+});
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(logSink);
@@ -80,13 +84,13 @@ builder.Services.AddSingleton(sp => new WebReadModel(
     sp.GetRequiredService<LakeStatusService>()));
 builder.Services.AddSingleton<ISeriesSource>(_ =>
 {
-    var client = new HttpClient();
+    var client = CreateHttpClient();
     return new CompositeSeriesSource(
         new DBnomicsExtractor(client, config.DbNomicsBaseUrl, logger: logger),
         new FredExtractor(client, config.FredApiKey, logger: logger),
         new EiaExtractor(client, config.EiaApiKey, logger: logger));
 });
-builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, new HttpClient(), logger));
+builder.Services.AddSingleton<IEmbedder>(_ => new OllamaEmbedder(config, CreateHttpClient(), logger));
 builder.Services.AddSingleton(sp => new VectorStore(sp.GetRequiredService<SqliteConnectionFactory>(), vecPath, logger));
 builder.Services.AddSingleton(sp => new SchemaInitializer(sp.GetRequiredService<SqliteConnectionFactory>(), logger));
 builder.Services.AddSingleton<IJobExecutor>(sp => new PipelineJobExecutor(
@@ -117,7 +121,7 @@ builder.Services.AddSingleton<IDocumentSearcher>(sp => new Vectorizer(
     sp.GetRequiredService<IEmbedder>(),
     logger: logger,
     gold: sp.GetRequiredService<GoldTier>()));
-builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, new HttpClient(), logger));
+builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, CreateHttpClient(), logger));
 builder.Services.AddSingleton<IRagAnswerer>(sp => new RagAnswerer(
     sp.GetRequiredService<IDocumentSearcher>(),
     sp.GetRequiredService<IChatModel>(),

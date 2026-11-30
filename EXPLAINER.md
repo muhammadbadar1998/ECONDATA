@@ -233,6 +233,9 @@ The unfiltered snapshot first limits the entity/metric pairs with index probes a
 only those; entity search computes alias/observation counts only for the limited entity
 set, so neither query scans the full observation tables.
 
+Backend HTTP clients use a `SocketsHttpHandler` with a five-minute
+`PooledConnectionLifetime`, so provider connection pools rotate without changing callers.
+
 SQLite always holds the `sqlite-vec` index, so `vectorize` and chat retrieval use it
 regardless of mode. Gold holds the structured `dbe_*` tables, views, and derived
 aggregates; analytics opens it read-only (`ACCESS_MODE=READ_ONLY`). Structured analytics

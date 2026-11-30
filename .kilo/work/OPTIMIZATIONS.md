@@ -101,3 +101,10 @@ cold query timings and plans via `python3` `sqlite3` on the same 1M-row file.
   constraints cover them. Schema DDL drops them on existing DBs, the migration no longer
   recreates them, `SchemaParityTests.RedundantPrefixIndexesAreAbsent` guards it, and the
   snapshot/entity plan tests are unchanged. Commit `6737c4d` follow-up.
+
+- [DONE] OPT-005: `VectorStore.Search` and `SilverTier` dispose their `JsonDocument`s
+  (`using var`), so pooled buffers are not retained per hit/partition. Behavior unchanged;
+  vector/lake tests green.
+- [DONE] OPT-006: Web creates its three backend `HttpClient`s with a `SocketsHttpHandler`
+  whose `PooledConnectionLifetime` is 5 minutes, so DNS/IP changes and connection pools are
+  rotated without changing callers. Extract/chat/embedder tests green.

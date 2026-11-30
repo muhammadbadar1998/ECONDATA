@@ -190,9 +190,12 @@ public sealed class VectorStore
         while (reader.Read())
         {
             var metadataText = reader.GetString(3);
-            var metadata = metadataText.Length == 0
-                ? default
-                : JsonDocument.Parse(metadataText).RootElement.Clone();
+            JsonElement metadata = default;
+            if (metadataText.Length > 0)
+            {
+                using var document = JsonDocument.Parse(metadataText);
+                metadata = document.RootElement.Clone();
+            }
             // sqlite-vec cosine distance = 1 - cosine similarity.
             hits.Add(new SearchHit(reader.GetString(0), reader.GetString(1), reader.GetString(2), metadata, 1.0 - reader.GetDouble(4)));
         }
