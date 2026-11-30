@@ -38,6 +38,77 @@ internal static partial class Program
         return AppConfig.FromConfiguration(configuration);
     }
 
+    private static readonly HashSet<string> CommonFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "config", "output-dir", "db-path", "entities", "vec", "lake-dir",
+    };
+
+    private static readonly HashSet<string> BooleanFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "db", "bronze", "silver", "gold", "reembed", "show-sources", "write-silver", "dry-run",
+    };
+
+    private static readonly Dictionary<string, (HashSet<string> Allowed, HashSet<string> Required)> CommandSpecs =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["init-db"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["check-db"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["backup"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "to" }),
+            ["doctor"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["extract"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics", "db", "bronze", "silver", "gold", "dry-run", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics" }),
+            ["lake"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "write-silver", "dry-run" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["vectorize"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reembed", "recent-points", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["chat"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "k", "show-sources", "system", "question" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+        };
+
+    private static bool ValidateOptions(string command, Arguments options, TextWriter error)
+    {
+        if (!CommandSpecs.TryGetValue(command, out var spec))
+        {
+            return true;
+        }
+
+        if (options.SawSeparator)
+        {
+            error.WriteLine("Unexpected '--'; put the command and its subcommand before any options.");
+            return false;
+        }
+
+        if (options.Repeated.Count > 0)
+        {
+            error.WriteLine($"Option --{options.Repeated[0]} was provided more than once.");
+            return false;
+        }
+
+        var allowed = new HashSet<string>(CommonFlags, StringComparer.OrdinalIgnoreCase);
+        allowed.UnionWith(spec.Allowed);
+        foreach (var flag in options.Present)
+        {
+            if (!allowed.Contains(flag))
+            {
+                error.WriteLine($"Unknown option --{flag} for '{command}'.");
+                return false;
+            }
+
+            if (!BooleanFlags.Contains(flag) && options.Value(flag) is null)
+            {
+                error.WriteLine($"Option --{flag} requires a value.");
+                return false;
+            }
+        }
+
+        foreach (var required in spec.Required)
+        {
+            if (!options.Has(required))
+            {
+                error.WriteLine($"Option --{required} is required for '{command}'.");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void SetOverride(IDictionary<string, string?> overrides, string key, string root, string? value)
     {
         if (!string.IsNullOrEmpty(value))

@@ -147,8 +147,8 @@ public class CliProgramTests : IDisposable
         Assert.Equal(0, await Run(Paths("init-db")));
 
         var missing = await Run(Paths("backup"), out _, out var missingError);
-        Assert.Equal(1, missing);
-        Assert.Contains("Usage: backup --to", missingError.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, missing);
+        Assert.Contains("--to is required", missingError.ToString(), StringComparison.Ordinal);
 
         var target = Path.Combine(_dir, "backup.db");
         var exit = await Run(Paths("backup", "--to", target), out var output, out _);
@@ -174,6 +174,24 @@ public class CliProgramTests : IDisposable
 
         Assert.Equal(2, exit);
         Assert.Contains("--metrics requires a value", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InvalidOptions_ExitTwoWithoutWrites()
+    {
+        var unknown = await Run(Paths("lake", "--bogus"), out _, out var unknownError);
+        Assert.Equal(2, unknown);
+        Assert.Contains("Unknown option --bogus", unknownError.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+
+        var duplicate = await Run(Paths("extract", "--metrics", "gdp_usd", "--metrics", "population", "--db"), out _, out var duplicateError);
+        Assert.Equal(2, duplicate);
+        Assert.Contains("more than once", duplicateError.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_dbPath));
+
+        var separator = await Run(Paths("lake", "--", "import-from-sqlite"), out _, out var separatorError);
+        Assert.Equal(2, separator);
+        Assert.Contains("Unexpected '--'", separatorError.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

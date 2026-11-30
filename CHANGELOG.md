@@ -104,6 +104,8 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- CLI commands validate their options before dispatch: unknown flags, missing values,
+  repeated flags, and a bare `--` exit 2 without touching SQLite or the lake.
 - Transform warns and counts when provider period/value arrays have different lengths;
   `RegisterUnknown` reuses an existing canonical entity instead of overwriting its curated
   name; alias lookup treats an absent registry schema as unresolved but propagates real
