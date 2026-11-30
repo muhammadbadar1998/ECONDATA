@@ -34,7 +34,7 @@ echo "==> build"
 echo "==> test"
 if [[ "$COVERAGE" == "1" ]]; then
   rm -rf output/coverage
-  "$DOTNET" test EconData.slnx --collect:"XPlat Code Coverage" --results-directory output/coverage
+  "$DOTNET" test EconData.slnx --collect:"XPlat Code Coverage" --logger trx --results-directory output/coverage
   echo "==> coverage"
   if [[ "$ENFORCE" == "1" ]]; then
     python3 scripts/coverage.py --reports output/coverage --enforce
@@ -42,7 +42,7 @@ if [[ "$COVERAGE" == "1" ]]; then
     python3 scripts/coverage.py --reports output/coverage
   fi
 else
-  "$DOTNET" test EconData.slnx
+  "$DOTNET" test EconData.slnx --logger trx --results-directory output/trx
 fi
 
 echo "==> format"

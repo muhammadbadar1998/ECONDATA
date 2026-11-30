@@ -37,7 +37,6 @@ public class ImportFromSqliteTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, recursive: true);
@@ -129,6 +128,49 @@ public class ImportFromSqliteTests : IDisposable
     }
 
     [Fact]
+    public void MismatchedSource_ReportsAndLeavesLiveGoldUntouched()
+    {
+        SeedSqlite();
+        _gold.EnsureSchema();
+
+        using (var connection = _sqlite.Open())
+        {
+            using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA foreign_keys = OFF";
+                pragma.ExecuteNonQuery();
+            }
+
+            int entityId;
+            int sourceId;
+            using (var lookup = connection.CreateCommand())
+            {
+                lookup.CommandText = "SELECT (SELECT entity_id FROM dbe_entities LIMIT 1), (SELECT source_id FROM dbe_sources LIMIT 1)";
+                using var reader = lookup.ExecuteReader();
+                reader.Read();
+                entityId = reader.GetInt32(0);
+                sourceId = reader.GetInt32(1);
+            }
+
+            using var insert = connection.CreateCommand();
+            insert.CommandText =
+                "INSERT INTO dbe_observations " +
+                "(metric_id, entity_id, source_id, start_date, end_date, val, unit, period_str, extracted_at) " +
+                "VALUES (999999, @e, @s, '2020-01-01', '2020-12-31', 1, 'U', '2020', '2024-01-01T00:00:00Z')";
+            insert.Parameters.AddWithValue("@e", entityId);
+            insert.Parameters.AddWithValue("@s", sourceId);
+            insert.ExecuteNonQuery();
+        }
+
+        var summary = _gold.ImportFromSqlite(_sqlite);
+
+        Assert.False(summary.IsMatch);
+        Assert.Equal(4, summary.ObservationsSource);
+        Assert.Equal(3, summary.ObservationsGold);
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM dbe_observations"));
+    }
+
+    [Fact]
     public void Import_ReportsSourceVersusGoldParity()
     {
         SeedSqlite();
@@ -205,20 +247,4 @@ public class ImportFromSqliteTests : IDisposable
         Assert.Equal(3, rebuiltCounts["gdp_usd"]);
     }
 
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022", "2023", "2024" },
-                new[] { "100", "200", "300" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
 }

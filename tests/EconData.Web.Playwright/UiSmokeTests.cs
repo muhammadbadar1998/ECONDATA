@@ -90,7 +90,7 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
         Assert.True(before > 0);
 
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Refresh data" }).ClickAsync();
-        await Task.Delay(2000);
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
         Assert.Equal(before, await canvases.CountAsync());
     }
@@ -101,26 +101,21 @@ public class UiSmokeTests : IClassFixture<WebAppServer>
             "() => !!window.Blazor",
             null,
             new PageWaitForFunctionOptions { Timeout = (float)Wait.TotalMilliseconds });
-        await Task.Delay(750);
     }
 
     private static async Task<string> WaitForTerminalBadgeAsync(ILocator badge, TimeSpan timeout)
     {
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < deadline)
+        try
         {
-            if (await badge.CountAsync() > 0)
-            {
-                var text = (await badge.First.TextContentAsync())?.Trim();
-                if (text is "Succeeded" or "Failed" or "Cancelled")
-                {
-                    return text;
-                }
-            }
-
-            await Task.Delay(100);
+            await Microsoft.Playwright.Assertions.Expect(badge.First).ToHaveTextAsync(
+                new System.Text.RegularExpressions.Regex("^(Succeeded|Failed|Cancelled)$"),
+                new LocatorAssertionsToHaveTextOptions { Timeout = (float)timeout.TotalMilliseconds });
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
+        {
+            throw new TimeoutException("Job status did not reach a terminal state.", ex);
         }
 
-        throw new TimeoutException("Job status did not reach a terminal state.");
+        return (await badge.First.TextContentAsync())?.Trim() ?? string.Empty;
     }
 }

@@ -25,7 +25,6 @@ public class BackupRestoreTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in Suffixes)
         {
             foreach (var path in new[] { _sourcePath, _restorePath })
@@ -77,7 +76,6 @@ public class BackupRestoreTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        SqliteConnection.ClearAllPools();
         Assert.True(File.Exists(_restorePath), "snapshot was not written");
 
         // Restored copy passes the same checks operators run.

@@ -78,20 +78,4 @@ public class PipelineProgressTests : IDisposable
         public void Report(T value) => Items.Add(value);
     }
 
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022", "2023", "2024" },
-                new[] { "100", "200", "300" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
 }

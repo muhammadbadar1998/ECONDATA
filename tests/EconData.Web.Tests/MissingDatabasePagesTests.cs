@@ -51,7 +51,6 @@ public class MissingDatabasePagesTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir))
             {
                 Directory.Delete(dir, recursive: true);

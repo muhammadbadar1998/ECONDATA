@@ -58,7 +58,6 @@ public class EntityResolverTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             foreach (var suffix in new[] { "", "-wal", "-shm" })
             {
                 if (File.Exists(path + suffix)) File.Delete(path + suffix);

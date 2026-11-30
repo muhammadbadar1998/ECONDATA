@@ -13,6 +13,14 @@
 
 BEGIN TRANSACTION;
 
+-- dbe_schema_meta: schema generation and one-time migration bookkeeping.
+CREATE TABLE IF NOT EXISTS dbe_schema_meta (
+    key VARCHAR PRIMARY KEY,
+    value VARCHAR NOT NULL
+);
+INSERT INTO dbe_schema_meta(key, value) VALUES ('schema_version', '2')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+
 -- dbe_entities: canonical entity registry
 -- parent_entity_id is intentionally not a FOREIGN KEY: DuckDB's ON CONFLICT
 -- implementation rewrites rows, which trips self-referential FK checks on re-seed.
@@ -176,31 +184,35 @@ SELECT
     'derived' AS source_kind
 FROM dbe_derived_observations d;
 
--- Latest observation per (metric, entity) across raw + derived.
+-- Latest observation per (metric, entity) across raw + derived. Ties resolve to raw.
 CREATE OR REPLACE VIEW v_latest_metrics_snapshot AS
-SELECT
-    e.entity_code AS country_code,
-    e.entity_name AS country_name,
-    m.metric_code AS metric_code,
-    m.metric_name AS metric_name,
-    m.category AS category,
-    m.frequency AS frequency,
-    m.base_unit AS base_unit,
-    lo.val AS value,
-    lo.start_date AS period,
-    lo.source_kind AS source_kind,
-    CAST(current_date AS VARCHAR) AS snapshot_date
-FROM dbe_entities e
-JOIN v_observations_all lo ON lo.entity_id = e.entity_id
-JOIN dbe_metrics m ON m.metric_id = lo.metric_id
-JOIN (
-    SELECT v.metric_id AS metric_id, v.entity_id AS entity_id, MAX(v.start_date) AS latest_date
-    FROM v_observations_all v
-    GROUP BY v.metric_id, v.entity_id
-) latest ON latest.metric_id = lo.metric_id
-    AND latest.entity_id = lo.entity_id
-    AND latest.latest_date = lo.start_date
-WHERE e.is_active = 1;
+WITH ranked AS (
+    SELECT
+        e.entity_code AS country_code,
+        e.entity_name AS country_name,
+        m.metric_code AS metric_code,
+        m.metric_name AS metric_name,
+        m.category AS category,
+        m.frequency AS frequency,
+        m.base_unit AS base_unit,
+        lo.val AS value,
+        lo.start_date AS period,
+        lo.source_kind AS source_kind,
+        CAST(current_date AS VARCHAR) AS snapshot_date,
+        ROW_NUMBER() OVER (
+            PARTITION BY lo.metric_id, lo.entity_id
+            ORDER BY lo.start_date DESC, lo.end_date DESC,
+                     CASE WHEN lo.source_kind = 'raw' THEN 0 ELSE 1 END, lo.id DESC
+        ) AS rank_no
+    FROM dbe_entities e
+    JOIN v_observations_all lo ON lo.entity_id = e.entity_id
+    JOIN dbe_metrics m ON m.metric_id = lo.metric_id
+    WHERE e.is_active = 1
+)
+SELECT country_code, country_name, metric_code, metric_name, category, frequency,
+       base_unit, value, period, source_kind, snapshot_date
+FROM ranked
+WHERE rank_no = 1;
 
 -- Dated execution snapshot (full history).
 CREATE OR REPLACE VIEW v_dated_execution_snapshot AS

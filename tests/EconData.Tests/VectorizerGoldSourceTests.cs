@@ -34,7 +34,6 @@ public class VectorizerGoldSourceTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, recursive: true);
@@ -73,7 +72,7 @@ public class VectorizerGoldSourceTests : IDisposable
             seed,
             _sqlite,
             store,
-            new StubEmbedder(),
+            StubEmbedder.Zero(),
             forceReembed: false,
             logger: _logger,
             gold: gold);
@@ -108,7 +107,7 @@ public class VectorizerGoldSourceTests : IDisposable
             seed,
             _sqlite,
             store,
-            new StubEmbedder(),
+            StubEmbedder.Zero(),
             forceReembed: false,
             logger: _logger,
             gold: gold);
@@ -139,7 +138,7 @@ public class VectorizerGoldSourceTests : IDisposable
         var gold = new GoldTier(_lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
         new SchemaInitializer(_sqlite, _logger).Initialize(Path.Combine(TestPaths.RepoRoot, "sql/sqlite/schema.sql"));
         var store = new VectorStore(_sqlite, Path.Combine(TestPaths.RepoRoot, "native", "sqlite-vec", "linux-x64", "vec0.so"), _logger);
-        var healthy = new Vectorizer(catalog, seed, _sqlite, store, new StubEmbedder(), false, _logger, gold);
+        var healthy = new Vectorizer(catalog, seed, _sqlite, store, StubEmbedder.Zero(), false, _logger, gold);
         var first = await healthy.VectorizeAllAsync(recentPoints: 3);
         Assert.Equal(0, first["cleanup_skipped"]);
         Assert.Contains(("USA|gdp_usd", "entity_metric"), store.LoadExisting().Keys);
@@ -147,7 +146,7 @@ public class VectorizerGoldSourceTests : IDisposable
         // A corrupt gold read is incomplete coverage, not evidence that the document
         // was deleted. Cleanup must be skipped and the existing vector retained.
         await File.WriteAllTextAsync(_lake.GoldPath, "not a duckdb database");
-        var degraded = new Vectorizer(catalog, seed, _sqlite, store, new StubEmbedder(), false, _logger, gold);
+        var degraded = new Vectorizer(catalog, seed, _sqlite, store, StubEmbedder.Zero(), false, _logger, gold);
         var second = await degraded.VectorizeAllAsync(recentPoints: 3);
 
         Assert.Equal(1, second["cleanup_skipped"]);
@@ -172,34 +171,4 @@ public class VectorizerGoldSourceTests : IDisposable
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) > 0;
     }
 
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022", "2023", "2024" },
-                new[] { "100", "200", "300" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
-
-    private sealed class StubEmbedder : IEmbedder
-    {
-        public int BatchSize => 32;
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(_ => new float[VectorStore.EmbeddingDim]).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(new float[VectorStore.EmbeddingDim]);
-    }
 }

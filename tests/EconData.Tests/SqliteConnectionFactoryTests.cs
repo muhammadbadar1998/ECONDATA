@@ -18,7 +18,6 @@ public class SqliteConnectionFactoryTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in DatabaseFileSuffixes)
         {
             var path = _dbPath + suffix;

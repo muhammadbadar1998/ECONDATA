@@ -26,7 +26,6 @@ public class DerivedAggregationTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var s in Suffixes) { var p = _dbPath + s; if (File.Exists(p)) File.Delete(p); }
         GC.SuppressFinalize(this);
     }

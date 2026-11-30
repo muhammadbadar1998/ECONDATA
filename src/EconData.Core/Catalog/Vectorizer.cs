@@ -3,7 +3,6 @@ using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Lake;
-using Microsoft.Data.Sqlite;
 using NLog;
 
 namespace EconData.Core.Catalog;
@@ -17,13 +16,6 @@ public sealed class Vectorizer : IDocumentSearcher
 {
     public const int DefaultRecentPoints = 5;
 
-    private static readonly (string Label, string ValueKey, string YearKey)[] SummaryFields =
-    {
-        ("Latest", "latest_val", "latest_year"),
-        ("Min", "min_val", "min_val_year"),
-        ("Max", "max_val", "max_val_year"),
-    };
-
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
     private readonly SqliteConnectionFactory _factory;
@@ -32,6 +24,7 @@ public sealed class Vectorizer : IDocumentSearcher
     private readonly bool _forceReembed;
     private readonly ILogger _logger;
     private readonly GoldTier? _gold;
+    private readonly CoverageReader _coverageReader;
 
     public Vectorizer(
         MetricsCatalog catalog,
@@ -56,6 +49,7 @@ public sealed class Vectorizer : IDocumentSearcher
         _forceReembed = forceReembed;
         _logger = logger ?? LogManager.CreateNullLogger();
         _gold = gold;
+        _coverageReader = new CoverageReader(factory, gold);
     }
 
     // ---- Document builders (pure, testable) ----
@@ -110,63 +104,58 @@ public sealed class Vectorizer : IDocumentSearcher
         return documents;
     }
 
-    public static IReadOnlyList<Document> BuildEntityMetricDocuments(IEnumerable<IReadOnlyDictionary<string, object?>> coverageRows, string embeddingModel = "nomic-embed-text")
+    public static IReadOnlyList<Document> BuildEntityMetricDocuments(IEnumerable<CoverageRow> coverageRows, string embeddingModel = "nomic-embed-text")
     {
         ArgumentNullException.ThrowIfNull(coverageRows);
         var documents = new List<Document>();
         foreach (var row in coverageRows)
         {
-            var baseUnit = GetString(row, "base_unit");
-            var recent = DocumentFormatting.ParseRecentPoints(GetValue(row, "recent_points"));
+            var recent = row.RecentPoints
+                .Select(point => new Dictionary<string, object?> { ["year"] = point.Year, ["value"] = point.Value })
+                .ToList();
 
             var lines = new List<string>
             {
-                GetString(row, "entity_name"),
-                GetString(row, "metric_name"),
-                $"Metric code: {GetString(row, "metric_code")}",
-                $"Frequency: {GetString(row, "frequency")} Unit: {baseUnit}",
-                $"Observations: {GetValue(row, "obs_count")}, range {GetValue(row, "min_year")}–{GetValue(row, "max_year")}",
+                row.EntityName,
+                row.MetricName,
+                $"Metric code: {row.MetricCode}",
+                $"Frequency: {row.Frequency} Unit: {row.BaseUnit}",
+                $"Observations: {row.ObsCount}, range {row.MinYear}–{row.MaxYear}",
+                $"Latest: {DocumentFormatting.FormatValue(row.LatestVal, row.BaseUnit)} ({row.LatestYear})",
+                $"Min: {DocumentFormatting.FormatValue(row.MinVal, row.BaseUnit)} ({row.MinValYear})",
+                $"Max: {DocumentFormatting.FormatValue(row.MaxVal, row.BaseUnit)} ({row.MaxValYear})",
             };
-
-            foreach (var (label, valueKey, yearKey) in SummaryFields)
-            {
-                var value = GetValue(row, valueKey);
-                if (value is not null)
-                {
-                    lines.Add($"{label}: {DocumentFormatting.FormatValue(value, baseUnit)} ({GetValue(row, yearKey)})");
-                }
-            }
 
             if (recent.Count > 0)
             {
                 var recentText = string.Join(
                     "; ",
-                    recent.Select(point => $"{point["year"]}={DocumentFormatting.FormatValue(point["value"], baseUnit)}"));
+                    recent.Select(point => $"{point["year"]}={DocumentFormatting.FormatValue(point["value"], row.BaseUnit)}"));
                 lines.Add($"Recent: {recentText}");
             }
 
             var metadata = new Dictionary<string, object?>
             {
-                ["entity_code"] = GetString(row, "entity_code"),
-                ["entity_name"] = GetString(row, "entity_name"),
-                ["metric_code"] = GetString(row, "metric_code"),
-                ["metric_name"] = GetString(row, "metric_name"),
-                ["frequency"] = GetString(row, "frequency"),
-                ["base_unit"] = baseUnit,
-                ["obs_count"] = GetValue(row, "obs_count"),
-                ["min_year"] = GetValue(row, "min_year"),
-                ["max_year"] = GetValue(row, "max_year"),
-                ["latest_val"] = GetValue(row, "latest_val"),
-                ["latest_year"] = GetValue(row, "latest_year"),
-                ["min_val"] = GetValue(row, "min_val"),
-                ["min_val_year"] = GetValue(row, "min_val_year"),
-                ["max_val"] = GetValue(row, "max_val"),
-                ["max_val_year"] = GetValue(row, "max_val_year"),
+                ["entity_code"] = row.EntityCode,
+                ["entity_name"] = row.EntityName,
+                ["metric_code"] = row.MetricCode,
+                ["metric_name"] = row.MetricName,
+                ["frequency"] = row.Frequency,
+                ["base_unit"] = row.BaseUnit,
+                ["obs_count"] = row.ObsCount,
+                ["min_year"] = row.MinYear,
+                ["max_year"] = row.MaxYear,
+                ["latest_val"] = row.LatestVal,
+                ["latest_year"] = row.LatestYear,
+                ["min_val"] = row.MinVal,
+                ["min_val_year"] = row.MinValYear,
+                ["max_val"] = row.MaxVal,
+                ["max_val_year"] = row.MaxValYear,
                 ["recent_points"] = recent,
             };
 
             documents.Add(new Document(
-                $"{GetString(row, "entity_code")}|{GetString(row, "metric_code")}",
+                $"{row.EntityCode}|{row.MetricCode}",
                 "entity_metric",
                 string.Join("\n", lines).Trim(),
                 metadata,
@@ -325,7 +314,7 @@ public sealed class Vectorizer : IDocumentSearcher
             totalBatches,
             orphans.Count));
 
-        var stats = Stats(embedded, embedded, orphans.Count, 0);
+        var stats = Stats(embedded, toEmbed.Count, orphans.Count, 0);
         stats["cleanup_skipped"] = cleanupSkipped ? 1 : 0;
         return stats;
     }
@@ -343,154 +332,7 @@ public sealed class Vectorizer : IDocumentSearcher
     }
 
     // ---- Coverage query ----
-    private List<Dictionary<string, object?>> FetchCoverage(int recentPoints)
-    {
-        // Gold (DuckDB) is the data store once a lake exists; SQLite still holds vectors
-        // and remains the source for pre-lake databases. A gold file that exists but is
-        // not ready (schema-only, empty, corrupt) is not a license to read an empty
-        // SQLite catalog: that would look like every entity_metric document was deleted.
-        var useGold = _gold is not null && _gold.IsReady;
-        var (metrics, entities, baseRows) = useGold ? ReadGoldCoverage() : ReadSqliteCoverage();
-        if (!useGold && baseRows.Count == 0 && _gold is not null && _gold.Exists)
-        {
-            throw new InvalidOperationException(
-                "Gold exists but is not ready, and SQLite has no observations. " +
-                "Run `lake build-gold` or `lake import-from-sqlite` before rebuilding the vector catalog.");
-        }
-
-        var take = Math.Max(1, recentPoints);
-        var rows = new List<Dictionary<string, object?>>();
-        foreach (var group in baseRows.GroupBy(row => (row.MetricId, row.EntityId)))
-        {
-            if (metrics.TryGetValue(group.Key.MetricId, out var metric) && entities.TryGetValue(group.Key.EntityId, out var entity))
-            {
-
-                var items = group.ToList();
-                var ordered = items
-                    .OrderByDescending(item => item.StartDate, StringComparer.Ordinal)
-                    .ThenByDescending(item => item.Val)
-                    .ToList();
-                var latest = ordered[0];
-                var minimum = items.OrderBy(item => item.Val).ThenByDescending(item => item.Year).First();
-                var maximum = items.OrderByDescending(item => item.Val).ThenByDescending(item => item.Year).First();
-                var recent = ordered
-                    .Take(take)
-                    .Select(item => new Dictionary<string, object?> { ["year"] = item.Year, ["value"] = item.Val })
-                    .ToList();
-
-                rows.Add(new Dictionary<string, object?>
-                {
-                    ["entity_code"] = entity.Code,
-                    ["entity_name"] = entity.Name,
-                    ["metric_code"] = metric.Code,
-                    ["metric_name"] = metric.Name,
-                    ["frequency"] = metric.Frequency,
-                    ["base_unit"] = metric.BaseUnit,
-                    ["obs_count"] = items.Count,
-                    ["min_year"] = items.Min(item => item.Year),
-                    ["max_year"] = items.Max(item => item.Year),
-                    ["latest_val"] = latest.Val,
-                    ["latest_year"] = latest.Year,
-                    ["min_val"] = minimum.Val,
-                    ["min_val_year"] = minimum.Year,
-                    ["max_val"] = maximum.Val,
-                    ["max_val_year"] = maximum.Year,
-                    ["recent_points"] = recent,
-                });
-            }
-        }
-
-        rows.Sort((left, right) =>
-        {
-            var byEntity = string.CompareOrdinal((string)left["entity_code"]!, (string)right["entity_code"]!);
-            return byEntity != 0
-                ? byEntity
-                : string.CompareOrdinal((string)left["metric_code"]!, (string)right["metric_code"]!);
-        });
-        return rows;
-    }
-
-    private (Dictionary<int, NameLookup> Metrics, Dictionary<int, NameLookup> Entities, List<BaseObservation> Rows) ReadSqliteCoverage()
-    {
-        using var connection = _factory.Open();
-        var metrics = LoadLookup(connection, "SELECT metric_id, metric_code, metric_name, frequency, base_unit FROM dbe_metrics");
-        var entities = LoadLookup(connection, "SELECT entity_id, entity_code, entity_name FROM dbe_entities");
-        var rows = new List<BaseObservation>();
-        using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT o.metric_id, o.entity_id, o.start_date, CAST(strftime('%Y', o.start_date) AS INTEGER) AS year, o.val " +
-            "FROM dbe_observations o JOIN dbe_entities e ON e.entity_id = o.entity_id " +
-            "WHERE e.is_active = 1 AND o.val IS NOT NULL";
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-        {
-            rows.Add(new BaseObservation(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetInt32(3), reader.GetDouble(4)));
-        }
-
-        return (metrics, entities, rows);
-    }
-
-    private (Dictionary<int, NameLookup> Metrics, Dictionary<int, NameLookup> Entities, List<BaseObservation> Rows) ReadGoldCoverage()
-    {
-        using var connection = _gold!.OpenReadOnly();
-        var metrics = new Dictionary<int, NameLookup>();
-        var entities = new Dictionary<int, NameLookup>();
-        var rows = new List<BaseObservation>();
-
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT metric_id, metric_code, metric_name, frequency, base_unit FROM dbe_metrics";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                metrics[reader.GetInt32(0)] = new NameLookup(reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4));
-            }
-        }
-
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT entity_id, entity_code, entity_name FROM dbe_entities";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                entities[reader.GetInt32(0)] = new NameLookup(reader.GetString(1), reader.GetString(2), "Annual", string.Empty);
-            }
-        }
-
-        using (var command = connection.CreateCommand())
-        {
-            // start_date is VARCHAR; DuckDB requires an explicit cast before strftime.
-            command.CommandText =
-                "SELECT o.metric_id, o.entity_id, o.start_date, CAST(strftime(CAST(o.start_date AS TIMESTAMP), '%Y') AS INTEGER) AS year, o.val " +
-                "FROM dbe_observations o JOIN dbe_entities e ON e.entity_id = o.entity_id " +
-                "WHERE e.is_active = 1 AND o.val IS NOT NULL";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                rows.Add(new BaseObservation(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetInt32(3), reader.GetDouble(4)));
-            }
-        }
-
-        return (metrics, entities, rows);
-    }
-
-    private static Dictionary<int, NameLookup> LoadLookup(SqliteConnection connection, string sql)
-    {
-        var map = new Dictionary<int, NameLookup>();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-        {
-            map[reader.GetInt32(0)] = new NameLookup(
-                reader.GetString(1),
-                reader.GetString(2),
-                reader.FieldCount > 3 ? reader.GetString(3) : "Annual",
-                reader.FieldCount > 4 ? reader.GetString(4) : string.Empty);
-        }
-
-        return map;
-    }
+    private IReadOnlyList<CoverageRow> FetchCoverage(int recentPoints) => _coverageReader.Read(recentPoints);
 
     private static Dictionary<string, int> Stats(int embedded, int updated, int orphansRemoved, int errors)
         => new()
@@ -500,14 +342,4 @@ public sealed class Vectorizer : IDocumentSearcher
             ["orphans_removed"] = orphansRemoved,
             ["errors"] = errors,
         };
-
-    private static object? GetValue(IReadOnlyDictionary<string, object?> row, string key)
-        => row.TryGetValue(key, out var value) ? value : null;
-
-    private static string GetString(IReadOnlyDictionary<string, object?> row, string key)
-        => row.TryGetValue(key, out var value) ? value as string ?? string.Empty : string.Empty;
-
-    private sealed record BaseObservation(int MetricId, int EntityId, string StartDate, int Year, double Val);
-
-    private sealed record NameLookup(string Code, string Name, string Frequency, string BaseUnit);
 }

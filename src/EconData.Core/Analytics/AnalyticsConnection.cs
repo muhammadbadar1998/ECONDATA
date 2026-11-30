@@ -72,12 +72,6 @@ internal sealed class AnalyticsConnection : IDisposable
             return _command.ExecuteReader();
         }
 
-        public object? ExecuteScalar()
-        {
-            Apply();
-            return _command.ExecuteScalar();
-        }
-
         public void Dispose() => _command.Dispose();
 
         private void Apply()

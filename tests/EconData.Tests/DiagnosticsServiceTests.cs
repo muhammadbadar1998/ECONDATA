@@ -28,7 +28,6 @@ public class DiagnosticsServiceTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in Suffixes)
         {
             var path = _dbPath + suffix;
@@ -230,7 +229,6 @@ public class DiagnosticsServiceTests : IDisposable
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -257,7 +255,6 @@ public class DiagnosticsServiceTests : IDisposable
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -304,7 +301,6 @@ public class DiagnosticsServiceTests : IDisposable
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -337,7 +333,6 @@ public class DiagnosticsServiceTests : IDisposable
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }

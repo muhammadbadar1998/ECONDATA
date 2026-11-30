@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text;
 
-namespace EconData.Tests;
+namespace EconData.TestSupport;
 
 /// <summary>Records requests and replays queued canned responses (or throws) for HttpClient tests.</summary>
-internal sealed class StubHttpHandler : HttpMessageHandler
+public sealed class StubHttpHandler : HttpMessageHandler
 {
     private readonly Queue<Func<HttpRequestMessage, HttpResponseMessage>> _responders = new();
 
@@ -42,4 +42,4 @@ internal sealed class StubHttpHandler : HttpMessageHandler
     }
 }
 
-internal sealed record RecordedRequest(string Method, string Url, string? Body, string? Authorization);
+public sealed record RecordedRequest(string Method, string Url, string? Body, string? Authorization);

@@ -51,7 +51,6 @@ public class GoldAnalyticsFeatureTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, recursive: true);
@@ -88,7 +87,7 @@ public class GoldAnalyticsFeatureTests : IDisposable
         var corr = _analytics.GetCorrelation("gdp_usd", "gdp_usd", "2024-01-01");
 
         var item = Assert.Single(corr);
-        Assert.Equal(1, item.N);
+        Assert.Equal(2, item.N);
         Assert.Equal(1.0, item.Correlation);
     }
 
@@ -103,20 +102,4 @@ public class GoldAnalyticsFeatureTests : IDisposable
         Assert.NotNull(gdp.LagYears);
     }
 
-    private sealed class FakeSource : ISeriesSource
-    {
-        public Task<IReadOnlyList<RawSeries>> FetchMetricSeriesAsync(
-            string metricCode,
-            MetricsCatalog catalog,
-            int limit = 1000,
-            CancellationToken cancellationToken = default)
-        {
-            var series = new RawSeries(
-                new Dictionary<string, string> { ["country"] = "USA" },
-                new[] { "2022", "2023", "2024" },
-                new[] { "100", "200", "300" },
-                "United States");
-            return Task.FromResult<IReadOnlyList<RawSeries>>(new[] { series });
-        }
-    }
 }

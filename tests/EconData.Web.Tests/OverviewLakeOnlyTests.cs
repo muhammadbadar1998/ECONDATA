@@ -64,7 +64,6 @@ public class OverviewLakeOnlyTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dir))
             {
                 Directory.Delete(dir, recursive: true);

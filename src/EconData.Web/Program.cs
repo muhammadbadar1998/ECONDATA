@@ -10,9 +10,9 @@ using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
 using EconData.Core.Logging;
-using EconData.Core.Net;
 using EconData.Core.Rag;
 using EconData.Web.Components;
+using EconData.Web.Endpoints;
 using EconData.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -32,6 +32,7 @@ var configuration = new ConfigurationBuilder()
     .Build();
 
 var config = AppConfig.FromConfiguration(configuration);
+var paths = AppPaths.Resolve(root, config);
 var logSink = new InMemoryLogSink();
 var logging = LoggingSetup.Build(
     CliPaths.Resolve(root, config.OutputDir),
@@ -47,24 +48,24 @@ builder.Services.AddSingleton(logger);
 var configuredUrls = builder.Configuration["urls"] ?? builder.Configuration["ASPNETCORE_URLS"] ?? "http://127.0.0.1:5000";
 builder.WebHost.UseUrls(configuredUrls);
 
-var schemaPath = CliPaths.Resolve(root, "sql/sqlite/schema.sql");
-var goldSchemaPath = CliPaths.Resolve(root, "sql/duckdb/schema.sql");
-var vecPath = CliPaths.Resolve(root, config.SqliteVecExtensionPath);
+var schemaPath = paths.SchemaPath;
+var goldSchemaPath = paths.GoldSchemaPath;
+var vecPath = paths.SqliteVectorPath;
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(logSink);
-builder.Services.AddSingleton(_ => new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath)));
-builder.Services.AddSingleton(_ => MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath)));
-builder.Services.AddSingleton(_ => EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath)));
-builder.Services.AddSingleton(sp =>
+builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(_ => new SqliteConnectionFactory(paths.SqlitePath));
+builder.Services.AddSingleton(_ => MetricsCatalog.Load(paths.MetricsConfigPath));
+builder.Services.AddSingleton(_ => EntitySeed.Load(paths.EntitiesConfigPath));
+builder.Services.AddSingleton(_ =>
 {
-    var paths = LakePaths.Resolve(root, config.LakeDir);
-    paths.EnsureDirectories();
-    return paths;
+    paths.Lake.EnsureDirectories();
+    return paths.Lake;
 });
 builder.Services.AddSingleton(sp => new GoldTier(
     sp.GetRequiredService<LakePaths>().GoldPath,
-    CliPaths.Resolve(root, "sql/duckdb/schema.sql"),
+    paths.GoldSchemaPath,
     logger));
 builder.Services.AddSingleton<AnalyticsService>(sp => new AnalyticsService(
     sp.GetRequiredService<SqliteConnectionFactory>(),
@@ -105,8 +106,7 @@ builder.Services.AddSingleton(sp => new JobService(
     sp.GetRequiredService<IJobExecutor>(),
     sp.GetRequiredService<InMemoryLogSink>(),
     () => sp.GetRequiredService<WebReadModel>().Invalidate()));
-builder.Services.AddSingleton(_ => new DashboardLayoutStore(
-    Path.Combine(CliPaths.Resolve(root, config.OutputDir), "dashboards.json")));
+builder.Services.AddSingleton(_ => new DashboardLayoutStore(paths.DashboardPath));
 
 builder.Services.AddSingleton<IDocumentSearcher>(sp => new Vectorizer(
     sp.GetRequiredService<MetricsCatalog>(),
@@ -115,12 +115,14 @@ builder.Services.AddSingleton<IDocumentSearcher>(sp => new Vectorizer(
     sp.GetRequiredService<VectorStore>(),
     sp.GetRequiredService<IEmbedder>(),
     logger: logger,
-    gold: new GoldTier(sp.GetRequiredService<LakePaths>().GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger)));
+    gold: sp.GetRequiredService<GoldTier>()));
 builder.Services.AddSingleton<IChatModel>(_ => new LLMClient(config, new HttpClient(), logger));
 builder.Services.AddSingleton<IRagAnswerer>(sp => new RagAnswerer(
     sp.GetRequiredService<IDocumentSearcher>(),
     sp.GetRequiredService<IChatModel>(),
     k: config.RagTopK));
+builder.Services.AddSingleton<WebDataClient>();
+builder.Services.AddSingleton<ChatAnswerService>();
 builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(
     sp.GetRequiredService<IChatModel>(),
     sp.GetRequiredService<IRagAnswerer>(),
@@ -128,22 +130,6 @@ builder.Services.AddSingleton<ChatOrchestrator>(sp => new ChatOrchestrator(
     sp.GetRequiredService<MetricsCatalog>(),
     sp.GetRequiredService<EntitySeed>(),
     logger));
-builder.Services.AddScoped(sp =>
-{
-    var baseUri = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri);
-    var handler = new HttpClientHandler
-    {
-        UseProxy = !LoopbackPolicy.BypassProxy(baseUri),
-    };
-    if (baseUri.Scheme == Uri.UriSchemeHttps)
-    {
-        handler.ServerCertificateCustomValidationCallback = (request, _, _, errors) =>
-            LoopbackPolicy.AcceptCertificate(request.RequestUri ?? baseUri, errors);
-    }
-
-    return new HttpClient(handler) { BaseAddress = baseUri };
-});
-
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -196,7 +182,7 @@ app.MapGet("/api/overview", async (AnalyticsService analytics, WebReadModel read
 {
     if (!StoreAvailable(analytics, db))
     {
-        return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        return EndpointResults.DatabaseUnavailable();
     }
 
     return Results.Ok(await read.GetOverviewAsync());
@@ -204,16 +190,16 @@ app.MapGet("/api/overview", async (AnalyticsService analytics, WebReadModel read
 app.MapGet("/api/coverage", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetCoverageAsync())
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/series", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetSeriesAsync(entity, metric))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string entity, string metric, HttpContext http) =>
 {
     if (!StoreAvailable(analytics, db))
     {
-        return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        return EndpointResults.DatabaseUnavailable();
     }
 
     var points = await read.GetSeriesAsync(entity, metric, http.RequestAborted);
@@ -234,20 +220,20 @@ app.MapGet("/api/series/export", async (AnalyticsService analytics, WebReadModel
 app.MapGet("/api/snapshot", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string? entity, string? metric, string? category, int limit = 200) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetSnapshotAsync(entity, metric, category, limit))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/entities", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, string? q, string? type, int limit = 500) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetEntitiesAsync(q, type, limit))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/runs", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db, int limit = 50) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetRunsAsync(limit))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/growth", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string entity, string kind = "yoy", int periods = 10) =>
 {
     if (!StoreAvailable(analytics, db))
     {
-        return Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        return EndpointResults.DatabaseUnavailable();
     }
 
     try
@@ -262,15 +248,15 @@ app.MapGet("/api/analytics/growth", (AnalyticsService analytics, SqliteConnectio
 app.MapGet("/api/analytics/ranking", (AnalyticsService analytics, SqliteConnectionFactory db, string metric, string period, string direction = "desc", int limit = 10) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(analytics.GetRanking(metric, period, direction, limit))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/correlation", (AnalyticsService analytics, SqliteConnectionFactory db, string metricA, string metricB, string period) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(analytics.GetCorrelation(metricA, metricB, period))
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/analytics/freshness", async (AnalyticsService analytics, WebReadModel read, SqliteConnectionFactory db) =>
     StoreAvailable(analytics, db)
         ? Results.Ok(await read.GetFreshnessAsync())
-        : Results.Json(new { error = "database not initialized" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : EndpointResults.DatabaseUnavailable());
 app.MapGet("/api/lake/status", async (WebReadModel read) => Results.Ok(await read.GetLakeStatusAsync()));
 
 app.MapGet("/api/catalog/metrics", (MetricsCatalog catalog) => Results.Ok(catalog.ByCode
@@ -318,7 +304,7 @@ app.MapPut("/api/dashboard/layout", async (DashboardLayout? layout, DashboardLay
     return Results.NoContent();
 });
 
-app.MapPost("/api/chat", async (ChatRequest request, ChatOrchestrator orchestrator, CancellationToken cancellationToken) =>
+app.MapPost("/api/chat", async (ChatRequest request, ChatAnswerService chat, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(request.Question))
     {
@@ -326,19 +312,11 @@ app.MapPost("/api/chat", async (ChatRequest request, ChatOrchestrator orchestrat
     }
 
     var history = request.History?.Select(h => new ChatTurn(h.Role, h.Content)).ToList();
-    try
-    {
-        var result = await orchestrator.AnswerAsync(request.Question, history, cancellationToken).ConfigureAwait(false);
-        return Results.Ok(new ChatResponse(result.Text, result.Intent.ToString(), result.Sources, result.ToolsUsed));
-    }
-    catch (Exception ex) when (ex is LLMException or EmbeddingException)
-    {
-        // The assistant backend (Ollama/OpenAI-compatible endpoint) is unreachable or
-        // misconfigured; report it instead of surfacing a 500 to the chat page.
-        return Results.Json(
-            new ChatResponse($"The assistant is unavailable right now. {ex.Message}", "error", Array.Empty<string>(), Array.Empty<string>()),
-            statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
+    var result = await chat.AnswerAsync(request.Question, history, cancellationToken).ConfigureAwait(false);
+    var response = new ChatResponse(result.Text, result.Intent, result.Sources, result.ToolsUsed);
+    return result.Intent == "error"
+        ? Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.Ok(response);
 });
 
 app.MapRazorComponents<App>()

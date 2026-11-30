@@ -56,6 +56,7 @@ output/*.db-shm
 output/logs/
 output/scratch/
 output/coverage/
+output/trx/
 output/lake/
 output/*.duckdb
 output/*.duckdb-wal

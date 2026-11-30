@@ -46,7 +46,6 @@ public class OverviewMissingDbTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             foreach (var suffix in new[] { "", "-wal", "-shm" })
             {
                 if (File.Exists(path + suffix))

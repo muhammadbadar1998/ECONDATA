@@ -348,7 +348,7 @@ contain API keys. Main variables:
 src/EconData.Core   ETL, SQLite, DuckDB lake tiers, analytics, vector catalog, pipeline runner
 src/EconData.Cli    Command-line entry point
 src/EconData.Web    Blazor Server UI + Minimal API
-tests/              Core integration tests + Web API/job/builder tests
+tests/              Core/Web tests + tests/Shared fixtures linked into both
 config/             Metrics and entity seed data
 sql/sqlite/         SQLite schema DDL
 sql/duckdb/         DuckDB gold schema DDL
@@ -359,13 +359,20 @@ docs/               Developer guide and deploy notes
 ## Tests
 
 ```bash
-dotnet test EconData.slnx                    # run the full hermetic suite (Playwright opt-in)
+dotnet test EconData.slnx                    # full hermetic suite (Playwright opt-in)
+dotnet test EconData.slnx --logger trx --results-directory output/trx
+python3 scripts/test-timing.py output/trx    # slowest tests/classes
+bash scripts/verify.sh --enforce-coverage    # build + tests + 100% coverage + format
+bash scripts/verify-ui.sh                    # opt-in Playwright (installs Chromium)
 dotnet format EconData.slnx --verify-no-changes
 ```
 
-Tests are hermetic (temporary SQLite and DuckDB files, fake services). The vectorizer
-test uses the real `sqlite-vec` extension, and the analytics tests run against both
-SQLite and DuckDB. No network or Ollama is needed.
+Tests are hermetic: `tests/Shared/` supplies the fakes and temp stores linked into both
+test projects, SQLite/DuckDB files live under the system temp directory, and hosts point
+`OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR` at temp locations, so a run never
+writes the repository's `output/` or `logs/`. The vectorizer test uses the real
+`sqlite-vec` extension, and analytics/coverage tests run against both SQLite and DuckDB.
+No network or Ollama is needed.
 
 ## Documentation
 
@@ -380,3 +387,15 @@ SQLite and DuckDB. No network or Ollama is needed.
 ## Derived aggregates
 
 Metrics opt in via an `"aggregation": "sum" | "mean"` key in `config/metrics.json` (default `"none"`). For each aggregate entity in `config/entities.json` memberships, the pipeline computes rows from member observations when coverage is at least 50% of members with data. Derived rows live in `dbe_derived_observations` and surface through `v_observations_all` with `source_kind = "derived"`; raw rows keep `source_kind = "raw"`. Analytics endpoints expose `source_kind` on series/snapshot points and separate derived counts in coverage.
+
+Derived rows are part of the read surface: growth, ranking, and correlation queries read
+`v_observations_all`, so aggregate entities participate. Ranking still excludes inactive,
+aggregate, and placeholder entities; freshness stays raw-only; the latest snapshot keeps one
+row per series and prefers a raw row over a derived row at the same newest period.
+
+Schema changes are versioned in `dbe_schema_meta` (`schema_version = 2`). Opening a v1
+database backs it up to `<db>.pre-v2.bak`, rebuilds `dbe_entities`/`dbe_metrics` without
+vocabulary CHECK constraints in one transaction, verifies foreign keys, and is a no-op on
+later runs. `entity_type`, `category`, and `frequency` are validated from the JSON catalogs
+(`Configuration/Vocabulary.cs`) when the config loads; adding a value is a config change,
+not a table rebuild.

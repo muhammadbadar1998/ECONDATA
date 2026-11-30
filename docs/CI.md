@@ -1,18 +1,22 @@
 # CI and Required Checks
 
 All pull requests run `.github/workflows/ci.yml`. Three jobs are required status checks on
-`main`; a PR cannot merge until all three are green.
+`main`; a PR cannot merge until all three are green. A fourth perf-report job runs with
+`continue-on-error: true` and is informational only.
 
 | Check | Job | Command |
 |---|---|---|
 | `build & test (coverage)` | `build-test` | `bash scripts/verify.sh --enforce-coverage` |
 | `verification ledger` | `ledger` | `bash scripts/check-ledger.sh` |
 | `browser tests (playwright)` | `ui` | `bash scripts/verify-ui.sh` |
+| `perf report (non-blocking)` | `perf` | seeds 100k observations and runs `scripts/perf/measure.sh` |
 
-`build-test` also writes the per-assembly coverage table to the job summary and uploads
-`output/coverage/` as the `coverage` artifact. `ui` installs Chromium with OS dependencies
-(`playwright install --with-deps`) and runs the `UiFact` tests with `ECONDATA_UI_TESTS=1`.
-Runs are cancelled when a newer commit lands on the same ref.
+NuGet packages are cached with `actions/cache` keyed on project files/`global.json`; the `ui` job also
+caches `~/.cache/ms-playwright`. `build-test` writes the per-assembly coverage table and the
+slowest tests (`scripts/test-timing.py`) to the job summary, and uploads `output/coverage/`
+plus TRX files under `output/trx/` as the `coverage` artifact. `ui` installs Chromium with OS
+dependencies (`playwright install --with-deps`) and runs the `UiFact` tests with
+`ECONDATA_UI_TESTS=1`. Runs are cancelled when a newer commit lands on the same ref.
 
 ## Local parity
 

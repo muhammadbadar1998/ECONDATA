@@ -82,14 +82,19 @@ dotnet run --project src/EconData.Web    # http://127.0.0.1:5000
 
 ### Web DI and services
 
-Singletons: `AppConfig`, `SqliteConnectionFactory`, `MetricsCatalog`, `EntitySeed`,
-`AnalyticsService`, `InMemoryLogSink`, `ISeriesSource` (`DBnomicsExtractor`),
-`IEmbedder` (`OllamaEmbedder`), `VectorStore`, `SchemaInitializer`,
-`IJobExecutor` (`PipelineJobExecutor`), `JobService`, and `DashboardLayoutStore`.
+`Program.cs` is the composition root. `AppPaths.Resolve(root, config)` computes every
+path once (schema, gold schema, sqlite-vec, database, metrics/entities, output, dashboard,
+lake); DI registers them plus one `GoldTier` that both analytics and the vectorizer share.
 
-`ISeriesSource` and `IEmbedder` each get their own `HttpClient` because both mutate
-timeouts/headers; the scoped UI `HttpClient` (based on `NavigationManager.BaseUri`)
-must not be reused by singletons.
+Interactive pages do not call the public API. They inject `WebDataClient`, which delegates
+to `WebReadModel`, `AnalyticsService`, `MetricsCatalog`, `DashboardLayoutStore`,
+`JobService`, and `InMemoryLogSink` in-process with the same DTO shapes the endpoints
+return. `ChatAnswerService` is the single chat entry point for the Chat page and
+`/api/chat`; `LLMException`/`EmbeddingException` become a friendly `intent = "error"`
+answer. Do not add a page `HttpClient` or a loopback policy.
+
+`ISeriesSource` and `IEmbedder` still own their `HttpClient` instances because they mutate
+timeouts/headers; those are backend clients, not page self-calls.
 
 ### Jobs
 
@@ -329,6 +334,23 @@ directory from the matching sqlite-vec release asset (see `native/sqlite-vec/REA
 ## Derived aggregates
 
 Opt-in via the `aggregation` key in `config/metrics.json` (`sum`/`mean`, default `none`). Computed rows are stored in `dbe_derived_observations` and exposed through `v_observations_all` with `source_kind = "derived"`. Read paths (`/api/series`, `/api/snapshot`, `/api/coverage`) expose `source_kind` and separate derived counts.
+
+`AggregationSql` is the single 50%-coverage CTE; SQLite `DerivedAggregator` and
+`GoldTier.Aggregate` both execute it. Growth, ranking, and correlation read
+`v_observations_all` and therefore include derived aggregate entities; ranking filters
+inactive/aggregate/placeholder entities and freshness stays raw-only. The latest snapshot
+uses `ROW_NUMBER` with raw preferred over derived at the newest period, so one series yields
+one row.
+
+### Schema versions and vocabularies
+
+`dbe_schema_meta(schema_version = 2)` records the generation. `SchemaInitializer` migrates a
+v1 database once: it copies the file to `<db>.pre-v2.bak`, rebuilds `dbe_entities` and
+`dbe_metrics` without CHECK constraints via create-new/copy/drop/rename in a transaction,
+runs `PRAGMA foreign_key_check`, and commits; failures roll back and leave the backup.
+Later opens are no-ops. `entity_type`, `category`, and `frequency` are validated from
+`Configuration/Vocabulary.cs` when the JSON catalogs load, so vocabulary changes are config
+changes. `check-db` reports `integrity_check`, table count, and `schema_version`.
 
 
 ## Run status and `metrics_extracted`

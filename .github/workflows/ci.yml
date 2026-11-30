@@ -20,6 +20,13 @@ jobs:
       - uses: actions/checkout@v4
 
       # global.json pins 11.0.100 with rollForward: latestFeature.
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -41,12 +48,26 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload coverage report
+      - name: Test timing summary
+        if: always()
+        run: |
+          if compgen -G "output/coverage/*.trx" >/dev/null; then
+            {
+              echo "### Slowest tests"
+              echo '```'
+              python3 scripts/test-timing.py output/coverage --top 10 || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage and TRX
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: output/coverage
+          path: |
+            output/coverage
+            output/trx
           if-no-files-found: warn
 
   ledger:
@@ -63,9 +84,45 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/EconData.Web.Playwright/package.json', 'tests/EconData.Web.Playwright/package-lock.json') }}
+          restore-keys: playwright-${{ runner.os }}-
+
       - name: Browser tests
         run: bash scripts/verify-ui.sh
+
+  perf:
+    name: perf report (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Seed 100k observations and measure endpoints
+        run: |
+          python3 scripts/perf/seed.py --db-path /tmp/econdata-perf.db --observations 100000
+          export PATH="$HOME/.dotnet:$PATH"
+          ECONDATA_SQLITE_PATH=/tmp/econdata-perf.db bash scripts/perf/measure.sh --label ci

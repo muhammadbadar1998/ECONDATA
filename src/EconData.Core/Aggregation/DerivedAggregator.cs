@@ -38,7 +38,6 @@ public sealed class DerivedAggregator : IDerivedAggregator
         var done = new List<string>();
 
         using var connection = _factory.Open();
-        var memberships = LoadMemberships(connection);
 
         foreach (var code in metricCodes)
         {
@@ -55,7 +54,7 @@ public sealed class DerivedAggregator : IDerivedAggregator
             }
 
             var method = m.AggregationMethod.ToLowerInvariant();
-            var rows = Compute(metricId, method, m.BaseUnit, memberships, connection);
+            var rows = Compute(metricId, method, m.BaseUnit, connection);
             var written = _loader.UpsertDerivedObservations(metricId, rows);
             totalRows += written;
             done.Add(code);
@@ -69,108 +68,29 @@ public sealed class DerivedAggregator : IDerivedAggregator
         int metricId,
         string method,
         string unit,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> memberships,
         SqliteConnection connection)
     {
         var rows = new List<object?[]>();
-
-        // members that have ANY observation for this metric
-        var membersWithData = new HashSet<int>();
-        using (var cmd = connection.CreateCommand())
+        var mean = string.Equals(method, "mean", StringComparison.OrdinalIgnoreCase);
+        using var command = connection.CreateCommand();
+        command.CommandText = AggregationSql.Build(mean, "@metric");
+        command.Parameters.AddWithValue("@metric", metricId);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
         {
-            cmd.CommandText = "SELECT DISTINCT entity_id FROM dbe_observations WHERE metric_id = @m";
-            cmd.Parameters.AddWithValue("@m", metricId);
-            using var r = cmd.ExecuteReader();
-            while (r.Read())
+            rows.Add(new object?[]
             {
-                membersWithData.Add(r.GetInt32(0));
-            }
-        }
-
-        if (membersWithData.Count == 0)
-        {
-            return rows;
-        }
-
-        foreach (var (aggregateId, memberIds) in memberships)
-        {
-            var contributingMembers = memberIds.Where(membersWithData.Contains).ToList();
-            if (contributingMembers.Count == 0)
-            {
-                continue;
-            }
-
-            // group observations by (start_date, end_date) across contributing members
-            var byPeriod = new Dictionary<(string Start, string End), List<(int EntityId, double Val)>>();
-            foreach (var memberId in contributingMembers)
-            {
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText =
-                    "SELECT start_date, end_date, val FROM dbe_observations WHERE metric_id = @m AND entity_id = @e";
-                cmd.Parameters.AddWithValue("@m", metricId);
-                cmd.Parameters.AddWithValue("@e", memberId);
-                using var r = cmd.ExecuteReader();
-                while (r.Read())
-                {
-                    var sd = r.GetString(0);
-                    var ed = r.GetString(1);
-                    var val = r.GetDouble(2);
-                    var key = (sd, ed);
-                    if (!byPeriod.TryGetValue(key, out var list))
-                    {
-                        list = new List<(int, double)>();
-                        byPeriod[key] = list;
-                    }
-                    list.Add((memberId, val));
-                }
-            }
-
-            foreach (var (period, vals) in byPeriod)
-            {
-                var covered = vals.Select(v => v.EntityId).Distinct().Count();
-                if (covered * 2 < contributingMembers.Count)
-                {
-                    continue;
-                }
-
-                double val = method == "sum"
-                    ? vals.Sum(v => v.Val)
-                    : vals.Average(v => v.Val);
-
-                rows.Add(new object?[]
-                {
-                    aggregateId,
-                    period.Start,
-                    period.End,
-                    val,
-                    unit,
-                    method,
-                    contributingMembers.Count,
-                    covered,
-                });
-            }
+                reader.GetInt32(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetDouble(3),
+                unit,
+                mean ? "mean" : "sum",
+                reader.GetInt32(5),
+                reader.GetInt32(4),
+            });
         }
 
         return rows;
-    }
-
-    private static IReadOnlyDictionary<int, IReadOnlyList<int>> LoadMemberships(SqliteConnection connection)
-    {
-        var map = new Dictionary<int, List<int>>();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT aggregate_entity_id, member_entity_id FROM dbe_entity_membership";
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-        {
-            var agg = r.GetInt32(0);
-            var mem = r.GetInt32(1);
-            if (!map.TryGetValue(agg, out var list))
-            {
-                list = new List<int>();
-                map[agg] = list;
-            }
-            list.Add(mem);
-        }
-        return map.ToDictionary(k => k.Key, v => (IReadOnlyList<int>)v.Value);
     }
 }

@@ -54,9 +54,9 @@ output/                        # econdata.db, lake/, logs (gitignored)
 | `transformer.py` | `Transform/DataTransformer` |
 | `entities.py` | `config/entities.json` + `Entities/EntitySeed` |
 | `entity_resolver.py` | `Entities/EntityResolver` |
-| `db.py` / `db_loader.py` | `Data/SqliteConnectionFactory`, `Data/SchemaInitializer`, `Data/DatabaseLoader` |
+| `db.py` / `db_loader.py` | `Data/SqliteConnectionFactory`, `Data/SchemaInitializer`, `Data/DatabaseLoader`, `Data/BulkUpsert`, `Data/RegistryRows`, `Data/CodeMap` |
 | `embeddings.py` / `llm.py` | `Ai/OllamaEmbedder`, `Ai/LLMClient` |
-| `vectorizer.py` | `Catalog/Vectorizer`, `Catalog/VectorStore` |
+| `vectorizer.py` | `Catalog/Vectorizer`, `Catalog/VectorStore`, `Catalog/CoverageReader` |
 | `rag.py` / `chat.py` | `Chat/ChatOrchestrator`, `Chat/ChatTools`, `Chat/ChatToolValidator`, `Rag/RagAnswerer`, `Cli/Chat/ChatRepl`, `Cli/Chat/ChatCommand` |
 | `main.py` | `Cli/Program`, `Cli/PipelineRunner` |
 | `logging_config.py` | `Logging/LoggingSetup` (NLog) |
@@ -66,7 +66,10 @@ output/                        # econdata.db, lake/, logs (gitignored)
 ## Idempotent UPSERT strategy
 
 The pipeline is safe for recurring runs; it never wipes existing data and
-incrementally upserts via `ON CONFLICT` clauses keyed on stable natural keys.
+incrementally upserts via `ON CONFLICT` clauses keyed on stable natural keys. SQLite and
+DuckDB share one chunked implementation (`Data/BulkUpsert`) with a named/positional dialect,
+one registry-row builder (`Data/RegistryRows`), one code→id loader (`Data/CodeMap`), and one
+derived-aggregation CTE (`Aggregation/AggregationSql`).
 
 - `dbe_observations` dedupe key: `(metric_id, entity_id, start_date, end_date)`
   (`DO UPDATE` on `val`, `raw_val`, `unit`, `period_str`, `extracted_at`).

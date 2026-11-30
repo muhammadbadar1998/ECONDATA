@@ -24,8 +24,7 @@ public sealed record PipelineSummary(
         .Where(o => o.Outcome == PipelineOutcome.Failed)
         .Select(o => o.MetricCode)
         .ToList();
-    public bool Succeeded => FailedMetrics.Count == 0
-        && (Outcomes.Count == 0 || Outcomes.Any(o => o.Outcome == PipelineOutcome.Succeeded));
+    public bool Succeeded => PipelineStatus.Evaluate(this) == PipelineRunStatus.Success;
 }
 
 /// <summary>Runs the normalized extraction → transform → load pipeline (port of the Python orchestrator).</summary>

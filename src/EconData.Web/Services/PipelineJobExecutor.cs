@@ -116,15 +116,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         }
     }
     private IReadOnlyList<string> ResolveMetrics(JobRequest request)
-    {
-        if (request.Metrics is null || request.Metrics.Count == 0)
-        {
-            return _catalog.Codes;
-        }
-        return request.Metrics
-            .Where(code => _catalog.Get(code) is not null)
-            .ToList();
-    }
+        => PipelineSelection.Resolve(_catalog, request.Metrics);
 
     private async Task<JobResult> ExtractAsyncWithAdapter(JobRequest request, IProgress<JobProgressUpdate> progress, CancellationToken cancellationToken)
     {
@@ -162,7 +154,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
         var summary = tiers is null
             ? await runner.RunAsync(metrics, request.LoadToDb, adapter, cancellationToken).ConfigureAwait(false)
             : await runner.RunAsync(metrics, request.LoadToDb, tiers, adapter, cancellationToken).ConfigureAwait(false);
-        if (summary.FailedMetrics.Count > 0)
+        if (PipelineStatus.Evaluate(summary) != PipelineRunStatus.Success)
         {
             throw new InvalidOperationException($"Extraction failed for: {string.Join(", ", summary.FailedMetrics)}");
         }

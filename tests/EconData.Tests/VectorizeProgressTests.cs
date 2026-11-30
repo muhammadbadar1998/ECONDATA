@@ -33,7 +33,6 @@ public class VectorizeProgressTests : IDisposable
     public void Dispose()
     {
         (_logger as IDisposable)?.Dispose();
-        SqliteConnection.ClearAllPools();
         foreach (var suffix in DatabaseFileSuffixes)
         {
             var path = _dbPath + suffix;
@@ -74,7 +73,7 @@ public class VectorizeProgressTests : IDisposable
 
         var vecPath = Path.Combine(TestPaths.RepoRoot, AppConfig.DefaultSqliteVecExtensionPath);
         var store = new VectorStore(_factory, vecPath);
-        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new FakeEmbedder(batchSize: 2), forceReembed: true);
+        var vectorizer = new Vectorizer(catalog, seed, _factory, store, new StubEmbedder(batchSize: 2), forceReembed: true);
         var reports = new CollectingProgress<VectorizeProgress>();
 
         var stats = await vectorizer.VectorizeAllAsync(5, reports);
@@ -121,36 +120,4 @@ public class VectorizeProgressTests : IDisposable
         public void Report(T value) => Items.Add(value);
     }
 
-    private sealed class FakeEmbedder : IEmbedder
-    {
-        public FakeEmbedder(int batchSize) => BatchSize = batchSize;
-
-        public int BatchSize { get; }
-
-        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(true);
-
-        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<float[]>>(texts.Select(Vector).ToList());
-
-        public Task<float[]> EmbedQueryAsync(string text, CancellationToken cancellationToken = default)
-            => Task.FromResult(Vector(text));
-
-        private static float[] Vector(string text)
-        {
-            var hash = 17;
-            foreach (var value in Encoding.UTF8.GetBytes(text))
-            {
-                hash = ((hash * 31) + value) & 0x7fffffff;
-            }
-
-            var vector = new float[VectorStore.EmbeddingDim];
-            for (var i = 0; i < vector.Length; i++)
-            {
-                vector[i] = (((hash >> (i % 7)) + i) % 1000 + 1) / 1000f;
-            }
-
-            return vector;
-        }
-    }
 }

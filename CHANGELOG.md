@@ -6,6 +6,32 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
+- **One persistence kernel.** SQLite and DuckDB gold share one chunked upsert
+  (`BulkUpsert`), one registry row builder (`RegistryRows`), one code→id loader
+  (`CodeMap`), and one derived-aggregation CTE (`AggregationSql`). The SQLite N+1
+  aggregation is gone; parity is covered by `StoreParityTests`, `BulkUpsertTests`, and
+  `AggregationParityTests`.
+- **Analytics over one query layer.** `AnalyticsQueries.LatestSeries` is the single latest
+  CTE (one row per series, raw preferred on ties). Growth, ranking, and correlation read
+  `v_observations_all` and include derived aggregates; ranking filters inactive/aggregate/
+  placeholder entities; freshness stays raw-only. Engine parity is covered by
+  `AnalyticsQueryParityTests` and `AnalyticsDerivedTests`.
+- **Schema v2 and config vocabularies.** `dbe_schema_meta` records `schema_version = 2`;
+  `SchemaInitializer` backs up a v1 database to `<db>.pre-v2.bak`, rebuilds entities/metrics
+  without vocabulary CHECKs in one transaction, verifies foreign keys, and is a no-op after.
+  `entity_type`, `category`, and `frequency` are validated when the JSON catalogs load.
+- **Typed coverage reader.** `CoverageReader` streams one series at a time from one SQL shape
+  for SQLite and DuckDB; vector documents no longer materialise every observation.
+- **Direct page services.** Runner, Builder, and Chat render from in-process services
+  (`WebDataClient`, `ChatAnswerService`); the scoped page `HttpClient` and `LoopbackPolicy`
+  are gone. `AppPaths` resolves every host path once and a single `GoldTier` is shared.
+- **Shared pipeline selection/status.** `PipelineSelection` and `PipelineStatus` define
+  all-vs-list resolution and SUCCESS/PARTIAL/FAILED for both CLI and Web; CLI handlers live
+  under `src/EconData.Cli/Commands/`.
+- **Shared test support and hermetic outputs.** The Core and Web suites share one set of
+  fakes/stubs (`tests/Shared/`), no longer clear global SQLite pools, and point hosts at
+  temporary output/lake/log directories; `scripts/test-timing.py` summarizes TRX timings.
+  `ECONDATA_LOG_DIR` can redirect the solution-wide log for isolated runs.
 - **CI gates every PR.** One workflow (`.github/workflows/ci.yml`) runs the full suite as
   three required checks — `build & test (coverage)`, `verification ledger`, and
   `browser tests (playwright)` — and `main` is protected until they are green. The

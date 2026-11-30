@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using EconData.Core.Entities;
 using Microsoft.Data.Sqlite;
@@ -15,7 +14,6 @@ public sealed class DatabaseLoader
 {
     // SQLite caps bound parameters per statement (32766 in modern builds here);
     // stay well under it by splitting large UPSERTs into chunks.
-    private const int MaxParametersPerStatement = 900;
 
     private readonly SqliteConnectionFactory _factory;
     private readonly SchemaInitializer _schema;
@@ -43,10 +41,8 @@ public sealed class DatabaseLoader
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(aliases);
 
-        var entityRows = entities
-            .Select(e => new object?[] { e.EntityCode, e.EntityName, e.EntityType, e.IsAggregate })
-            .ToList();
-        Upsert(
+        var entityRows = RegistryRows.Entities(entities);
+        WriteRows(
             "dbe_entities",
             new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
             entityRows,
@@ -73,17 +69,10 @@ public sealed class DatabaseLoader
             transaction.Commit();
         }
 
-        Dictionary<string, int> codeToId;
-        using (var connection = _factory.Open())
-        {
-            codeToId = LoadEntityCodeToId(connection);
-        }
+        var codeToId = CodeMap.Entities(_factory.Open);
 
-        var aliasRows = aliases
-            .Where(alias => codeToId.ContainsKey(alias.EntityCode))
-            .Select(alias => new object?[] { codeToId[alias.EntityCode], alias.Provider, alias.ProviderCode })
-            .ToList();
-        Upsert(
+        var aliasRows = RegistryRows.Aliases(aliases, codeToId);
+        WriteRows(
             "dbe_entity_aliases",
             new[] { "entity_id", "provider", "provider_code" },
             aliasRows,
@@ -97,35 +86,15 @@ public sealed class DatabaseLoader
     {
         ArgumentNullException.ThrowIfNull(memberships);
 
-        Dictionary<string, int> codeToId;
-        using (var connection = _factory.Open())
-        {
-            codeToId = LoadEntityCodeToId(connection);
-        }
-
-        var rows = new List<object?[]>();
-        foreach (var (aggregate, members) in memberships)
-        {
-            if (!codeToId.TryGetValue(aggregate, out var aggregateId))
-            {
-                continue;
-            }
-
-            foreach (var member in members)
-            {
-                if (codeToId.TryGetValue(member, out var memberId))
-                {
-                    rows.Add(new object?[] { aggregateId, memberId, "1900-01-01" });
-                }
-            }
-        }
+        var codeToId = CodeMap.Entities(_factory.Open);
+        var rows = RegistryRows.Memberships(memberships, codeToId);
 
         if (rows.Count == 0)
         {
             return;
         }
 
-        Upsert(
+        WriteRows(
             "dbe_entity_membership",
             new[] { "aggregate_entity_id", "member_entity_id", "start_date" },
             rows,
@@ -139,41 +108,21 @@ public sealed class DatabaseLoader
     {
         ArgumentNullException.ThrowIfNull(records);
 
-        var metricRows = records
-            .Select(r => new object?[]
-            {
-                r.MetricCode, r.MetricName, r.Category, r.Frequency, r.BaseUnit,
-                r.UnitNormalization, r.Description, r.IsAggregatable, r.AggregationMethod,
-            })
-            .ToList();
-        Upsert(
+        var metricRows = RegistryRows.Metrics(records);
+        WriteRows(
             "dbe_metrics",
             new[] { "metric_code", "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" },
             metricRows,
             new[] { "metric_code" },
             new[] { "metric_name", "category", "frequency", "base_unit", "unit_normalization", "description", "is_aggregatable", "aggregation_method" });
 
-        Dictionary<string, int> codeToId;
-        using (var connection = _factory.Open())
-        {
-            codeToId = LoadMetricCodeToId(connection);
-        }
+        var codeToId = CodeMap.Metrics(_factory.Open);
 
-        var synonymRows = new List<object?[]>();
-        foreach (var record in records)
-        {
-            if (codeToId.TryGetValue(record.MetricCode, out var metricId))
-            {
-                foreach (var synonym in record.Synonyms)
-                {
-                    synonymRows.Add(new object?[] { metricId, synonym });
-                }
-            }
-        }
+        var synonymRows = RegistryRows.MetricSynonyms(records, codeToId);
 
         if (synonymRows.Count > 0)
         {
-            Upsert(
+            WriteRows(
                 "dbe_metric_synonyms",
                 new[] { "metric_id", "synonym" },
                 synonymRows,
@@ -189,16 +138,9 @@ public sealed class DatabaseLoader
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(metricIdByCode);
 
-        var rows = new List<object?[]>();
-        foreach (var record in records)
-        {
-            if (metricIdByCode.TryGetValue(record.MetricCode, out var metricId))
-            {
-                rows.Add(new object?[] { record.Provider, record.Dataset, record.IndicatorCode, metricId, record.DimensionKey, record.EntityScope });
-            }
-        }
+        var rows = RegistryRows.Sources(records, metricIdByCode);
 
-        Upsert(
+        WriteRows(
             "dbe_sources",
             new[] { "provider", "dataset", "indicator_code", "metric_id", "dimension_key", "entity_scope" },
             rows,
@@ -209,10 +151,10 @@ public sealed class DatabaseLoader
 
     public (IReadOnlyDictionary<string, int> MetricIds, IReadOnlyDictionary<string, int> SourceIds) GetMetricAndSourceIds()
     {
-        using var connection = _factory.Open();
-        var metricIds = LoadMetricCodeToId(connection);
+        var metricIds = CodeMap.Metrics(_factory.Open);
 
         var sourceIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        using var connection = _factory.Open();
         using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT s.source_id, m.metric_code FROM dbe_sources s JOIN dbe_metrics m ON m.metric_id = s.metric_id";
@@ -235,11 +177,7 @@ public sealed class DatabaseLoader
             return 0;
         }
 
-        Dictionary<string, int> codeToId;
-        using (var connection = _factory.Open())
-        {
-            codeToId = LoadEntityCodeToId(connection);
-        }
+        var codeToId = CodeMap.Entities(_factory.Open);
 
         // Auto-register entities not yet present (self-seeding universe).
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -260,14 +198,13 @@ public sealed class DatabaseLoader
 
         if (missing.Count > 0)
         {
-            Upsert(
+            WriteRows(
                 "dbe_entities",
                 new[] { "entity_code", "entity_name", "entity_type", "is_aggregate" },
                 missing,
                 new[] { "entity_code" },
                 new[] { "entity_name", "entity_type", "is_aggregate" });
-            using var connection = _factory.Open();
-            codeToId = LoadEntityCodeToId(connection);
+            codeToId = CodeMap.Entities(_factory.Open);
             _logger.Info("Auto-registered {Count} new entities for '{Metric}'.", missing.Count, metricCode);
         }
 
@@ -289,7 +226,7 @@ public sealed class DatabaseLoader
             });
         }
 
-        Upsert(
+        WriteRows(
             "dbe_observations",
             new[] { "metric_id", "entity_id", "source_id", "start_date", "end_date", "val", "raw_val", "unit", "period_str", "extracted_at" },
             finalRows,
@@ -308,7 +245,7 @@ public sealed class DatabaseLoader
             return 0;
         }
 
-        return Upsert(
+        return WriteRows(
             "dbe_derived_observations",
             new[] { "metric_id", "entity_id", "start_date", "end_date", "val", "unit", "aggregation_method", "member_count", "covered_count" },
             rows.Select(r => new object?[] { metricId, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] }).ToList(),
@@ -364,85 +301,19 @@ public sealed class DatabaseLoader
     private static string FormatTimestamp(DateTimeOffset value)
         => value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
-    private static Dictionary<string, int> LoadEntityCodeToId(SqliteConnection connection)
-        => LoadCodeToId(connection, "SELECT entity_id, entity_code FROM dbe_entities");
-
-    private static Dictionary<string, int> LoadMetricCodeToId(SqliteConnection connection)
-        => LoadCodeToId(connection, "SELECT metric_id, metric_code FROM dbe_metrics");
-
-    private static Dictionary<string, int> LoadCodeToId(SqliteConnection connection, string sql)
-    {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-        {
-            map[reader.GetString(1)] = reader.GetInt32(0);
-        }
-
-        return map;
-    }
-
-    private int Upsert(
+    private int WriteRows(
         string table,
         string[] columns,
         IReadOnlyList<object?[]> rows,
         string[] conflictColumns,
         string[] updateColumns)
-    {
-        if (rows.Count == 0)
-        {
-            return 0;
-        }
-
-        var conflict = string.Join(", ", conflictColumns);
-        var action = updateColumns.Length == 0
-            ? "DO NOTHING"
-            : "DO UPDATE SET " + string.Join(", ", updateColumns.Select(c => $"{c} = excluded.{c}"));
-        var header = $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ";
-        var chunkSize = Math.Max(1, MaxParametersPerStatement / columns.Length);
-
-        using var connection = _factory.Open();
-        using var transaction = connection.BeginTransaction();
-        var total = 0;
-        for (var offset = 0; offset < rows.Count; offset += chunkSize)
-        {
-            var count = Math.Min(chunkSize, rows.Count - offset);
-            var sql = new StringBuilder(header);
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            for (var i = 0; i < count; i++)
-            {
-                if (i > 0)
-                {
-                    sql.Append(", ");
-                }
-
-                sql.Append('(');
-                for (var c = 0; c < columns.Length; c++)
-                {
-                    if (c > 0)
-                    {
-                        sql.Append(", ");
-                    }
-
-                    var parameterName = $"@p{i}_{c}";
-                    sql.Append(parameterName);
-                    command.Parameters.AddWithValue(parameterName, rows[offset + i][c] ?? DBNull.Value);
-                }
-
-                sql.Append(')');
-            }
-
-            sql.Append($" ON CONFLICT ({conflict}) {action};");
-            command.CommandText = sql.ToString();
-            command.ExecuteNonQuery();
-            total += count;
-        }
-
-        transaction.Commit();
-        _logger.Debug("Upserted {Count} row(s) into {Table} (conflict: {Conflict}).", total, table, conflict);
-        return total;
-    }
+        => BulkUpsert.Execute(
+            _factory.Open,
+            table,
+            columns,
+            rows,
+            conflictColumns,
+            updateColumns,
+            BulkWriteDialect.SqliteNamed,
+            _logger);
 }
