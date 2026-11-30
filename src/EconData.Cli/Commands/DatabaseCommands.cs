@@ -42,14 +42,7 @@ internal static partial class Program
             return 1;
         }
 
-        var to = options.Value("to");
-        if (string.IsNullOrWhiteSpace(to))
-        {
-            error.WriteLine("Usage: backup --to <path>");
-            return 1;
-        }
-
-        var destination = CliPaths.Resolve(root, to);
+        var destination = CliPaths.Resolve(root, options.Value("to") ?? string.Empty);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(destination));
         if (!string.IsNullOrEmpty(directory))

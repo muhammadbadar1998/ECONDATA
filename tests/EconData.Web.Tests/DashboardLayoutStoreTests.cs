@@ -70,6 +70,19 @@ public class DashboardLayoutStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task TrySave_InvalidLayout_Throws()
+    {
+        var invalid = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[]
+            {
+                new DashboardWidget("", "series", "bad", 0, 0, 1, 1, new DashboardWidgetConfig(null, null, null, null, null, null, null, null)),
+            });
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.TrySaveAsync(invalid, expectedRevision: 0));
+    }
+
+    [Fact]
     public async Task TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged()
     {
         var defaults = DashboardLayoutStore.DefaultLayout();

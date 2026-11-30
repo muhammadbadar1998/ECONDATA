@@ -65,7 +65,15 @@ public class WebDataClientTests : IDisposable
 
         Assert.NotNull(client.LoadLayout());
         Assert.NotNull(await client.SaveLayoutAsync(null));
+        var invalid = new DashboardLayout(
+            DashboardLayoutStore.CurrentVersion,
+            new[]
+            {
+                new DashboardWidget("", "series", "bad", 0, 0, 1, 1, new DashboardWidgetConfig(null, null, null, null, null, null, null, null)),
+            });
+        Assert.NotNull(await client.SaveLayoutAsync(invalid));
         Assert.Null(await client.SaveLayoutAsync(DashboardLayoutStore.DefaultLayout()));
+        Assert.True((await client.TrySaveLayoutAsync(DashboardLayoutStore.DefaultLayout(), 1)).Saved);
     }
 
     private sealed class BlockingExecutor : IJobExecutor

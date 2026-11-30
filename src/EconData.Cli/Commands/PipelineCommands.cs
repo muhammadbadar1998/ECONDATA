@@ -38,14 +38,7 @@ internal static partial class Program
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
 
-        var metricsOption = options.Value("metrics");
-        if (options.Has("metrics") && string.IsNullOrWhiteSpace(metricsOption))
-        {
-            error.WriteLine("--metrics requires a value (use 'all' or a comma-separated list).");
-            return 2;
-        }
-
-        var metrics = PipelineSelection.Parse(metricsOption ?? "all", catalog);
+        var metrics = PipelineSelection.Parse(options.Value("metrics") ?? "all", catalog);
         if (metrics.Count == 0)
         {
             output.WriteLine($"No valid metric codes specified. Available: {string.Join(", ", catalog.Codes)}");
