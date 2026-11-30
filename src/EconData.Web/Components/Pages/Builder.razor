@@ -33,7 +33,13 @@
 
 @if (!string.IsNullOrEmpty(_softError))
 {
-    <div class="alert alert-warning">@_softError</div>
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <span>@_softError</span>
+        @if (_module is null && !_disposed)
+        {
+            <button class="btn btn-sm btn-outline-dark" @onclick="RetryDashboardScriptsAsync">Retry dashboard scripts</button>
+        }
+    </div>
 }
 
 @if (_autosaveSuppressed && !string.IsNullOrEmpty(_layoutWarning))
@@ -265,6 +271,7 @@ else
     private string? _layoutWarning;
     private string? _saveError;
     private string? _softError;
+    private bool _disposed;
     private long _revision;
     private bool _conflict;
     private int _structureVersion;
@@ -315,12 +322,24 @@ else
 
         if (firstRender)
         {
-            _module = await TryImportModuleAsync();
+            var module = await TryImportModuleAsync();
+            if (_disposed)
+            {
+                if (module is not null)
+                {
+                    await module.DisposeAsync();
+                }
+
+                return;
+            }
+
+            _module = module;
             if (_module is null)
             {
                 return;
             }
 
+            _softError = null;
             _selfRef = DotNetObjectReference.Create(this);
         }
 
@@ -877,8 +896,36 @@ else
         _saveError = null;
     }
 
+    private async Task RetryDashboardScriptsAsync()
+    {
+        _softError = null;
+        var module = await TryImportModuleAsync();
+        if (_disposed)
+        {
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+
+            return;
+        }
+
+        _module = module;
+        if (_module is null)
+        {
+            return;
+        }
+
+        _softError = null;
+        _selfRef ??= DotNetObjectReference.Create(this);
+        _structureVersion++;
+        _chartVersion++;
+        await InvokeAsync(StateHasChanged);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _saveCts?.Cancel();
         _saveCts?.Dispose();
         _selfRef?.Dispose();
@@ -924,6 +971,11 @@ else
         {
             Logger.Warn(ex, "Builder page operation failed.");
             _softError = $"Dashboard scripts unavailable: {ex.Message}";
+            if (!_disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+
             return null;
         }
     }

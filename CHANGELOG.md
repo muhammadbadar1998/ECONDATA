@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Builder disposes a dashboard module that finishes importing after navigation and shows a
+  **Retry dashboard scripts** action when the dashboard bundle is temporarily unavailable,
+  instead of leaving the page stuck for the session.
 - Runner refreshes are tokenised and cancelled on teardown, and the page no longer disposes
   its gate while a refresh is in flight, so navigating away mid-run does not raise
   disposed/disconnected errors.
