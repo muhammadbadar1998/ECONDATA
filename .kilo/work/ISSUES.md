@@ -542,3 +542,15 @@
   `RejectsDuplicateEntityCodes`, `RejectsAliasToUnknownEntity`, `RejectsDuplicateAliases`,
   `RejectsAliasWithEmptyProvider`/`ProviderCode`. Tier 1 mutations (revert either file)
   failed the new tests, restored. Commit `6832339` (stacked on ISS-021).
+- [2026-11-30] [DECISION] ISS-023 (was `needs-decision`): the supported aggregation
+  vocabulary is `none`/`sum`/`mean` (the aggregator only implements sum/mean; `weighted`
+  was only in docs). Validate it at load and align the DuckDB derived-table `CHECK` with
+  SQLite.
+- [2026-11-30] [DONE] ISS-023: `Vocabulary.Aggregations` + `MetricsCatalog.Validate`
+  rejects an unknown aggregation with the allowed set; DuckDB
+  `dbe_derived_observations.aggregation_method` now has the same `IN ('sum','mean')`
+  CHECK as SQLite; EXPLAINER aggregation values corrected. Evidence:
+  `MetricsCatalogTests.InvalidCatalogCombinationsAreRejected` (`"summ"`); Tier 1 mutation
+  (revert `MetricsCatalog.cs`) failed the test, restored; Tier 2 scratch
+  `lake init`/`lake status` succeeded and `check-db` reported `schema_version=2`, 16
+  tables, `integrity_check=ok`. Commit `5b52899` (stacked on ISS-022).

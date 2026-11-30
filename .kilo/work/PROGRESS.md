@@ -225,3 +225,20 @@ it extends the same `EntitySeed.Load` validation. Tier: T2.
   lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
 - Commit `6832339`; docs updated (README, EXPLAINER, CHANGELOG).
 - Next: Wave 2.3 `fix/aggregation-vocabulary` (ISS-023).
+
+## Phase 2 — Wave 2.3 `fix/aggregation-vocabulary` (2026-11-30)
+
+IDs: ISS-023 (was `needs-decision`, decision recorded). Branch
+`fix/aggregation-vocabulary`, stacked on `fix/catalog-validation`. Tier: T2.
+
+- Acceptance: an invalid `aggregation` throws with the allowed set; DuckDB enforces the
+  same CHECK as SQLite.
+- Implementation: `Vocabulary.Aggregations` = `none`/`sum`/`mean`; catalog validation;
+  DuckDB derived-table CHECK; EXPLAINER corrected (no `weighted`).
+- Tier 1 mutation: reverting the catalog validation failed the invalid-aggregation case.
+- Tier 2: scratch `lake init` + `lake status` succeeded; `check-db` -> `schema_version=2`,
+  16 tables, `integrity_check=ok`.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 486 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `5b52899`; docs updated (EXPLAINER, CHANGELOG).
+- Next: Wave 2.4 `fix/config-consumption` (ISS-024).
