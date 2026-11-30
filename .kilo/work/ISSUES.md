@@ -554,3 +554,14 @@
   (revert `MetricsCatalog.cs`) failed the test, restored; Tier 2 scratch
   `lake init`/`lake status` succeeded and `check-db` reported `schema_version=2`, 16
   tables, `integrity_check=ok`. Commit `5b52899` (stacked on ISS-022).
+- [2026-11-30] [DECISION] ISS-024 (was `needs-decision`): consume
+  `pipeline_settings.default_start_year`/`default_end_year` as metric-year fallbacks and
+  `RAG_RECENT_POINTS` in CLI/Web vectorization; remove the genuinely unused
+  `include_forecasts` and `db_batch_size` keys.
+- [2026-11-30] [DONE] ISS-024: `DataTransformer` falls back to the pipeline-settings year
+  bounds; CLI `vectorize` and Web `PipelineJobExecutor` use `config.RagRecentPoints`;
+  `include_forecasts`/`db_batch_size` removed from `PipelineSettings`, `metrics.json`, and
+  the catalog test. Evidence: `DataTransformerTests.FallsBackToPipelineSettingsWhenMetricYearsAreAbsent`,
+  `PipelineJobExecutorTests.RecentPoints_ComeFromConfig`; Tier 1 mutations (revert
+  `DataTransformer.cs`; hardcode `Vectorizer.DefaultRecentPoints`) failed the tests,
+  restored. Commit `da538a4` (stacked on ISS-023).

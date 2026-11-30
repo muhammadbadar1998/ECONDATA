@@ -242,3 +242,20 @@ IDs: ISS-023 (was `needs-decision`, decision recorded). Branch
   lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
 - Commit `5b52899`; docs updated (EXPLAINER, CHANGELOG).
 - Next: Wave 2.4 `fix/config-consumption` (ISS-024).
+
+## Phase 2 — Wave 2.4 `fix/config-consumption` (2026-11-30)
+
+IDs: ISS-024 (was `needs-decision`, decision recorded). Branch `fix/config-consumption`,
+stacked on `fix/aggregation-vocabulary`. Tier: T2.
+
+- Decision: consume the year bounds and `RAG_RECENT_POINTS`; drop the unused
+  `include_forecasts`/`db_batch_size`.
+- Implementation: `DataTransformer` uses catalog settings when a metric omits years; CLI
+  `vectorize` and Web `PipelineJobExecutor` use `config.RagRecentPoints`.
+- Tier 1 mutation: reverting `DataTransformer.cs` failed the fallback test; hardcoding
+  `DefaultRecentPoints` failed the recent-points test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 490 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `da538a4`; docs updated (EXPLAINER, CHANGELOG); coverage exclusion line range
+  shifted for the existing defensive `CheckAsync` catch.
+- Next: Wave 2.5 `fix/cli-cancellation` (ISS-025).
