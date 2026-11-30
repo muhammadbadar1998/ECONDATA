@@ -192,3 +192,17 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 2.1 `fix/cptpp-membership` (2026-11-30)
+
+IDs: ISS-021. Branch `fix/cptpp-membership` from `origin/main` @ `e692547`. Tier: T1/T2.
+
+- Acceptance: every membership reference resolves and CPTPP contains `CHL`.
+- Implementation: removed stray `CL` from CPTPP; `EntitySeed.Load` throws
+  `InvalidDataException` for an unknown aggregate or member.
+- Tier 1 mutation: removing validation failed the rejection tests; re-adding `CL` failed
+  the CPTPP test; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 480 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `eb2deb9`; docs updated (README, EXPLAINER, CHANGELOG).
+- Next: Wave 2.2 `fix/catalog-validation` (ISS-022).

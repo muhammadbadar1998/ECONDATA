@@ -521,3 +521,13 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-021: removed the stray `CL` from CPTPP (Chile is `CHL` and was
+  already listed) and added load-time validation in `EntitySeed.Load` so every membership
+  aggregate and member must be a declared entity. Membership pairs drop from 96 to 95,
+  all resolving. Evidence:
+  `EntitySeedTests.EveryMembershipReferenceResolvesAndCPTPPContainsChile`,
+  `RejectsUnknownMembershipMember`, `RejectsUnknownAggregateInMemberships`; Tier 1
+  mutations (remove validation; re-add `CL`) failed the tests, restored. Commit `eb2deb9`.
