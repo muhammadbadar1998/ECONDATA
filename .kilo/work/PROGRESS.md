@@ -618,3 +618,23 @@ IDs: ISS-057. Branch `fix/audit-remaining`. Tier: T2.
 - Observed: Core 6555, Cli 387, Web 1146, 100% lines/branches, `verify: ok`.
 - Commit `ae35f67`.
 - Next: Wave 3.18 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3 `perf/analytics-bounds` (2026-11-30)
+
+IDs: OPT-001, OPT-002, OPT-003. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: unfiltered snapshot limits entity/metric pairs before ranking; entities
+  limits entities before correlated counts; `Cache-Control: no-cache` bypasses the read
+  cache; `measure.sh --cold` + growth/ranking/correlation/unfiltered/filtered endpoints.
+- Measured on 1M rows: snapshot cold p50 1896.6 -> 38.5 ms (p95 42.9), warm 1.3/1.7;
+  filtered entities cold 35.1 -> 1.4 ms (p95 1.6). Plans use
+  `sqlite_autoindex_dbe_observations_1` / `idx_dbe_observations_entity`; no
+  `v_observations_all` scan.
+- Guards: `UnfilteredSnapshot_MatchesLatestView`,
+  `UnfilteredSnapshotPlan_DoesNotScanTheGlobalView`,
+  `FilteredEntitiesPlan_UsesTheEntityIndex`; Tier 1 mutation (join the view) failed the
+  plan test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6588, Cli 387, Web 1164,
+  100% lines/branches, `verify: ok`.
+- Commit `a299da0`; docs updated (EXPLAINER, DEV_GUIDE, docs/CI, CHANGELOG, OPTIMIZATIONS).
+- Wave 3.2/3.3 (aggregation-target, vector-document) deferred with baselines; no win claimed.
