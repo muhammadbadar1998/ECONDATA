@@ -43,7 +43,8 @@ public static class LoggingSetup
         string basename = "pipeline",
         bool console = true,
         bool consoleToStderr = false,
-        Target? extraTarget = null)
+        Target? extraTarget = null,
+        string? solutionLogPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDir);
         ArgumentException.ThrowIfNullOrWhiteSpace(basename);
@@ -54,7 +55,7 @@ public static class LoggingSetup
         var date = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var datedPath = Path.Combine(logsDir, $"{basename}_{date}.log");
         var latestPath = Path.Combine(outputDir, $"{basename}.log");
-        var solutionPath = SolutionLogPath();
+        var solutionPath = solutionLogPath ?? SolutionLogPath();
 
         var config = new LoggingConfiguration();
 
