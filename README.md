@@ -360,7 +360,7 @@ docs/               Developer guide and deploy notes
 
 ```bash
 dotnet test EconData.slnx                    # full hermetic suite (Playwright opt-in)
-dotnet test EconData.slnx --logger trx       # also write TRX for timing
+dotnet test EconData.slnx --logger trx --results-directory output/trx
 python3 scripts/test-timing.py output/trx    # slowest tests/classes
 bash scripts/verify.sh --enforce-coverage    # build + tests + 100% coverage + format
 bash scripts/verify-ui.sh                    # opt-in Playwright (installs Chromium)
