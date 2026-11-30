@@ -695,3 +695,21 @@
   `ApplicationStopping`. Evidence:
   `JobServiceTests.StopAsync_CancelsAndAwaitsBlockingJob`; Tier 1 mutation (no-op
   `StopAsync`) failed, restored. Commit `21a1756`.
+- [2026-11-30] [DECISION] ISS-030 (was `needs-decision`): neutralize formula-leading text
+  and quote CR/LF; keep numeric values unmodified.
+- [2026-11-30] [DONE] ISS-030: `CsvExport.Field` quotes `, " CR LF` and prefixes
+  `= + - @` text with `'` (numeric values opt out). Evidence:
+  `CsvExportTests.WriteAsync_QuotesNewlinesAndNeutralizesFormulas`; Tier 1 mutation (drop
+  CR/LF from special chars) failed, restored. Commit `b976f3d`.
+- [2026-11-30] [DECISION] ISS-031 (was `needs-decision`): point the 202 `Location` at
+  `/api/jobs/current` rather than adding a new endpoint.
+- [2026-11-30] [DONE] ISS-031: `POST /api/jobs` Location resolves. Evidence:
+  `JobApiTests.AcceptedLocation_ResolvesToCurrentJob`; Tier 1 mutation (old
+  `/api/jobs/{id}`) returned 404 and failed the test. Commit `941d2e1`.
+- [2026-11-30] [DONE] ISS-032: read/export endpoints pass `HttpContext.RequestAborted`
+  into `WebReadModel`, and `CsvExport.WriteAsync` checks it per row. Evidence:
+  `CsvExportTests.WriteAsync_PreCancelledToken_Throws`; Tier 1 mutation (remove the checks)
+  failed, restored. Commit `941d2e1`.
+- [2026-11-30] [DONE] ISS-033: `ApiJsonContext` adds `List<CorrelationResult>` and
+  `LogEntry[]`. Evidence: `ApiJsonContextTests.SourceGenCoversCorrelationListAndLogArray`.
+  Commit `941d2e1`.

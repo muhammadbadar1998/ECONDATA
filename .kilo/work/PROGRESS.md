@@ -475,3 +475,29 @@ IDs: ISS-028, ISS-029 (029 was `needs-decision`, decision recorded). Branch
   100% lines/branches, `verify: ok`.
 - Commit `21a1756`; docs updated (DEV_GUIDE, CHANGELOG).
 - Next: Wave 3.6 `fix/csv-export` (ISS-030).
+
+## Phase 2 — Wave 3.6 `fix/csv-export` (2026-11-30)
+
+IDs: ISS-030 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: quote CR/LF; prefix formula-leading text with `'`; numeric values stay
+  numeric.
+- Tier 1 mutation: dropping CR/LF from special chars failed the newline test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1136,
+  100% lines/branches, `verify: ok`.
+- Commit `b976f3d`; CHANGELOG updated.
+- Next: Wave 3.7 `fix/job-endpoints` (ISS-031..ISS-033).
+
+## Phase 2 — Wave 3.7 `fix/job-endpoints` (2026-11-30)
+
+IDs: ISS-031 (decision recorded), ISS-032, ISS-033. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: 202 `Location` -> `/api/jobs/current`; read/export endpoints pass
+  `RequestAborted`; CSV cancels per row; JSON source-gen adds correlation list + log array.
+- Tier 1 mutations: old Location returned 404; removing CSV cancellation checks failed the
+  pre-cancelled test.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6481, Cli 386, Web 1138,
+  100% lines/branches, `verify: ok`.
+- Commit `941d2e1`; CHANGELOG updated.
+- Next: Wave 3.8 `fix/registry-reconcile` (ISS-003).
