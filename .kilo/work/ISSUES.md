@@ -773,3 +773,21 @@
   `HttpLogFilterTests.ErrorStatus_IsLoggedEvenOnNoisyPaths`,
   `HttpErrorLoggingTests.ErrorOnFilteredPath_IsLogged`; Tier 1 mutation (ignore status)
   failed, restored. Commit `d375ba1`.
+- [2026-11-30] [DONE] ISS-052: `DiagnosticsService` accepts an explicit root (CLI passes
+  `root`) and uses it for config/schema/vec/lake instead of CWD. Evidence:
+  `DiagnosticsServiceTests.LakeCheckUsesExplicitRoot`; Tier 1 mutation (ignore root)
+  failed, restored. Commit `55a9182`.
+- [2026-11-30] [DONE] ISS-054: `InMemoryLogSink` appends `Exception` detail to the message
+  so failed pipeline steps show the reason. Evidence:
+  `InMemoryLogSinkTests.ErrorWithException_IncludesExceptionDetail`; Tier 1 mutation (drop
+  the append) failed, restored. Commit `55a9182`.
+- [2026-11-30] [DECISION] ISS-055 (was `needs-decision`): resolve catalogs during Web
+  startup and warn (not reject) on an unknown `LOG_LEVEL`.
+- [2026-11-30] [DONE] ISS-055: Web resolves `MetricsCatalog`/`EntitySeed` before serving;
+  `LoggingSetup` warns on an unknown level and uses INFO. Evidence:
+  `LoggingSetupTests.UnknownLogLevel_WarnsAndDefaultsToInfo`; Tier 1 mutation (force
+  `unknown=false`) failed, restored. Commit `de0f5bd`.
+- [2026-11-30] [DONE] ISS-057: doctor probe timeout is injectable; its test now runs in
+  ~50 ms and fails if the timeout is ignored. Evidence:
+  `DiagnosticsServiceTests.ProbeTimeoutIsBounded`; Tier 1 mutation (force 3 s) failed,
+  restored. Commit `ae35f67`.

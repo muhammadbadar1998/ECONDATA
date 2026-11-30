@@ -585,3 +585,36 @@ IDs: ISS-050 (decision recorded), ISS-051. Branch `fix/audit-remaining`. Tier: T
 - Observed: Core 6543, Cli 386, Web 1141, 100% lines/branches, `verify: ok`.
 - Commit `d375ba1`; CHANGELOG updated.
 - Next: Wave 3.15 `fix/registry-reconcile` (ISS-003).
+
+## Phase 2 — Wave 3.15 `fix/doctor-root-log` (2026-11-30)
+
+IDs: ISS-052, ISS-054. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: explicit `_root` in `DiagnosticsService` (CLI passes it); job log entries
+  append exception detail.
+- Tier 1 mutations: ignoring the root and dropping exception detail failed their tests.
+- Observed: Core 6544, Cli 387, Web 1144, 100% lines/branches, `verify: ok`.
+- Commit `55a9182`; CHANGELOG updated; coverage exclusion line range shifted.
+- Next: Wave 3.16 `fix/startup-validation` (ISS-055).
+
+## Phase 2 — Wave 3.16 `fix/startup-validation` (2026-11-30)
+
+IDs: ISS-055 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: Web resolves catalog/seed at startup; unknown `LOG_LEVEL` warns and uses
+  INFO.
+- Tier 1 mutation: forcing `unknown=false` failed the warning test.
+- Observed: Core 6553, Cli 387, Web 1146, 100% lines/branches, `verify: ok`.
+- Commit `de0f5bd`; CHANGELOG updated.
+- Next: Wave 3.17 `fix/probe-timeout` (ISS-057).
+
+## Phase 2 — Wave 3.17 `fix/probe-timeout` (2026-11-30)
+
+IDs: ISS-057. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: `probeTimeout` constructor parameter; test uses 50 ms.
+- Tier 1 mutation: forcing 3 s failed the elapsed bound.
+- Observed: Core 6555, Cli 387, Web 1146, 100% lines/branches, `verify: ok`.
+- Commit `ae35f67`.
+- Next: Wave 3.18 `fix/registry-reconcile` (ISS-003).
