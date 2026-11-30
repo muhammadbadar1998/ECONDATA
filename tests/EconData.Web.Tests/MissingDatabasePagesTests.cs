@@ -37,11 +37,6 @@ public class MissingDatabasePagesTests
                 {
                     services.RemoveAll<SqliteConnectionFactory>();
                     services.AddSingleton(new SqliteConnectionFactory(dbPath));
-                    services.RemoveAll<GoldTier>();
-                    services.AddSingleton(new GoldTier(
-                        Path.Combine(dir, "lake", "econdata.duckdb"),
-                        Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
-                        LogManager.CreateNullLogger()));
                 }));
 
             using var client = factory.CreateClient();

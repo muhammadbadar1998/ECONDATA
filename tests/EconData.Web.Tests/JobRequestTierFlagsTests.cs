@@ -37,7 +37,6 @@ public class JobRequestTierFlagsTests
             reembed = false,
             bronze = true,
             silver = true,
-            gold = true,
         };
 
         var response = await client.PostAsJsonAsync("/api/jobs", payload);
@@ -48,7 +47,6 @@ public class JobRequestTierFlagsTests
         Assert.False(request.LoadToDb);
         Assert.True(request.Bronze);
         Assert.True(request.Silver);
-        Assert.True(request.Gold);
     }
 
     private sealed class CapturingExecutor : IJobExecutor

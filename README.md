@@ -2,15 +2,15 @@
 
 A **C# 15 / .NET 11** pipeline for macroeconomic data: it pulls indicators from
 [DBnomics](https://db.nomics.world/), resolves entities and units, and loads them
-idempotently into a **local SQLite** database or a **DuckDB gold tier** via an
-optional bronze → silver → gold lake. On top of that it provides a **tool-calling
+idempotently into a **local SQLite** serving database, with an optional
+bronze → silver Parquet staging lake. On top of that it provides a **tool-calling
 chat layer** for exact data questions, a vector-backed RAG path for explanatory
 questions, analytics endpoints, a CLI, and a localhost Blazor dashboard with a
 pipeline runner.
 
 No database server, Docker, or credentials are required — everything lives under
-`output/`: SQLite holds the vector index and remains the default structured store,
-and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
+`output/`: SQLite is the single structured store and holds the vector index. The
+`sqlite-vec` extension is vendored.
 
 ## Features
 
@@ -20,12 +20,11 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
   inventories. The country metrics cover ~265 economies and aggregates. Typed dates,
   unit normalization, and bulk UPSERTs throughout; non-finite values (NaN,
   `Infinity`/`-Infinity`, or overflow before/after normalization) are skipped and counted.
-- **Medallion lake** (optional): append-only **bronze** Parquet, typed **silver**
-  partitions, and a **DuckDB gold** serving database with idempotent upserts,
-  derived aggregates, and run auditing.
+- **Parquet staging lake** (optional): append-only **bronze** Parquet and typed
+  **silver** partitions. SQLite remains the serving store.
 - **Chat (tool-first)**: an intent classifier routes objective questions — values,
   latest/earliest, comparisons, rankings, catalog lists — to six fixed, parameterized
-  tool calls over gold/SQLite. Explanatory questions use a vector RAG path instead.
+  tool calls over SQLite. Explanatory questions use a vector RAG path instead.
   Answers cite the tool results or the document keys used.
 - **Vector catalog (RAG)**: embeds metric/entity/series summaries into `sqlite-vec`
   (768-dim cosine) for explanatory questions.
@@ -34,8 +33,7 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
   `chat`.
 - **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
   Entities, Lake, Runs, and a drag/resize dashboard builder (ECharts + GridStack).
-- **Hermetic tests**: temporary SQLite and DuckDB databases, including real
-  `sqlite-vec` kNN and gold-backed analytics tests.
+- **Hermetic tests**: temporary SQLite databases, including real `sqlite-vec` kNN.
 
 ### How chat retrieves data
 
@@ -43,7 +41,7 @@ and DuckDB holds the gold tier. The `sqlite-vec` extension is vendored.
 
 | Question | Path | Source of truth |
 | :--- | :--- | :--- |
-| Values, latest/earliest, comparisons, rankings, catalog lists | **Tool calls** | Gold or SQLite analytics |
+| Values, latest/earliest, comparisons, rankings, catalog lists | **Tool calls** | SQLite analytics |
 | Definitions, explanations, "why"/"how" questions | **RAG** | Embedded metric/entity/series documents |
 
 - **Tool calls are the primary retrieval path for data.** There are six fixed tools —
@@ -118,7 +116,7 @@ second failed attempt at the same problem — not on vibes:
 | :--- | :--- | :--- |
 | **T1 — Mechanical** | Scaffolding, docs, renames, formatting, config entries, fixtures | Default; never escalate for speed |
 | **T2 — Standard** | Features to an approved plan, tests, UI wiring, known-cause fixes | Session default |
-| **T3 — Deep** | Schema design, SQLite/`sqlite-vec`/DuckDB integration, concurrency, failures without a repro | Brief and deliberate; hand the design back to T2 to execute |
+| **T3 — Deep** | Schema design, SQLite/`sqlite-vec` integration, concurrency, failures without a repro | Brief and deliberate; hand the design back to T2 to execute |
 
 T3 is for **decisions, not typing**. Agent routing follows the same split (`code` =
 T2, `debug` = T3, `explore` = T1), and verification is never downgraded because an
@@ -160,11 +158,11 @@ tested**: the implementation is deliberately broken to prove the test fails.
 
 | What was caught | How it was caught |
 | :--- | :--- |
-| `strftime` on VARCHAR dates and a duplicated bound parameter broke analytics on DuckDB | Engine-parity tests: the same feature exercised on **both SQLite and DuckDB** |
-| `lake import-from-sqlite` read a non-existent column and copied surrogate ids | Writing the missing integration test before trusting the feature |
+| `strftime` on VARCHAR dates and a duplicated bound parameter broke analytics | Query tests over real typed SQLite dates |
+| A removed gold command lingered in docs | A doc-drift test that fails when a documented command does not exist |
 | `doctor` skipped the lake check when SQLite was absent | An acceptance test for the lake-only deployment |
 | Pre-render 500s on Lake/Overview | Page-render tests in the Web suite |
-| Parquet and DuckDB API mismatches | A throwaway probe program before any production code |
+| Parquet API mismatches | A throwaway probe program before any production code |
 | Format drift (35 whitespace errors) | Re-running the gate instead of trusting the prior report |
 | Lake-status "parity" test that never called the API | Mutation: breaking the endpoint and watching the test still pass |
 
@@ -216,38 +214,28 @@ dotnet run --project src/EconData.Cli -- chat --question "What is the latest US 
 Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
 `--vec PATH`, `--output-dir DIR`, `--lake-dir DIR`. `extract` also accepts
 `--metrics all|gdp_usd,population`, `--db` (load SQLite), and the lake tier flags
-`--bronze --silver --gold` (each tier is independent; `--gold` writes gold directly
-from transformed records and does not require `--silver`); `vectorize` accepts
-`--reembed` and `--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
+`--bronze --silver` (each tier is independent); `vectorize` accepts `--reembed` and
+`--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
 Press Ctrl+C to cancel a running command: it unwinds gracefully, returns exit code 130,
-and leaves no partial lake partition or rebuild stage (tier writes are atomic).
-`--dry-run` is supported only by `lake import-from-sqlite`; `extract --dry-run` exits 2
-without touching the database or lake.
+and leaves no partial lake partition (tier writes are atomic). `extract --dry-run` exits
+2 without touching the database or lake.
 
-### Medallion lake
+### Parquet staging lake
 
-Data can be staged through a medallion layout instead of a single SQLite load:
+Data can be staged through a two-tier Parquet layout; SQLite remains the serving store:
 
 ```bash
-# Create the gold schema (idempotent)
-dotnet run --project src/EconData.Cli -- lake init
+# Bronze and silver in one pass
+dotnet run --project src/EconData.Cli -- extract --metrics all --db --bronze --silver
 
-# All three tiers, one pass
-dotnet run --project src/EconData.Cli -- extract --metrics all --bronze --silver --gold
-
-# Inspect and rebuild the serving tier without the network
+# Inspect the Parquet tiers
 dotnet run --project src/EconData.Cli -- lake status
-dotnet run --project src/EconData.Cli -- lake rebuild
-
-# Backfill gold from an existing SQLite database (no re-extraction)
-dotnet run --project src/EconData.Cli -- lake import-from-sqlite
 ```
 
 | Tier | Location | Format | Refresh |
 | :--- | :--- | :--- | :--- |
 | Bronze | `output/lake/bronze/<provider>/<dataset>/<metric>/` | Parquet, raw series | Append-only, one file per run (atomic temp+move) |
 | Silver | `output/lake/silver/<metric>.parquet` | Parquet, typed observations | Partition overwritten per run (atomic temp+move) |
-| Gold | `output/lake/gold/econdata.duckdb` | DuckDB `dbe_*` tables + views | Idempotent upsert from silver |
 
 Bronze and silver partitions are written to a temporary file in the same directory and
 atomically moved into place, so an interrupted write leaves the prior partition intact.
@@ -256,19 +244,10 @@ instead of failing the whole page.
 
 A run with no tier flags keeps the original behaviour and writes only SQLite.
 
-**What reads from where.** `ECONDATA_SERVING_STORE` controls where *structured
-analytics* read from:
-
-| Value | Behaviour |
-| :--- | :--- |
-| `auto` (default) | Gold when the file exists, otherwise SQLite |
-| `gold` | Gold only; startup fails with an actionable message if it is missing |
-| `sqlite` | SQLite only, even when gold exists (rollback escape hatch) |
-
-SQLite is still required: the `sqlite-vec` index lives there, so `vectorize` and
-`chat` always use it regardless of serving mode. `ECONDATA_LAKE_DIR` relocates the
-lake. To migrate an existing SQLite deployment without re-extraction, run
-`lake import-from-sqlite`.
+**What reads where.** Structured analytics, chat tool calls, the vectorizer, and the
+dashboard all read SQLite (`output/econdata.db`); there is no serving-mode switch.
+`ECONDATA_LAKE_DIR` relocates the Parquet lake. Existing gold-only installs must re-run
+`extract --metrics all --db` (the source data is re-fetchable from DBnomics).
 
 ### Operations
 
@@ -309,7 +288,7 @@ dotnet run --project src/EconData.Web
 | `/metrics` | Per-metric coverage and year ranges |
 | `/entities` | Searchable entity registry |
 | `/runs` | Pipeline run history, including which tiers each run wrote |
-| `/lake` | Bronze/silver/gold state: rows, files, size, newest, gold tables |
+| `/lake` | Bronze/silver Parquet state: rows, files, size, newest |
 | `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` |
 
 The app is localhost-only, single-user, and runs one pipeline job at a time.
@@ -339,7 +318,6 @@ contain API keys. Main variables:
 | `ECONDATA_SQLITE_PATH` | `./output/econdata.db` |
 | `OUTPUT_DIR` | `./output` |
 | `ECONDATA_LAKE_DIR` | `./output/lake` |
-| `ECONDATA_SERVING_STORE` | `auto` (`auto\|gold\|sqlite`) |
 | `CONFIG_PATH` | `./config/metrics.json` |
 | `ECONDATA_ENTITIES_PATH` | `./config/entities.json` |
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` |
@@ -361,13 +339,12 @@ naming it.
 ## Project layout
 
 ```
-src/EconData.Core   ETL, SQLite, DuckDB lake tiers, analytics, vector catalog, pipeline runner
+src/EconData.Core   ETL, SQLite store, Parquet lake tiers, analytics, vector catalog, pipeline runner
 src/EconData.Cli    Command-line entry point
 src/EconData.Web    Blazor Server UI + Minimal API
 tests/              Core/Web tests + tests/Shared fixtures linked into both
 config/             Metrics and entity seed data
 sql/sqlite/         SQLite schema DDL
-sql/duckdb/         DuckDB gold schema DDL
 native/sqlite-vec/  Vendored vector extension
 docs/               Developer guide and deploy notes
 ```
@@ -384,10 +361,10 @@ dotnet format EconData.slnx --verify-no-changes
 ```
 
 Tests are hermetic: `tests/Shared/` supplies the fakes and temp stores linked into both
-test projects, SQLite/DuckDB files live under the system temp directory, and hosts point
+test projects, SQLite files live under the system temp directory, and hosts point
 `OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR` at temp locations, so a run never
 writes the repository's `output/` or `logs/`. The vectorizer test uses the real
-`sqlite-vec` extension, and analytics/coverage tests run against both SQLite and DuckDB.
+`sqlite-vec` extension.
 No network or Ollama is needed.
 
 ## Documentation

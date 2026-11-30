@@ -60,9 +60,7 @@ internal static partial class Program
         output.WriteLine("  init-db                          Create the SQLite dbe_* schema and exit");
         output.WriteLine("  check-db                         Verify the SQLite schema integrity and exit");
         output.WriteLine("  doctor                           Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)");
-        output.WriteLine("  lake init                        Idempotently initialize the lake (gold schema + directories)");
-        output.WriteLine("  lake status                      Show bronze/silver/gold tier state");
-        output.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
+        output.WriteLine("  lake status                      Show bronze/silver Parquet tier state");
         output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
         output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
         output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");

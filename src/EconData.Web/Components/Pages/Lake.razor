@@ -7,7 +7,7 @@
 <PageTitle>Lake</PageTitle>
 
 <h1>Medallion Lake</h1>
-<p class="text-muted">Bronze → Silver → Gold ingestion state. Counts come from the files on disk.</p>
+<p class="text-muted">Bronze → Silver Parquet staging state. Counts come from the files on disk. Analytics and chat serve from SQLite (<code>output/econdata.db</code>).</p>
 
 @if (!string.IsNullOrEmpty(_error))
 {
@@ -19,7 +19,7 @@
     <p class="lake-directory"><code>@_status.DirectoryValue</code></p>
 
     <div class="lake-grid">
-        @foreach (var tier in new[] { _status.Bronze, _status.Silver, _status.Gold })
+        @foreach (var tier in new[] { _status.Bronze, _status.Silver })
         {
             <section class="lake-card" data-tier="@tier.Tier">
                 <header>
@@ -42,34 +42,6 @@
             </section>
         }
     </div>
-
-    <h2>Gold tables</h2>
-    @if (_status.Tables.Count == 0)
-    {
-        <p class="empty-state">Gold not built yet. Run <code>extract --gold</code> or <code>lake build-gold</code>.</p>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-striped table-hover">
-                <thead>
-                    <tr>
-                        <th>Table</th>
-                        <th>Rows</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var (name, rows) in _status.Tables)
-                    {
-                        <tr>
-                            <td><code>@name</code></td>
-                            <td>@rows</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
 
     <h2>Silver partitions</h2>
     @if (_status.Partitions.Count == 0)
@@ -126,7 +98,6 @@ else if (string.IsNullOrEmpty(_error))
     {
         "bronze" => "Bronze (raw Parquet)",
         "silver" => "Silver (typed Parquet)",
-        "gold" => "Gold (DuckDB)",
         _ => tier,
     };
 

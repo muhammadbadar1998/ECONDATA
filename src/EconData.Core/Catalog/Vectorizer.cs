@@ -2,7 +2,6 @@ using EconData.Core.Ai;
 using EconData.Core.Configuration;
 using EconData.Core.Data;
 using EconData.Core.Entities;
-using EconData.Core.Lake;
 using NLog;
 
 namespace EconData.Core.Catalog;
@@ -23,7 +22,6 @@ public sealed class Vectorizer : IDocumentSearcher
     private readonly IEmbedder _embedder;
     private readonly bool _forceReembed;
     private readonly ILogger _logger;
-    private readonly GoldTier? _gold;
     private readonly CoverageReader _coverageReader;
 
     public Vectorizer(
@@ -33,8 +31,7 @@ public sealed class Vectorizer : IDocumentSearcher
         VectorStore store,
         IEmbedder embedder,
         bool forceReembed = false,
-        ILogger? logger = null,
-        GoldTier? gold = null)
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(seed);
@@ -48,8 +45,7 @@ public sealed class Vectorizer : IDocumentSearcher
         _embedder = embedder;
         _forceReembed = forceReembed;
         _logger = logger ?? LogManager.CreateNullLogger();
-        _gold = gold;
-        _coverageReader = new CoverageReader(factory, gold);
+        _coverageReader = new CoverageReader(factory);
     }
 
     // ---- Document builders (pure, testable) ----

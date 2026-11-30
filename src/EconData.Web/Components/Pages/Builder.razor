@@ -523,10 +523,15 @@ else
         }
 
         var rows = Data.GetCorrelation(widget.Config.MetricA, widget.Config.MetricB, widget.Config.Period);
+        if (rows.Count == 0)
+        {
+            return BarOption(widget.Title, "Correlation", new[] { "no data" }, new double?[] { null });
+        }
+
         return BarOption(
             widget.Title,
             "Correlation",
-            rows.Select(row => row.Period).ToList(),
+            rows.Select(row => $"{row.Period} (N={row.N})").ToList(),
             rows.Select(row => row.Correlation).ToList());
     }
 
@@ -594,6 +599,21 @@ else
     }
 
     private static object BarOption(string title, string seriesName, IReadOnlyList<string> labels, IReadOnlyList<double> values)
+        => new
+        {
+            title = new { text = title, left = "center", textStyle = new { fontSize = 13 } },
+            tooltip = new { trigger = "axis" },
+            grid = new { left = 56, right = 16, top = 40, bottom = 56 },
+            xAxis = new { type = "category", data = labels, axisLabel = new { rotate = 35, fontSize = 10 } },
+            yAxis = new { type = "value", scale = true },
+            series = new[]
+            {
+                new { name = seriesName, type = "bar", data = values, barMaxWidth = 28 }
+            }
+        };
+
+    // Nullable variant: a null datum renders as a gap instead of a misleading zero.
+    private static object BarOption(string title, string seriesName, IReadOnlyList<string> labels, IReadOnlyList<double?> values)
         => new
         {
             title = new { text = title, left = "center", textStyle = new { fontSize = 13 } },

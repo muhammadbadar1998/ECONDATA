@@ -163,39 +163,26 @@ public sealed class DiagnosticsService
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
-    /// <summary>Reports lake readiness from the same predicate the serving path uses.</summary>
+    /// <summary>Reports Parquet staging readiness; SQLite is the serving store.</summary>
     private void AddLakeCheck(List<CheckResult> checks)
     {
         var paths = LakePaths.Resolve(Directory.GetCurrentDirectory(), _config.LakeDir);
-
-        if (!paths.GoldExists)
-        {
-            checks.Add(new CheckResult(
-                "lake",
-                Diagnosis.Warn,
-                $"lake not built (absent at {paths.GoldPath}); run `lake init`, then `extract --bronze --silver --gold`"));
-            return;
-        }
-
         var tiers = string.Join(", ", new[]
         {
             paths.BronzeExists ? "bronze" : null,
             paths.SilverExists ? "silver" : null,
-            paths.GoldExists ? "gold" : null,
         }.Where(t => t is not null));
 
-        var schemaPath = CliPaths.Resolve(CliPaths.Root(), "sql/duckdb/schema.sql");
-        var gold = new GoldTier(paths.GoldPath, schemaPath, _logger);
-        if (!gold.IsReady)
+        if (string.IsNullOrEmpty(tiers))
         {
             checks.Add(new CheckResult(
                 "lake",
                 Diagnosis.Warn,
-                $"gold present but not ready at {paths.GoldPath} (schema-only, empty, or unreadable); run `lake init`, then `lake build-gold`"));
+                $"no Parquet tiers at {paths.LakeDir}; run `extract --db --bronze --silver`"));
             return;
         }
 
-        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}; gold ready"));
+        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}"));
     }
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)

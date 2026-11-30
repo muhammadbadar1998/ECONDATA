@@ -6,22 +6,38 @@ All notable changes to this project are documented here. Format loosely follows
 ## [Unreleased]
 
 ### Changed
-- **One persistence kernel.** SQLite and DuckDB gold share one chunked upsert
-  (`BulkUpsert`), one registry row builder (`RegistryRows`), one code→id loader
-  (`CodeMap`), and one derived-aggregation CTE (`AggregationSql`). The SQLite N+1
-  aggregation is gone; parity is covered by `StoreParityTests`, `BulkUpsertTests`, and
-  `AggregationParityTests`.
+### Removed
+- **DuckDB gold tier and serving-mode switch.** SQLite (`output/econdata.db`) is the only
+  structured serving store. Removed `GoldTier`, `GoldRebuilder`, `GoldConnectionPool`,
+  `AnalyticsConnection`, `DuckDbSchema`, `ImportSummary`, `ServingStore`, the
+  `DuckDB.NET.Data.Full` dependency, `sql/duckdb/schema.sql`, `ECONDATA_SERVING_STORE`, the
+  `lake init` / `lake build-gold` / `lake rebuild` / `lake import-from-sqlite` commands,
+  the `--gold` extract/lake flag, and the Web rebuild job. Analytics, chat, the vectorizer,
+  and the dashboard read SQLite; the lake is bronze/silver Parquet staging only.
+
+### Migration
+- Gold-only installs must repopulate SQLite (source data is re-fetchable from DBnomics):
+  `init-db`, then `extract --metrics all --db`, then `doctor`. The old gold file is no
+  longer read.
+
+- **Honest correlation.** `CorrelationResult.Correlation` is now nullable. A cross-sectional
+  Pearson coefficient is reported only when at least three deduped, non-aggregate, active
+  entities share the period and both metrics have non-zero variance; otherwise the
+  coefficient is `null` instead of a misleading `0`, `1`, or `±1`. Duplicate
+  `(metric, entity, start_date)` rows collapse to the latest `end_date`.
+- **One persistence kernel.** One chunked upsert (`BulkUpsert`), one registry row builder
+  (`RegistryRows`), one code→id loader (`CodeMap`), and one derived-aggregation CTE
+  (`AggregationSql`) serve SQLite. The SQLite N+1 aggregation is gone.
 - **Analytics over one query layer.** `AnalyticsQueries.LatestSeries` is the single latest
   CTE (one row per series, raw preferred on ties). Growth, ranking, and correlation read
   `v_observations_all` and include derived aggregates; ranking filters inactive/aggregate/
-  placeholder entities; freshness stays raw-only. Engine parity is covered by
-  `AnalyticsQueryParityTests` and `AnalyticsDerivedTests`.
+  placeholder entities; freshness stays raw-only.
 - **Schema v2 and config vocabularies.** `dbe_schema_meta` records `schema_version = 2`;
   `SchemaInitializer` backs up a v1 database to `<db>.pre-v2.bak`, rebuilds entities/metrics
   without vocabulary CHECKs in one transaction, verifies foreign keys, and is a no-op after.
   `entity_type`, `category`, and `frequency` are validated when the JSON catalogs load.
-- **Typed coverage reader.** `CoverageReader` streams one series at a time from one SQL shape
-  for SQLite and DuckDB; vector documents no longer materialise every observation.
+- **Typed coverage reader.** `CoverageReader` streams one series at a time from SQLite;
+  vector documents no longer materialise every observation.
 - **Direct page services.** Runner, Builder, and Chat render from in-process services
   (`WebDataClient`, `ChatAnswerService`); the scoped page `HttpClient` and `LoopbackPolicy`
   are gone. `AppPaths` resolves every host path once and a single `GoldTier` is shared.

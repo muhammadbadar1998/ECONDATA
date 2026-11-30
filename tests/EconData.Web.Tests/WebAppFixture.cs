@@ -52,11 +52,6 @@ public class WebAppFixture : IAsyncLifetime
                 {
                     services.RemoveAll<SqliteConnectionFactory>();
                     services.AddSingleton(new SqliteConnectionFactory(_dbPath));
-                    services.RemoveAll<GoldTier>();
-                    services.AddSingleton(new GoldTier(
-                        Path.Combine(Path.GetTempPath(), "econdata-web-gold-" + Guid.NewGuid().ToString("N"), "econdata.duckdb"),
-                        Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"),
-                        _logger));
                 });
             });
 

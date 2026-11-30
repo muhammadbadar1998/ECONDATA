@@ -6,7 +6,7 @@ namespace EconData.Core.Lake;
 /// <summary>
 /// Resolves tier paths under the lake directory and derives deterministic run ids.
 /// Bronze is append-only (one file per run per metric); silver is a whole-partition
-/// overwrite per metric; gold is a single DuckDB file.
+/// overwrite per metric. SQLite is the structured serving store.
 /// </summary>
 public sealed class LakePaths
 {
@@ -20,8 +20,6 @@ public sealed class LakePaths
 
     public string BronzeDir => Path.Combine(LakeDir, "bronze");
     public string SilverDir => Path.Combine(LakeDir, "silver");
-    public string GoldDir => Path.Combine(LakeDir, "gold");
-    public string GoldPath => Path.Combine(GoldDir, "econdata.duckdb");
 
     public string BronzeFile(string provider, string dataset, string metric, string runId)
         => Path.Combine(BronzeDir, Sanitize(provider), Sanitize(dataset), Sanitize(metric), Sanitize(runId) + ".parquet");
@@ -35,8 +33,6 @@ public sealed class LakePaths
         return stamp + "-" + Guid.NewGuid().ToString("N")[..8];
     }
 
-    public bool GoldExists => File.Exists(GoldPath);
-
     public bool SilverExists
         => Directory.Exists(SilverDir) && Directory.GetFiles(SilverDir, "*.parquet").Length > 0;
 
@@ -47,7 +43,6 @@ public sealed class LakePaths
     {
         Directory.CreateDirectory(BronzeDir);
         Directory.CreateDirectory(SilverDir);
-        Directory.CreateDirectory(GoldDir);
     }
 
     public static LakePaths Resolve(string root, string lakeDir)

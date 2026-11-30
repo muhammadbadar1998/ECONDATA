@@ -90,57 +90,47 @@ actionable message if the embedding or chat backend is unreachable.
 
 ---
 
-## Step 6 — Medallion lake (optional staging tier)
+## Step 6 — Parquet staging lake (optional)
 
-The lake stages data through `output/lake/` (set `ECONDATA_LAKE_DIR` to relocate):
+The lake stages bronze/silver Parquet under `output/lake/` (set `ECONDATA_LAKE_DIR` to
+relocate). SQLite (`output/econdata.db`) remains the single serving store; the lake is
+never queried by analytics, chat, or the dashboard.
 
 | Tier | Location | Format | Semantics |
 | :--- | :--- | :--- | :--- |
 | Bronze | `bronze/<provider>/<dataset>/<metric>/<run>.parquet` | Parquet | Append-only; one file per run per metric; raw series JSON |
 | Silver | `silver/<metric>.parquet` | Parquet | Whole-partition overwrite (atomic temp+move); typed, deduped, unit-normalized |
-| Gold | `gold/econdata.duckdb` | DuckDB | `dbe_*` tables + views; idempotent upserts from silver |
 
 Bronze and silver writes commit with a temp-file + atomic move, so a crash or disk-full
 leaves the prior partition intact. `lake status` skips an unreadable partition with a
 warning naming the metric instead of failing; re-extract that metric to repair it.
 
-Bronze → Silver → Gold is optional and additive — the **default serving store is `auto`**
-(gold when the gold database is *ready*: schema plus at least one observation; otherwise
-SQLite). See the serving mode decision in `README.md` and `docs/DEV_GUIDE.md`.
-
 ```bash
-# Step 6 — Import from existing SQLite (one-way backfill into gold)
-dotnet run --project src/EconData.Cli -- lake import-from-sqlite
+# Stage both Parquet tiers while loading SQLite
+dotnet run --project src/EconData.Cli -- extract --metrics all --db --bronze --silver
 
-# After import, optionally materialise silver partitions
-dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
-
-# Verify parity and switch serving mode
-ECONDATA_SERVING_STORE=gold dotnet run --project src/EconData.Cli -- doctor
-# `doctor` reports gold readiness; the Web host exits non-zero at startup when
-# gold is not ready.
+# Inspect the Parquet tiers
+dotnet run --project src/EconData.Cli -- lake status
 ```
 
+A run with no tier flags writes SQLite only and leaves the lake untouched.
+
+### Migrating a gold-only install
+
+The DuckDB gold tier and `ECONDATA_SERVING_STORE` were removed; SQLite is the only
+structured store. An install that only had gold must repopulate SQLite (the source data
+is re-fetchable from DBnomics):
+
 ```bash
-# Migration runbook: backup → init → import → verify → switch → rollback
-1. Backup: cp output/econdata.db output/econdata.db.bak
-2. Init:   dotnet run --project src/EconData.Cli -- init-db
-3. Import: dotnet run --project src/EconData.Cli -- lake import-from-sqlite --dry-run
-   (prints source counts, exits 0, nothing written)
-4. Apply:  dotnet run --project src/EconData.Cli -- lake import-from-sqlite --write-silver
-   (staged import; compares natural keys and value checksums and exits 1, leaving the
-   live gold untouched, on any count or payload mismatch)
-5. Verify: dotnet run --project src/EconData.Cli -- lake status
-   (compare source vs gold counts)
-6. Switch: set ECONDATA_SERVING_STORE=gold and run the app;
-   strict gold fails fast with an actionable message
-7. Rollback: cp output/econdata.db.bak output/econdata.db,
-   unset ECONDATA_SERVING_STORE, restart the app.
+dotnet run --project src/EconData.Cli -- init-db
+dotnet run --project src/EconData.Cli -- extract --metrics all --db
+dotnet run --project src/EconData.Cli -- doctor
 ```
 
-The Web UI mirrors this data: `/lake` shows tier state, `/api/lake/status` returns
-the same JSON the CLI prints, and `/api/overview` falls back to gold when SQLite is
-absent.
+The old `output/lake/gold/econdata.duckdb` file is no longer read and can be deleted.
+
+The Web UI mirrors this data: `/lake` shows bronze/silver state and `/api/lake/status`
+returns the same JSON the CLI prints.
 
 ---
 

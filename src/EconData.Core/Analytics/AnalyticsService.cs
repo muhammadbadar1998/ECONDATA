@@ -1,95 +1,28 @@
 using System.Globalization;
-using EconData.Core.Configuration;
 using EconData.Core.Data;
-using EconData.Core.Lake;
 
 namespace EconData.Core.Analytics;
 
 /// <summary>
 /// Read-only analytics over the normalized <c>dbe_*</c> tables, backing the web
-/// dashboard's JSON endpoints. Reads the DuckDB gold tier when one is configured and
-/// falls back to the SQLite database, so both the lake-era and vector-era layouts work.
+/// dashboard's JSON endpoints. SQLite (<c>output/econdata.db</c>) is the single
+/// structured serving store.
 /// </summary>
-public sealed class AnalyticsService : IDisposable
+public sealed class AnalyticsService
 {
     private readonly SqliteConnectionFactory _factory;
-    private readonly GoldTier? _gold;
-    private readonly ServingStore _servingStore;
-    private readonly object _poolGate = new();
-    private GoldConnectionPool? _goldPool;
-    private GoldFileStamp _goldStamp;
 
-    public AnalyticsService(SqliteConnectionFactory factory, GoldTier? gold = null, ServingStore servingStore = ServingStore.Auto)
+    public AnalyticsService(SqliteConnectionFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _factory = factory;
-        _gold = gold;
-        _servingStore = ServingStores.Parse(servingStore.ToString());
-
-        if (_servingStore == ServingStore.Gold && (_gold is null || !_gold.IsReady))
-            throw new InvalidOperationException(
-                $"ECONDATA_SERVING_STORE=gold but no gold database is ready at {_gold?.DatabasePath ?? "(none)"}. " +
-                "Gold needs the schema and at least one observation: run `lake build-gold` or `lake import-from-sqlite`, " +
-                "or set ECONDATA_SERVING_STORE=auto/sqlite.");
     }
 
-    /// <summary>True when analytics read the DuckDB gold tier rather than SQLite.</summary>
-    public bool UsesGold => _servingStore == ServingStore.Gold
-        || (_servingStore == ServingStore.Auto && _gold is not null && _gold.IsReady);
-
-    /// <summary>The configured serving mode.</summary>
-    public ServingStore ServingStore => _servingStore;
-
-    private AnalyticsConnection Open()
-    {
-        var mode = _servingStore;
-        if (mode == ServingStore.Auto)
-            mode = _gold is not null && _gold.IsReady ? ServingStore.Gold : ServingStore.Sqlite;
-
-        if (mode == ServingStore.Gold)
-        {
-            if (_gold is null || !_gold.IsReady)
-                throw new InvalidOperationException($"Gold database is not ready at {_gold?.DatabasePath ?? "(none)"}.");
-            var pool = GoldPool(_gold);
-            return AnalyticsConnection.Gold(pool.Rent(), pool.Return);
-        }
-
-        return AnalyticsConnection.Sqlite(_factory.OpenReadOnly());
-    }
-
-    /// <summary>
-    /// Returns the read-only connection pool for the current gold file. A rebuild swaps the
-    /// file, so a stamp change recreates the pool rather than reusing stale connections.
-    /// </summary>
-    private GoldConnectionPool GoldPool(GoldTier gold)
-    {
-        var stamp = GoldFileStamp.Capture(gold.DatabasePath);
-        lock (_poolGate)
-        {
-            if (_goldPool is null || !stamp.Equals(_goldStamp))
-            {
-                _goldPool?.Dispose();
-                _goldPool = new GoldConnectionPool(gold.DatabasePath);
-                _goldStamp = stamp;
-            }
-
-            return _goldPool;
-        }
-    }
-
-    public void Dispose()
-    {
-        lock (_poolGate)
-        {
-            _goldPool?.Dispose();
-            _goldPool = null;
-        }
-    }
+    private Microsoft.Data.Sqlite.SqliteConnection Open() => _factory.OpenReadOnly();
 
     public OverviewStats GetOverview()
     {
         using var connection = Open();
-        var embeddings = UsesGold ? "0" : "(SELECT COUNT(*) FROM dbe_embeddings)";
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT
@@ -98,7 +31,7 @@ public sealed class AnalyticsService : IDisposable
                 (SELECT COUNT(*) FROM dbe_metrics),
                 (SELECT COUNT(*) FROM dbe_sources),
                 (SELECT COUNT(*) FROM dbe_observations),
-                {embeddings},
+                (SELECT COUNT(*) FROM dbe_embeddings),
                 (SELECT COUNT(*) FROM dbe_entity_membership),
                 (SELECT status FROM dbe_pipeline_runs ORDER BY run_id DESC LIMIT 1),
                 (SELECT run_timestamp FROM dbe_pipeline_runs ORDER BY run_id DESC LIMIT 1)
@@ -196,8 +129,8 @@ public sealed class AnalyticsService : IDisposable
         var list = new List<SeriesPoint>();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Bind("@entity", entity);
-        command.Bind("@metric", metric);
+        command.Parameters.AddWithValue("@entity", entity);
+        command.Parameters.AddWithValue("@metric", metric);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -226,10 +159,10 @@ public sealed class AnalyticsService : IDisposable
             WHERE m.metric_code = @metric AND e.entity_code IN ({names})
             ORDER BY e.entity_code, o.start_date, o.source_kind, o.end_date, o.id;
             """;
-        command.Bind("@metric", metric);
+        command.Parameters.AddWithValue("@metric", metric);
         for (var i = 0; i < entities.Count; i++)
         {
-            command.Bind($"@entity{i}", entities[i]);
+            command.Parameters.AddWithValue($"@entity{i}", entities[i]);
         }
 
         using var reader = command.ExecuteReader();
@@ -257,20 +190,20 @@ public sealed class AnalyticsService : IDisposable
         command.CommandText = sql.ToString();
         if (!string.IsNullOrEmpty(entity))
         {
-            command.Bind("@entity", entity);
+            command.Parameters.AddWithValue("@entity", entity);
         }
 
         if (!string.IsNullOrEmpty(metric))
         {
-            command.Bind("@metric", metric);
+            command.Parameters.AddWithValue("@metric", metric);
         }
 
         if (!string.IsNullOrEmpty(category))
         {
-            command.Bind("@category", category);
+            command.Parameters.AddWithValue("@category", category);
         }
 
-        command.Bind("@limit", limit);
+        command.Parameters.AddWithValue("@limit", limit);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -311,8 +244,8 @@ public sealed class AnalyticsService : IDisposable
             ORDER BY value {order}, country_code, source_kind
             LIMIT @limit;
             """;
-        command.Bind("@metric", metric);
-        command.Bind("@limit", limit);
+        command.Parameters.AddWithValue("@metric", metric);
+        command.Parameters.AddWithValue("@limit", limit);
 
         var list = new List<LatestSnapshotRow>();
         using var reader = command.ExecuteReader();
@@ -373,15 +306,15 @@ public sealed class AnalyticsService : IDisposable
         command.CommandText = sql.ToString();
         if (!string.IsNullOrEmpty(q))
         {
-            command.Bind("@q", q);
+            command.Parameters.AddWithValue("@q", q);
         }
 
         if (!string.IsNullOrEmpty(type))
         {
-            command.Bind("@type", type);
+            command.Parameters.AddWithValue("@type", type);
         }
 
-        command.Bind("@limit", limit);
+        command.Parameters.AddWithValue("@limit", limit);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -411,7 +344,7 @@ public sealed class AnalyticsService : IDisposable
         var list = new List<RunSummary>();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Bind("@limit", limit);
+        command.Parameters.AddWithValue("@limit", limit);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -451,8 +384,8 @@ public sealed class AnalyticsService : IDisposable
             WHERE metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric)
               AND entity_id = (SELECT entity_id FROM dbe_entities WHERE entity_code = @entity)
             ORDER BY start_date ASC";
-        command.Bind("@metric", metricCode);
-        command.Bind("@entity", entityCode);
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.Parameters.AddWithValue("@entity", entityCode);
 
         var points = new List<(DateOnly StartDate, double Val)>();
         using var reader = command.ExecuteReader();
@@ -538,9 +471,9 @@ public sealed class AnalyticsService : IDisposable
               AND e.entity_name <> e.entity_code
             ORDER BY o.val " + order + @", e.entity_code, o.source_kind, o.end_date, o.id
             LIMIT @limit";
-        command.Bind("@metric", metricCode);
-        command.Bind("@period", period);
-        command.Bind("@limit", limit);
+        command.Parameters.AddWithValue("@metric", metricCode);
+        command.Parameters.AddWithValue("@period", period);
+        command.Parameters.AddWithValue("@limit", limit);
 
         var list = new List<RankingRow>();
         using var reader = command.ExecuteReader();
@@ -560,72 +493,94 @@ public sealed class AnalyticsService : IDisposable
         return list;
     }
 
+    private const int MinimumCorrelationN = 3;
+
+    /// <summary>
+    /// Cross-sectional Pearson correlation across entities at one exact period. A coefficient
+    /// needs at least <see cref="MinimumCorrelationN"/> entities; with fewer, or with zero
+    /// variance in either metric, <see cref="CorrelationResult.Correlation"/> is null rather
+    /// than a misleading number. <paramref name="period"/> is an exact ISO-8601
+    /// (<c>yyyy-MM-dd</c>) <c>start_date</c>.
+    /// </summary>
     public IReadOnlyList<CorrelationResult> GetCorrelation(string metricCode1, string metricCode2, string period)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = @"
-            SELECT o1.entity_id, o1.val, o2.val
-            FROM v_observations_all o1
-            JOIN v_observations_all o2 ON o1.entity_id = o2.entity_id AND o1.start_date = o2.start_date
-            WHERE o1.metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric1)
-              AND o2.metric_id = (SELECT metric_id FROM dbe_metrics WHERE metric_code = @metric2)
-              AND o1.start_date = @period";
-        command.Bind("@metric1", metricCode1);
-        command.Bind("@metric2", metricCode2);
-        command.Bind("@period", period);
+        // One latest row per (metric, entity, start_date): raw observations only, aggregate
+        // and inactive/placeholder entities excluded so N counts real, distinct entities.
+        command.CommandText = """
+            WITH candidate AS (
+                SELECT o.metric_id, o.entity_id, o.start_date, o.end_date, o.val,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY o.metric_id, o.entity_id, o.start_date
+                           ORDER BY o.end_date DESC, o.id DESC) AS rn
+                FROM dbe_observations o
+                WHERE o.start_date = @period
+            ),
+            picked AS (
+                SELECT c.metric_id, c.entity_id, c.val
+                FROM candidate c
+                WHERE c.rn = 1
+            )
+            SELECT p1.val, p2.val
+            FROM picked p1
+            JOIN picked p2 ON p2.entity_id = p1.entity_id
+            JOIN dbe_metrics m1 ON m1.metric_id = p1.metric_id
+            JOIN dbe_metrics m2 ON m2.metric_id = p2.metric_id
+            JOIN dbe_entities e ON e.entity_id = p1.entity_id
+            WHERE m1.metric_code = @metric1
+              AND m2.metric_code = @metric2
+              AND e.is_active = 1
+              AND e.is_aggregate = 0
+              AND e.entity_name <> e.entity_code;
+            """;
+        command.Parameters.AddWithValue("@metric1", metricCode1);
+        command.Parameters.AddWithValue("@metric2", metricCode2);
+        command.Parameters.AddWithValue("@period", period);
 
         var pairs = new List<(double X, double Y)>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            pairs.Add((reader.GetDouble(1), reader.GetDouble(2)));
+            pairs.Add((reader.GetDouble(0), reader.GetDouble(1)));
         }
 
         if (pairs.Count == 0)
             return new List<CorrelationResult>();
 
-        // A series correlated with itself is 1.0 even when the sample is constant (where the
-        // Pearson denominator would be zero) or a single point.
-        if (string.Equals(metricCode1, metricCode2, StringComparison.Ordinal))
+        if (pairs.Count < MinimumCorrelationN)
+            return [Correlation(metricCode1, metricCode2, period, pairs.Count, null)];
+
+        // Two-pass Pearson: stable for large values where the one-pass n*sumXY - sumX*sumY
+        // form loses precision.
+        var meanX = pairs.Average(p => p.X);
+        var meanY = pairs.Average(p => p.Y);
+        double sxx = 0, syy = 0, sxy = 0;
+        foreach (var (x, y) in pairs)
         {
-            return new List<CorrelationResult>
-            {
-                new(metricCode1, metricCode2, period, pairs.Count, 1.0)
-            };
+            var dx = x - meanX;
+            var dy = y - meanY;
+            sxx += dx * dx;
+            syy += dy * dy;
+            sxy += dx * dy;
         }
 
-        if (pairs.Count == 1)
-        {
-            // Single point: correlation with itself is 1.0
-            return new List<CorrelationResult>
-            {
-                new(metricCode1, metricCode2, period, 1, 1.0)
-            };
-        }
+        if (sxx <= 0 || syy <= 0)
+            return [Correlation(metricCode1, metricCode2, period, pairs.Count, null)];
 
-        var n = pairs.Count;
-        var sumX = pairs.Sum(p => p.X);
-        var sumY = pairs.Sum(p => p.Y);
-        var sumXY = pairs.Sum(p => p.X * p.Y);
-        var sumX2 = pairs.Sum(p => p.X * p.X);
-        var sumY2 = pairs.Sum(p => p.Y * p.Y);
-
-        var numerator = n * sumXY - sumX * sumY;
-        var denominator = Math.Sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
-        var r = denominator == 0 ? 0 : numerator / denominator;
-
-        return new List<CorrelationResult>
-        {
-            new(metricCode1, metricCode2, period, pairs.Count, r)
-        };
+        var r = sxy / Math.Sqrt(sxx * syy);
+        var correlation = double.IsFinite(r) ? Math.Clamp(r, -1, 1) : (double?)null;
+        return [Correlation(metricCode1, metricCode2, period, pairs.Count, correlation)];
     }
+
+    private static CorrelationResult Correlation(string metricCode1, string metricCode2, string period, int n, double? correlation)
+        => new(metricCode1, metricCode2, period, n, correlation);
 
     public IReadOnlyList<FreshnessRecord> GetFreshness()
     {
         using var connection = Open();
-        // Compute the lag in C#: DuckDB and SQLite disagree on strftime argument order
-        // and DuckDB rejects strftime on VARCHAR dates without an explicit cast.
+        // Compute the lag in C#: dates are stored as ISO-8601 text, so date math stays
+        // independent of SQLite's strftime type handling.
         var freshnessSql = @"
             SELECT m.metric_code, MAX(o.start_date) AS latest, COUNT(o.id) AS row_count
             FROM dbe_metrics m
@@ -678,7 +633,7 @@ public sealed class AnalyticsService : IDisposable
             Period: reader.GetString(8),
             SourceKind: reader.IsDBNull(9) ? "raw" : reader.GetString(9));
 
-    // DuckDB surfaces counts as int while SQLite may surface them as long.
+    // SQLite may surface counts as long.
     private static int Int(System.Data.Common.DbDataReader reader, int ordinal)
         => Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
 

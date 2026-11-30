@@ -64,10 +64,6 @@
                         <input class="form-check-input" type="checkbox" id="tierSilver" @bind="_silver" />
                         <label class="form-check-label" for="tierSilver">Silver (typed Parquet)</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="tierGold" @bind="_gold" />
-                        <label class="form-check-label" for="tierGold">Gold (DuckDB)</label>
-                    </div>
                 </fieldset>
                 <div class="d-flex gap-2 flex-wrap">
                     <button class="btn btn-success" @onclick="() => StartAsync(JobKind.Extract)" disabled="@IsRunning">Extract</button>
@@ -236,7 +232,6 @@
     private bool _loadToDb = true;
     private bool _bronze;
     private bool _silver;
-    private bool _gold;
     private bool _reembed;
     private bool _rendered;
     private bool _cancelPending;
@@ -419,7 +414,7 @@
         }
 
         var metrics = kind == JobKind.Extract && _selectedMetrics.Length > 0 ? _selectedMetrics : null;
-        var request = new JobRequest(kind, metrics, _loadToDb, _reembed, _bronze, _silver, _gold);
+        var request = new JobRequest(kind, metrics, _loadToDb, _reembed, _bronze, _silver);
         try
         {
             var (started, _) = Data.StartJob(request);

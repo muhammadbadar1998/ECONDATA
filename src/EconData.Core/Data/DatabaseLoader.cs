@@ -314,6 +314,5 @@ public sealed class DatabaseLoader
             rows,
             conflictColumns,
             updateColumns,
-            BulkWriteDialect.SqliteNamed,
             _logger);
 }

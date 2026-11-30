@@ -26,15 +26,10 @@ internal static partial class Program
         var factory = new SqliteConnectionFactory(CliPaths.Resolve(root, config.SqlitePath));
         var store = new VectorStore(factory, CliPaths.Resolve(root, config.SqliteVecExtensionPath), logger);
 
-        var lake = LakePaths.Resolve(root, config.LakeDir);
-        lake.EnsureDirectories();
-        var gold = new GoldTier(lake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
-
         using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
         var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
         var llm = overrides?.Llm ?? new LLMClient(config, http, logger);
-        var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, forceReembed: false, logger,
-            gold);
+        var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, forceReembed: false, logger);
         var k = options.IntValue("k", config.RagTopK);
 
         IRagAnswerer AnswererFactory(string systemPrompt) => new RagAnswerer(vectorizer, llm, k, systemPrompt, logger);

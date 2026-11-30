@@ -5,7 +5,6 @@ using EconData.Core.Data;
 using EconData.Core.Entities;
 using EconData.Core.Extraction;
 using EconData.Core.Lake;
-using Microsoft.Data.Sqlite;
 using NLog;
 
 namespace EconData.Tests;
@@ -15,7 +14,6 @@ public class LakeStatusTests : IDisposable
     private readonly string _dir;
     private readonly LakePaths _lake;
     private readonly SqliteConnectionFactory _sqlite;
-    private readonly GoldTier _gold;
     private readonly LakeStatusService _status;
     private readonly ILogger _logger = LogManager.CreateNullLogger();
 
@@ -26,8 +24,7 @@ public class LakeStatusTests : IDisposable
         _lake = new LakePaths(Path.Combine(_dir, "lake"));
         _lake.EnsureDirectories();
         _sqlite = new SqliteConnectionFactory(Path.Combine(_dir, "vectors.db"));
-        _gold = new GoldTier(_lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
-        _status = new LakeStatusService(_lake, _gold, _logger);
+        _status = new LakeStatusService(_lake, _logger);
     }
 
     public void Dispose()
@@ -39,17 +36,6 @@ public class LakeStatusTests : IDisposable
         }
 
         GC.SuppressFinalize(this);
-    }
-
-    [Fact]
-    public async Task CorruptGoldFileIsReportedAsUnreadable()
-    {
-        await File.WriteAllTextAsync(_lake.GoldPath, "not a duckdb file");
-
-        var report = await _status.GetAsync();
-
-        Assert.True(report.Gold.Present);
-        Assert.Equal("unreadable", report.Gold.Detail);
     }
 
     [Fact]
@@ -76,11 +62,8 @@ public class LakeStatusTests : IDisposable
 
         Assert.False(status.Bronze.Present);
         Assert.False(status.Silver.Present);
-        Assert.False(status.Gold.Present);
         Assert.Equal("not built yet", status.Bronze.Detail);
         Assert.Equal("not built yet", status.Silver.Detail);
-        Assert.Equal("not built yet", status.Gold.Detail);
-        Assert.Empty(status.Tables);
         Assert.Empty(status.Partitions);
         Assert.Equal(_lake.LakeDir, status.Directory);
     }
@@ -110,11 +93,6 @@ public class LakeStatusTests : IDisposable
         Assert.Equal(3, status.Silver.Rows);
         Assert.Equal(3, status.Partitions["gdp_usd"]);
 
-        Assert.True(status.Gold.Present);
-        Assert.Equal(3, status.Gold.Rows);
-        Assert.Equal(3, status.Tables["dbe_observations"]);
-        Assert.Equal(1, status.Tables["dbe_pipeline_runs"]);
-        Assert.NotNull(status.Gold.Newest);
         Assert.NotNull(status.Bronze.Newest);
     }
 
@@ -136,9 +114,7 @@ public class LakeStatusTests : IDisposable
         var first = await _status.GetAsync();
         var second = await _status.GetAsync();
 
-        Assert.Equal(first.Gold.Rows, second.Gold.Rows);
         Assert.Equal(first.Silver.Rows, second.Silver.Rows);
         Assert.Equal(first.Bronze.Files, second.Bronze.Files);
     }
-
 }

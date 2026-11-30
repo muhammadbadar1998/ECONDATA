@@ -21,7 +21,6 @@ public class PipelineJobExecutorTests : IDisposable
     private readonly VectorStore _store;
     private readonly ILogger _logger = LogManager.CreateNullLogger();
     private readonly string _schemaPath = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
-    private readonly string _goldSchema = Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql");
 
     public PipelineJobExecutorTests()
     {
@@ -53,7 +52,6 @@ public class PipelineJobExecutorTests : IDisposable
     private PipelineJobExecutor Executor(
         ISeriesSource? source = null,
         string? vecPath = null,
-        GoldTier? gold = null,
         LakePaths? lake = null)
         => new(
             _factory,
@@ -65,8 +63,7 @@ public class PipelineJobExecutorTests : IDisposable
             vecPath is null ? _store : new VectorStore(_factory, vecPath, _logger),
             _schemaPath,
             _logger,
-            lake ?? _lake,
-            gold);
+            lake ?? _lake);
 
     private static JobRequest Request(JobKind kind, params string[] metrics) => new(
         kind,
@@ -74,8 +71,7 @@ public class PipelineJobExecutorTests : IDisposable
         LoadToDb: true,
         Reembed: false,
         Bronze: false,
-        Silver: false,
-        Gold: false);
+        Silver: false);
 
     private static Progress<JobProgressUpdate> Progress() => new(_ => { });
 
@@ -168,60 +164,6 @@ public class PipelineJobExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task Rebuild_WithoutLake_Fails()
-    {
-        var noLake = new PipelineJobExecutor(
-            _factory,
-            new SchemaInitializer(_factory, _logger),
-            _catalog,
-            _seed,
-            new FakeSource(),
-            new FakeEmbedder(),
-            _store,
-            _schemaPath,
-            _logger);
-
-        var result = await noLake.ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("Lake not configured", result.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Rebuild_WithoutSilver_Fails()
-    {
-        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("No silver partitions", result.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Rebuild_WithSilver_SwapsGold()
-    {
-        var silver = new SilverTier(_lake, _logger);
-        await silver.WriteAsync("gdp_usd", new[]
-        {
-            new ObservationRecord(
-                "USA",
-                "United States",
-                new DateOnly(2024, 1, 1),
-                new DateOnly(2024, 12, 31),
-                1.0,
-                1.0,
-                "USD",
-                "2024",
-                DateTimeOffset.UtcNow),
-        });
-
-        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.True(File.Exists(_lake.GoldPath));
-        Assert.True(new GoldTier(_lake.GoldPath, _goldSchema, _logger).IsReady);
-    }
-
-    [Fact]
     public async Task CancelledToken_ThrowsBeforeDoingWork()
     {
         using var cts = new CancellationTokenSource();
@@ -265,54 +207,6 @@ public class PipelineJobExecutorTests : IDisposable
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => executor.ExecuteAsync(Request(JobKind.Init), Progress(), CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Rebuild_WithUnknownSilverPartition_ReportsValidationFailure()
-    {
-        var silver = new SilverTier(_lake, _logger);
-        await silver.WriteAsync("unknown_metric", new[]
-        {
-            new ObservationRecord(
-                "USA",
-                "United States",
-                new DateOnly(2024, 1, 1),
-                new DateOnly(2024, 12, 31),
-                1.0,
-                1.0,
-                "USD",
-                "2024",
-                DateTimeOffset.UtcNow),
-        });
-
-        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("mismatch", result.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task Rebuild_WithCorruptSilver_ReportsFailure()
-    {
-        var silver = new SilverTier(_lake, _logger);
-        await silver.WriteAsync("gdp_usd", new[]
-        {
-            new ObservationRecord(
-                "USA",
-                "United States",
-                new DateOnly(2024, 1, 1),
-                new DateOnly(2024, 12, 31),
-                1.0,
-                1.0,
-                "USD",
-                "2024",
-                DateTimeOffset.UtcNow),
-        });
-        await File.WriteAllTextAsync(_lake.SilverFile("gdp_usd"), "not parquet");
-
-        var result = await Executor().ExecuteAsync(Request(JobKind.Rebuild), Progress(), CancellationToken.None);
-
-        Assert.False(result.Success);
     }
 
     [Fact]

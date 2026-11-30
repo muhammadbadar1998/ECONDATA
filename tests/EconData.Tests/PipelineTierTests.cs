@@ -44,13 +44,12 @@ public class PipelineTierTests : IDisposable
     }
 
     private static string SchemaPath => Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
-    private static string GoldSchema => Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql");
 
     private PipelineRunner Runner(ISeriesSource source, IDerivedAggregator? aggregator = null)
         => new(_catalog, _seed, _factory, SchemaPath, source, _logger, aggregator, _lake);
 
     [Fact]
-    public async Task AllTiers_RunWritesBronzeSilverAndGold()
+    public async Task AllTiers_RunWritesBronzeAndSilver()
     {
         var runner = Runner(new FakeSource());
 
@@ -61,13 +60,6 @@ public class PipelineTierTests : IDisposable
         var silver = new SilverTier(_lake, _logger);
         Assert.NotEmpty(bronze.BronzeFiles("gdp_usd"));
         Assert.True(silver.HasPartition("gdp_usd"));
-        Assert.True(File.Exists(_lake.GoldPath));
-
-        var gold = new GoldTier(_lake.GoldPath, GoldSchema, _logger);
-        using var db = gold.Open();
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT count(*) FROM dbe_observations";
-        Assert.Equal(3, Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -76,60 +68,39 @@ public class PipelineTierTests : IDisposable
         var first = await Runner(new FakeSource()).RunAsync(new[] { "gdp_usd" }, loadToDb: false, PipelineTiers.All);
         Assert.True(first.Succeeded);
 
-        var gold = new GoldTier(_lake.GoldPath, GoldSchema, _logger);
-        long GoldRows()
-        {
-            using var db = gold.Open();
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT count(*) FROM dbe_observations";
-            return Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        var before = GoldRows();
         var silverBefore = await new SilverTier(_lake, _logger).RowCountsAsync();
 
         var second = await Runner(new FakeSource()).RunAsync(new[] { "gdp_usd" }, loadToDb: false, PipelineTiers.All);
         Assert.True(second.Succeeded);
 
-        Assert.Equal(before, GoldRows());
         Assert.Equal(silverBefore["gdp_usd"], (await new SilverTier(_lake, _logger).RowCountsAsync())["gdp_usd"]);
         Assert.Equal(silverBefore.Count, (await new SilverTier(_lake, _logger).RowCountsAsync()).Count);
     }
 
     [Fact]
-    public async Task BronzeOnly_DoesNotWriteSilverOrGold()
+    public async Task BronzeOnly_DoesNotWriteSilver()
     {
         var summary = await Runner(new FakeSource())
-            .RunAsync(new[] { "gdp_usd" }, loadToDb: false, new PipelineTiers(true, false, false));
+            .RunAsync(new[] { "gdp_usd" }, loadToDb: false, new PipelineTiers(true, false));
 
         Assert.True(summary.Succeeded);
         Assert.NotEmpty(new BronzeTier(_lake, _logger).BronzeFiles("gdp_usd"));
         Assert.False(new SilverTier(_lake, _logger).HasPartition("gdp_usd"));
-        Assert.False(File.Exists(_lake.GoldPath));
     }
 
     [Fact]
-    public async Task GoldTierOnly_DoesNotTouchBronzeOrSilver()
+    public async Task SilverOnly_DoesNotTouchBronze()
     {
         var summary = await Runner(new FakeSource())
-            .RunAsync(new[] { "gdp_usd" }, loadToDb: false, new PipelineTiers(false, false, true));
+            .RunAsync(new[] { "gdp_usd" }, loadToDb: false, new PipelineTiers(false, true));
 
         Assert.True(summary.Succeeded);
         Assert.Empty(new BronzeTier(_lake, _logger).BronzeFiles("gdp_usd"));
-        Assert.False(new SilverTier(_lake, _logger).HasPartition("gdp_usd"));
-        Assert.True(File.Exists(_lake.GoldPath));
-
-        var gold = new GoldTier(_lake.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
-        using var connection = gold.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM dbe_observations";
-        Assert.Equal(3, Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(3, summary.GoldUpserted);
-        Assert.Equal(0, summary.SqliteUpserted);
+        Assert.True(new SilverTier(_lake, _logger).HasPartition("gdp_usd"));
     }
 
     [Fact]
-    public async Task AggregationFailure_IsReportedWhenGoldTierRuns()
+    public async Task AggregationFailure_IsReported()
     {
         var runner = Runner(new FakeSource(), new ThrowingAggregator());
 
@@ -149,16 +120,16 @@ public class PipelineTierTests : IDisposable
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT count(*) FROM dbe_observations";
         Assert.Equal(3, Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-        Assert.False(File.Exists(_lake.GoldPath));
         Assert.Empty(new BronzeTier(_lake, _logger).BronzeFiles("gdp_usd"));
+        Assert.False(new SilverTier(_lake, _logger).HasPartition("gdp_usd"));
     }
 
     [Fact]
     public void DefaultTiers_AreNoneSoLegacyRunsNeverTouchTheLake()
     {
-        Assert.Equal(new PipelineTiers(false, false, false), PipelineTiers.None);
-        Assert.Equal("B/S/G", PipelineTiers.All.Label);
-        Assert.Equal("B", new PipelineTiers(true, false, false).Label);
+        Assert.Equal(new PipelineTiers(false, false), PipelineTiers.None);
+        Assert.Equal("B/S", PipelineTiers.All.Label);
+        Assert.Equal("B", new PipelineTiers(true, false).Label);
         Assert.Equal("", PipelineTiers.None.Label);
     }
 

@@ -50,7 +50,6 @@ public class LakeStatusServiceTests : IDisposable
     }
 
     private static string SchemaPath => Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
-    private static string GoldSchema => Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql");
 
     private PipelineRunner Runner(ISeriesSource source)
         => new(_catalog, _seed, _factory, SchemaPath, source, _logger, lake: _lake);
@@ -62,18 +61,14 @@ public class LakeStatusServiceTests : IDisposable
         var summary = await runner.RunAsync(new[] { "gdp_usd" }, loadToDb: false, PipelineTiers.All);
         Assert.True(summary.Succeeded);
 
-        var service = new LakeStatusService(_lake, new GoldTier(_lake.GoldPath, GoldSchema, _logger), _logger);
+        var service = new LakeStatusService(_lake, _logger);
         var status = await service.GetAsync();
 
         Assert.Equal(_lake.LakeDir, status.Directory);
-        Assert.Equal(_lake.GoldPath, status.GoldPath);
         Assert.True(status.Bronze.Present);
         Assert.True(status.Silver.Present);
-        Assert.True(status.Gold.Present);
         Assert.True(status.Bronze.Files > 0);
         Assert.Equal(3, status.Silver.Rows);
-        Assert.Equal(3, status.Gold.Rows);
-        Assert.Equal(3, status.Tables["dbe_observations"]);
         Assert.Equal(3, status.Partitions["gdp_usd"]);
     }
 

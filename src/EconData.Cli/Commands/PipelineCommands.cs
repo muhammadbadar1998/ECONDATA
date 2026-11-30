@@ -23,15 +23,14 @@ internal static partial class Program
     {
         var bronze = options.Has("bronze");
         var silver = options.Has("silver");
-        var gold = options.Has("gold");
-        return bronze || silver || gold ? new PipelineTiers(bronze, silver, gold) : null;
+        return bronze || silver ? new PipelineTiers(bronze, silver) : null;
     }
 
     private static async Task<int> ExtractAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error, CliOverrides? overrides, CancellationToken cancellationToken = default)
     {
         if (options.Has("dry-run"))
         {
-            error.WriteLine("extract does not implement --dry-run; use 'lake import-from-sqlite --dry-run' for a preview.");
+            error.WriteLine("extract does not implement --dry-run.");
             return 2;
         }
 
@@ -98,12 +97,10 @@ internal static partial class Program
 
         var lake = LakePaths.Resolve(root, config.LakeDir);
         lake.EnsureDirectories();
-        var gold = new GoldTier(lake.GoldPath, CliPaths.Resolve(root, "sql/duckdb/schema.sql"), logger);
 
         using var http = new HttpClient(overrides?.Handler ?? new HttpClientHandler(), disposeHandler: false);
         var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
-        var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, options.Has("reembed"), logger,
-            gold);
+        var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, options.Has("reembed"), logger);
         var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", config.RagRecentPoints), cancellationToken: cancellationToken).ConfigureAwait(false);
 
         output.WriteLine(

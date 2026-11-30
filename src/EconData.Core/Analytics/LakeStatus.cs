@@ -15,11 +15,8 @@ public sealed record TierStatus(
 /// <summary>Whole-lake status consumed by <c>GET /api/lake/status</c> and the CLI.</summary>
 public sealed record LakeStatus(
     [property: JsonPropertyName("directory")] string Directory,
-    [property: JsonPropertyName("gold_path")] string GoldPath,
     [property: JsonPropertyName("bronze")] TierStatus Bronze,
     [property: JsonPropertyName("silver")] TierStatus Silver,
-    [property: JsonPropertyName("gold")] TierStatus Gold,
-    [property: JsonPropertyName("tables")] IReadOnlyDictionary<string, long> Tables,
     [property: JsonPropertyName("partitions")] IReadOnlyDictionary<string, long> Partitions)
 {
     /// <summary>Lake root. Exposed as a non-shadowing name for Razor, where a bare

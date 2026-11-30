@@ -8,11 +8,7 @@ public static class LakeCommands
 {
     private static readonly string[] Ordered =
     [
-        "init",
         "status",
-        "build-gold",
-        "rebuild",
-        "import-from-sqlite",
     ];
 
     public static IReadOnlyList<string> Order => Ordered;

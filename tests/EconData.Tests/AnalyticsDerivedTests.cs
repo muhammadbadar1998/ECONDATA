@@ -37,7 +37,6 @@ public class AnalyticsDerivedTests : IDisposable
 
     public void Dispose()
     {
-        _analytics.Dispose();
         (_logger as IDisposable)?.Dispose();
         _store.Dispose();
         GC.SuppressFinalize(this);

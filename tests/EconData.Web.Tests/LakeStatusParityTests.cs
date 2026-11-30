@@ -52,13 +52,9 @@ public class LakeStatusParityTests : IAsyncLifetime
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<LakePaths>();
-                services.RemoveAll<GoldTier>();
                 services.RemoveAll<LakeStatusService>();
                 services.AddSingleton(_lake);
-                services.AddSingleton(new GoldTier(_lake!.GoldPath, GoldSchema, _logger));
-                services.AddSingleton(
-                    new LakeStatusService(_lake!,
-                        new GoldTier(_lake!.GoldPath, GoldSchema, _logger), _logger));
+                services.AddSingleton(new LakeStatusService(_lake!, _logger));
             }));
         _client = _factory.CreateClient();
     }
@@ -72,7 +68,6 @@ public class LakeStatusParityTests : IAsyncLifetime
     }
 
     private static string SchemaPath => Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
-    private static string GoldSchema => Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql");
 
     [Fact]
     public async Task ApiLakeStatusMatchesCliLakeStatusService()
@@ -82,27 +77,17 @@ public class LakeStatusParityTests : IAsyncLifetime
         Assert.NotNull(apiStatus);
 
         // CLI side: LakeStatusService.GetAsync() is what `lake status` prints.
-        var service = new LakeStatusService(
-            _lake!,
-            new GoldTier(_lake!.GoldPath, GoldSchema, _logger),
-            _logger);
+        var service = new LakeStatusService(_lake!, _logger);
         var cliStatus = await service.GetAsync();
 
-        // Records compare by value, so this asserts tier presence, row counts, table and
+        // Records compare by value, so this asserts tier presence, row counts, and
         // partition inventories all agree between the CLI surface and the API surface.
         Assert.Equal(cliStatus.Directory, apiStatus.Directory);
-        Assert.Equal(cliStatus.GoldPath, apiStatus.GoldPath);
         Assert.Equal(cliStatus.Bronze, apiStatus.Bronze);
         Assert.Equal(cliStatus.Silver, apiStatus.Silver);
-        Assert.Equal(cliStatus.Gold, apiStatus.Gold);
-
-        Assert.Equal(cliStatus.Tables.Count, apiStatus.Tables.Count);
-        foreach (var (name, rows) in cliStatus.Tables)
-            Assert.Equal(rows, apiStatus.Tables[name]);
 
         Assert.Equal(cliStatus.Partitions.Count, apiStatus.Partitions.Count);
         foreach (var (metric, rows) in cliStatus.Partitions)
             Assert.Equal(rows, apiStatus.Partitions[metric]);
     }
-
 }

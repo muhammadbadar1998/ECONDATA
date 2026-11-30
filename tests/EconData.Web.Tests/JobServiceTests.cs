@@ -107,7 +107,7 @@ public class JobServiceTests
         var executor = new FakeJobExecutor { Behavior = FakeBehavior.ReturnFailure };
         var service = new JobService(executor);
 
-        service.TryStart(new JobRequest(JobKind.Rebuild, null, true, false));
+        service.TryStart(new JobRequest(JobKind.Extract, null, true, false));
 
         var status = await WaitForTerminalAsync(service);
         Assert.Equal(JobState.Failed, status.State);

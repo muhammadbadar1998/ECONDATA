@@ -4,18 +4,8 @@ using NLog;
 
 namespace EconData.Core.Data;
 
-/// <summary>How a store binds statement parameters.</summary>
-public enum BulkWriteDialect
-{
-    /// <summary>SQLite: named <c>@p0_0</c> placeholders.</summary>
-    SqliteNamed,
-
-    /// <summary>DuckDB: positional <c>?</c> placeholders bound in order.</summary>
-    DuckDbPositional,
-}
-
 /// <summary>
-/// The single chunked <c>INSERT … ON CONFLICT</c> implementation shared by SQLite and gold.
+/// The single chunked <c>INSERT … ON CONFLICT</c> implementation for SQLite.
 /// Callers open the connection; this helper owns one transaction and splits large row sets
 /// so no statement exceeds <see cref="MaxParametersPerStatement"/> bound parameters.
 /// </summary>
@@ -30,7 +20,6 @@ public static class BulkUpsert
         IReadOnlyList<object?[]> rows,
         IReadOnlyList<string>? conflictColumns = null,
         IReadOnlyList<string>? updateColumns = null,
-        BulkWriteDialect dialect = BulkWriteDialect.SqliteNamed,
         ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(open);
@@ -75,16 +64,8 @@ public static class BulkUpsert
                     }
 
                     var parameter = command.CreateParameter();
-                    if (dialect == BulkWriteDialect.SqliteNamed)
-                    {
-                        parameter.ParameterName = $"@p{i}_{c}";
-                        sql.Append(parameter.ParameterName);
-                    }
-                    else
-                    {
-                        sql.Append('?');
-                    }
-
+                    parameter.ParameterName = $"@p{i}_{c}";
+                    sql.Append(parameter.ParameterName);
                     parameter.Value = rows[offset + i][c] ?? DBNull.Value;
                     command.Parameters.Add(parameter);
                 }
