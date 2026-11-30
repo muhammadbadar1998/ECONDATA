@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Embedding/LLM calls no longer retry caller cancellation; it propagates as
+  `OperationCanceledException`. A wrong embedding dimension fails once with the model,
+  expected/actual size, and `vectorize --reembed` remediation instead of three retries.
 - Chat intent classification now rethrows caller cancellation and LLM connectivity failures
   instead of silently defaulting to a subjective answer, and tool dispatch propagates
   cancellation instead of reporting a tool failure.

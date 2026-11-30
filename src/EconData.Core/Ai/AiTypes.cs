@@ -13,9 +13,18 @@ public sealed record ChatTurn(
     JsonElement? ToolCalls = null);
 
 /// <summary>Raised when Ollama embedding fails after validation and retries.</summary>
-public sealed class EmbeddingException : Exception
+public class EmbeddingException : Exception
 {
     public EmbeddingException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>Raised when the embedding model's vector size does not match the store.</summary>
+public sealed class EmbeddingDimensionException : EmbeddingException
+{
+    public EmbeddingDimensionException(string message)
         : base(message)
     {
     }

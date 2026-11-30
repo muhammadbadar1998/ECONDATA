@@ -339,6 +339,35 @@ public class LLMClientTests
         Assert.Contains("no 'message' object", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CallerCancellation_IsNotRetried()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new CancellingHandler(cancellation);
+        using var http = new HttpClient(handler);
+        var client = new LLMClient(Config(), http, delayAsync: NoDelay);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ChatAsync(Hello, cancellationToken: cancellation.Token));
+
+        Assert.Equal(1, handler.Requests);
+    }
+
+    private sealed class CancellingHandler : HttpMessageHandler
+    {
+        private readonly CancellationTokenSource _cancellation;
+
+        public CancellingHandler(CancellationTokenSource cancellation) => _cancellation = cancellation;
+
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            _cancellation.Cancel();
+            return Task.FromException<HttpResponseMessage>(new TaskCanceledException());
+        }
+    }
+
     private static AppConfig Config(string apiKey = "")
         => new()
         {

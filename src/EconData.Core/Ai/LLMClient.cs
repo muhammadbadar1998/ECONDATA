@@ -180,6 +180,10 @@ public sealed class LLMClient : IChatModel
                     status = (int)response.StatusCode;
                     body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     lastError = $"cannot reach the LLM endpoint at {BaseUrl} ({ex.Message})";
