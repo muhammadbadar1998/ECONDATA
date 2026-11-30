@@ -104,6 +104,9 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- Runner refreshes are tokenised and cancelled on teardown, and the page no longer disposes
+  its gate while a refresh is in flight, so navigating away mid-run does not raise
+  disposed/disconnected errors.
 - Dashboard layout saves now use a persisted revision with compare-and-swap: a stale tab
   receives a conflict and the file is left unchanged, and the Builder offers Reload latest
   or Overwrite this tab instead of silently clobbering the other tab.
