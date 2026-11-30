@@ -192,3 +192,18 @@ Branch: `docs/tracker-audit-2026-11-30` from `origin/main` @ `ba77b655`.
 Next: Phase 2 queue. Start with P1 items that are not marked `needs-decision`
 (ISS-001, ISS-002, ISS-011, ISS-012, ISS-015, ISS-021), one Draft PR each based on this
 audit branch, after the user reviews the audit PR.
+
+## Phase 2 — Wave 1.4 `fix/cache-invalidation` (2026-11-30)
+
+IDs: ISS-012. Branch `fix/cache-invalidation` from `origin/main` @ `e692547`. Tier: T2.
+
+- Acceptance: a caller that starts after `Invalidate` (gated, with the old load still
+  pending) calls the factory again, and the stale completion does not evict the new load.
+- Implementation: `_inflight` stores `(Generation, Task)`; `GetAsync` joins only a
+  same-generation load; `Invalidate` bumps the generation and clears cache + in-flight;
+  `RemoveIfCurrent` guards stale completion from removing a newer entry.
+- Tier 1 mutation: reverting `ReadThroughCache.cs` failed the gated test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 473 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `50d0fe1`; docs updated (DEV_GUIDE, CHANGELOG).
+- Next: Wave 1.5 `fix/doctor-timeouts` (ISS-015).

@@ -521,3 +521,13 @@
   12-15`). Proposed fix: update the sample, fold the historical block, and generate usage
   from `CliCommands.All`/`LakeCommands.Order`. Acceptance: docs/output list every shipped
   command and one `[Unreleased]`. Verification: Tier 3. Status: open.
+
+## Phase 2 fix status
+
+- [2026-11-30] [DONE] ISS-012: `ReadThroughCache` tags in-flight loads with the current
+  generation; `Invalidate` bumps the generation and clears both the cache and the
+  in-flight map, so a caller starting after invalidation starts a fresh load. A stale
+  load still completes for its existing waiters but cannot cache or evict the newer
+  in-flight entry. Evidence:
+  `ReadThroughCacheTests.CallerAfterInvalidate_StartsFreshLoadAndSurvivesStaleCompletion`;
+  Tier 1 mutation (revert the file) failed the test, restored. Commit `50d0fe1`.
