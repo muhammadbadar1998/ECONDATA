@@ -21,6 +21,9 @@ public static class LoggingSetup
     /// <summary>Every component also appends to this single file in the solution root.</summary>
     public const string SolutionLogRelativePath = "logs/econdata.txt";
 
+    internal const long MaxDatedBytes = 50 * 1024 * 1024;
+    internal const int DatedBackupCount = 5;
+    internal const int AsyncQueueLimit = 10_000;
     private const long MaxLatestBytes = 5 * 1024 * 1024;
     private const int LatestBackupCount = 5;
     private const long MaxSolutionBytes = 20 * 1024 * 1024;
@@ -72,6 +75,8 @@ public static class LoggingSetup
         {
             FileName = datedPath,
             Layout = LogTemplate,
+            ArchiveAboveSize = MaxDatedBytes,
+            MaxArchiveFiles = DatedBackupCount,
             KeepFileOpen = true,
         });
         config.AddRule(minimum, LogLevel.Fatal, dated);
@@ -132,7 +137,8 @@ public static class LoggingSetup
     private static Target Async(Target target)
         => new AsyncTargetWrapper($"{target.Name}_async", target)
         {
-            OverflowAction = AsyncTargetWrapperOverflowAction.Grow,
+            OverflowAction = AsyncTargetWrapperOverflowAction.Discard,
+            QueueLimit = AsyncQueueLimit,
         };
 
     public static LogLevel ParseLevel(string name) => ParseLevel(name, out _);

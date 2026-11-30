@@ -1,7 +1,9 @@
 using EconData.Core.Configuration;
 using EconData.Core.Logging;
 using NLog;
+using NLog.Config;
 using NLog.Targets;
+using NLog.Targets.Wrappers;
 
 namespace EconData.Tests;
 
@@ -33,6 +35,28 @@ public class LoggingSetupTests
             Assert.Contains("PROBE-log-12345", File.ReadAllText(latest));
             Assert.True(File.Exists(solution), $"missing solution log: {solution}");
             Assert.Contains("PROBE-log-12345", File.ReadAllText(solution));
+        }
+        finally
+        {
+            Directory.Delete(outputDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DatedLogAndAsyncQueue_AreBounded()
+    {
+        var outputDir = Path.Combine(Path.GetTempPath(), "econdata-logbounds-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outputDir);
+        try
+        {
+            using var logging = LoggingSetup.Build(outputDir, LogLevel.Info, "pipeline", console: false);
+            var configuration = Assert.IsType<LoggingConfiguration>(logging.Factory.Configuration);
+            var wrapper = Assert.IsType<AsyncTargetWrapper>(configuration.FindTargetByName("dated_async"));
+            var file = Assert.IsType<FileTarget>(wrapper.WrappedTarget);
+            Assert.Equal(LoggingSetup.MaxDatedBytes, file.ArchiveAboveSize);
+            Assert.Equal(LoggingSetup.DatedBackupCount, file.MaxArchiveFiles);
+            Assert.Equal(AsyncTargetWrapperOverflowAction.Discard, wrapper.OverflowAction);
+            Assert.Equal(LoggingSetup.AsyncQueueLimit, wrapper.QueueLimit);
         }
         finally
         {

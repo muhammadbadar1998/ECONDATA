@@ -104,6 +104,8 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- The dated log file rotates at 50 MB with five archives, and the async log queue is
+  bounded at 10,000 entries (discarding overflow) instead of growing without limit.
 - `doctor` compares gold observations with SQLite when the registry exists, warns on drift,
   and names the repair command (`lake rebuild` or `lake import-from-sqlite`).
 - CLI commands validate their options before dispatch: unknown flags, missing values,
