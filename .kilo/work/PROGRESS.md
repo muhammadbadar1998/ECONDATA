@@ -514,3 +514,39 @@ Tier: T2.
   100% lines/branches, `verify: ok`.
 - Commit `295eeba`; docs updated (DEV_GUIDE, CHANGELOG).
 - Next: Wave 3.9 `fix/vector-batch-persist` (ISS-043).
+
+## Phase 2 — Wave 3.9 `fix/vector-batch-persist` (2026-11-30)
+
+IDs: ISS-043 (was `needs-decision`, decision recorded). Branch `fix/audit-remaining`.
+Tier: T2.
+
+- Implementation: per-batch `_store.Upsert`; failure returns persisted/errors counts;
+  orphan cleanup remains skipped.
+- Tier 1 mutation: reverting to all-at-end upsert failed the persistence test.
+- Observed: Core 6484, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `007a46e`; CHANGELOG updated.
+- Next: Wave 3.10 `fix/chat-cancellation` (ISS-044).
+
+## Phase 2 — Wave 3.10 `fix/chat-cancellation` (2026-11-30)
+
+IDs: ISS-044. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: classification rethrows caller cancellation + `LLMException`; dispatch
+  checks the token inside its guarded try.
+- Tier 1 mutations: dropping the LLM rethrow and the dispatch token check failed their
+  tests.
+- Observed: Core 6494, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `33d39a9`; CHANGELOG updated.
+- Next: Wave 3.11 `fix/ai-cancellation` (ISS-045, ISS-046).
+
+## Phase 2 — Wave 3.11 `fix/ai-cancellation` (2026-11-30)
+
+IDs: ISS-045, ISS-046. Branch `fix/audit-remaining`. Tier: T2.
+
+- Implementation: caller cancellation rethrown before retry in Ollama/LLM clients;
+  `EmbeddingDimensionException` fails once with model/sizes/remediation.
+- Tier 1 mutations: dropping the dimension non-retry catch and the cancellation catch
+  failed their tests.
+- Observed: Core 6509, Cli 386, Web 1139, 100% lines/branches, `verify: ok`.
+- Commit `d62505c`; CHANGELOG updated.
+- Next: Wave 3.12 `fix/registry-reconcile` (ISS-003).

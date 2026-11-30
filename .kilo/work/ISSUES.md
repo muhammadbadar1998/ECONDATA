@@ -720,3 +720,27 @@
   below-threshold query returns `NoContextAnswer` with zero LLM calls. Evidence:
   `RagAnswererTests.Answer_BelowThreshold_ReturnsNoContextWithoutCallingLlm`; Tier 1
   mutation (force floor 0) failed, restored. Commit `295eeba`.
+- [2026-11-30] [DECISION] ISS-043 (was `needs-decision`): persist each successful embedding
+  batch immediately and report the persisted count on failure; orphan cleanup stays
+  skipped when the build is incomplete.
+- [2026-11-30] [DONE] ISS-043: `Vectorizer` upserts per batch; a second-batch failure keeps
+  the first batch and a retry embeds only the remainder. Evidence:
+  `VectorizerIntegrationTests.VectorizeFailureOnSecondBatch_PersistsFirstBatch`; Tier 1
+  mutation (revert to all-at-end upsert) failed, restored. Commit `007a46e`.
+- [2026-11-30] [DONE] ISS-044: intent classification rethrows caller cancellation and
+  `LLMException` connectivity failures; tool dispatch rethrows cancellation and checks the
+  token inside its try. Evidence:
+  `ChatOrchestratorTests.ClassificationConnectivityFailure_Propagates`,
+  `ClassificationCancellation_Propagates`, `ToolDispatchCancellation_Propagates`; Tier 1
+  mutations (drop the LLM rethrow; drop the dispatch token check) failed, restored. Commit
+  `33d39a9`.
+- [2026-11-30] [DONE] ISS-045: Ollama/LLM clients rethrow caller cancellation before the
+  retry catch, so no further HTTP calls are made. Evidence:
+  `OllamaEmbedderTests.CallerCancellation_IsNotRetried`,
+  `LLMClientTests.CallerCancellation_IsNotRetried`; Tier 1 mutation (drop the embedder
+  cancellation catch) failed, restored. Commit `d62505c`.
+- [2026-11-30] [DONE] ISS-046: dimension mismatch throws
+  `EmbeddingDimensionException` (non-retryable) naming the model, actual/expected sizes,
+  and `vectorize --reembed`. Evidence:
+  `OllamaEmbedderTests.WrongDimensionFailsOnceWithActionableMessage`; Tier 1 mutation
+  (drop the non-retry catch) failed, restored. Commit `d62505c`.
