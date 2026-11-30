@@ -531,3 +531,14 @@
   `EntitySeedTests.EveryMembershipReferenceResolvesAndCPTPPContainsChile`,
   `RejectsUnknownMembershipMember`, `RejectsUnknownAggregateInMemberships`; Tier 1
   mutations (remove validation; re-add `CL`) failed the tests, restored. Commit `eb2deb9`.
+- [2026-11-30] [DONE] ISS-022: catalog and seed validation. Metrics reject empty/duplicate
+  codes, unknown providers (`Vocabulary.Providers`), missing
+  `metric_name`/`provider`/`dataset`/`indicator_code`/`unit`, and unparsable
+  `unit_normalization` (pre-parsed at x=1). Entities reject empty/duplicate codes, aliases
+  to unknown entities, duplicate `(provider, provider_code)` aliases, empty alias fields,
+  and unresolved memberships. Evidence: `MetricsCatalogTests.InvalidCatalogCombinationsAreRejected`
+  (incl. empty code, unknown provider, missing fields, `x/0`),
+  `DuplicateMetricCodesAreRejected`, and `EntitySeedTests.RejectsEmptyEntityCode`,
+  `RejectsDuplicateEntityCodes`, `RejectsAliasToUnknownEntity`, `RejectsDuplicateAliases`,
+  `RejectsAliasWithEmptyProvider`/`ProviderCode`. Tier 1 mutations (revert either file)
+  failed the new tests, restored. Commit `6832339` (stacked on ISS-021).

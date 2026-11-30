@@ -206,3 +206,22 @@ IDs: ISS-021. Branch `fix/cptpp-membership` from `origin/main` @ `e692547`. Tier
   lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
 - Commit `eb2deb9`; docs updated (README, EXPLAINER, CHANGELOG).
 - Next: Wave 2.2 `fix/catalog-validation` (ISS-022).
+
+## Phase 2 — Wave 2.2 `fix/catalog-validation` (2026-11-30)
+
+IDs: ISS-022. Branch `fix/catalog-validation`, stacked on `fix/cptpp-membership` because
+it extends the same `EntitySeed.Load` validation. Tier: T2.
+
+- Acceptance: each invalid catalog/seed fixture throws `InvalidDataException` naming the
+  entry.
+- Implementation: `Vocabulary.Providers`; metric code/provider presence + uniqueness,
+  required fields, pre-parsed `unit_normalization`; entity code uniqueness, alias
+  resolution/uniqueness/required fields (memberships already validated in 2.1).
+- Existing `x/0` transform test now uses `x/(x-10)` (load-time parse rejects constant
+  zero divisors; the runtime skip path is still exercised for value-specific failure).
+- Tier 1 mutation: reverting `MetricsCatalog.cs` failed 5 catalog tests; reverting
+  `EntitySeed.cs` failed 5 seed tests; both restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> 487 Core + 170 Web, 100%
+  lines/branches, `verify: ok`; `dotnet format ... --verify-no-changes` -> clean.
+- Commit `6832339`; docs updated (README, EXPLAINER, CHANGELOG).
+- Next: Wave 2.3 `fix/aggregation-vocabulary` (ISS-023).
