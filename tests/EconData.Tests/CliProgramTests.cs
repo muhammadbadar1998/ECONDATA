@@ -87,6 +87,24 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Usage_ListsEveryShippedCommandAndLakeSubcommand()
+    {
+        var exit = await Run(new[] { "not-a-command" }, out var output, out _);
+
+        Assert.Equal(1, exit);
+        var text = output.ToString();
+        foreach (var command in new[] { "init-db", "check-db", "backup", "doctor", "extract", "lake", "vectorize", "chat" })
+        {
+            Assert.Contains(command, text, StringComparison.Ordinal);
+        }
+
+        foreach (var subcommand in new[] { "init", "status", "build-gold", "rebuild", "import-from-sqlite" })
+        {
+            Assert.Contains(subcommand, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task UnknownCommand_ReportsAndReturnsOne()
     {
         var exit = await Run(new[] { "nope" }, out var output, out var error);

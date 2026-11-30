@@ -72,7 +72,7 @@ dotnet run --project src/EconData.Web    # http://127.0.0.1:5000
 | :--- | :--- |
 | `src/EconData.Core` | Config, extraction/transform/load, analytics, vector catalog, `PipelineRunner`, NLog |
 | `src/EconData.Cli` | `init-db`, `check-db`, `extract`, `vectorize`, `chat` |
-| `src/EconData.Web` | Pages (`/`, `/runner`, `/data`, `/metrics`, `/entities`, `/runs`, `/builder`) + `/api/*` |
+| `src/EconData.Web` | Pages (`/`, `/runner`, `/data`, `/metrics`, `/entities`, `/runs`, `/lake`, `/chat`, `/builder`) + `/api/*` |
 | `tests/EconData.Tests` | Core unit + hermetic SQLite integration tests |
 | `tests/EconData.Web.Tests` | `WebApplicationFactory<Program>` API tests, `JobService` tests, layout store tests |
 

@@ -57,15 +57,24 @@ internal static partial class Program
     {
         output.WriteLine("econdata <command> [options]");
         output.WriteLine();
-        output.WriteLine("  init-db                          Create the SQLite dbe_* schema and exit");
-        output.WriteLine("  check-db                         Verify the SQLite schema integrity and exit");
-        output.WriteLine("  doctor                           Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)");
-        output.WriteLine("  lake init                        Idempotently initialize the lake (gold schema + directories)");
-        output.WriteLine("  lake status                      Show bronze/silver/gold tier state");
-        output.WriteLine("  lake build-gold                  Rebuild gold from silver partitions");
-        output.WriteLine("  extract [--metrics all|a,b] [--db]   Run the extract/transform/load pipeline");
-        output.WriteLine("  vectorize [--reembed] [--recent-points N]   Build/refresh the semantic catalog");
-        output.WriteLine("  chat [--question Q] [--k N] [--show-sources] [--system FILE]   Ask the catalog");
+        foreach (var command in CliCommands.All)
+        {
+            var usage = command == CliCommands.Lake ? $"lake [{LakeCommands.Usage}]" : command;
+            var description = command switch
+            {
+                CliCommands.InitDb => "Create the SQLite dbe_* schema and exit",
+                CliCommands.CheckDb => "Verify the SQLite schema integrity and exit",
+                CliCommands.Backup => "Copy the SQLite database to --to PATH",
+                CliCommands.Doctor => "Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)",
+                CliCommands.Extract => "Run the extract/transform/load pipeline",
+                CliCommands.Lake => "Initialize/status/build/rebuild/import lake tiers",
+                CliCommands.Vectorize => "Build/refresh the semantic catalog",
+                CliCommands.Chat => "Ask the catalog",
+                _ => string.Empty,
+            };
+            output.WriteLine($"  {usage,-36} {description}");
+        }
+
         output.WriteLine();
         output.WriteLine("Common options: --config PATH --db-path PATH --entities PATH --vec PATH --output-dir DIR --lake-dir DIR --schema PATH");
         output.WriteLine($"Defaults: config={AppConfig.DefaultMetricsConfigPath}, db={AppConfig.DefaultSqlitePath}, output={AppConfig.DefaultOutputDir}");

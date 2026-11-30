@@ -229,7 +229,7 @@ starting.
 
 | Value | Behaviour |
 | :--- | :--- |
-| `auto` (default) | Gold when `output/lake/gold/econdata.duckdb` exists, else SQLite |
+| `auto` (default) | Gold when `output/lake/gold/econdata.duckdb` is ready (schema + at least one observation), else SQLite |
 | `gold` | Gold only; fail fast if it is missing |
 | `sqlite` | SQLite only, even when gold exists |
 

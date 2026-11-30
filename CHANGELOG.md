@@ -377,7 +377,7 @@ All notable changes to this project are documented here. Format loosely follows
   `vectorize` produced **1,892** documents (idempotent re-run); `chat` answered with a
   `doc_key` citation.
 
-## [Unreleased] — 2026-09
+## [0.1.0] — 2026-09
 
 ### Added (chatbot — vector RAG)
 - `src/llm.py`: `LLMClient` — provider-agnostic chat completions over the
