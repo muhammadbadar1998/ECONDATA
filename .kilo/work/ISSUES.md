@@ -672,3 +672,8 @@
   `Verify_FailsOnOldSchemaVersion`, `Verify_FailsOnMissingView`; Tier 1 mutation (revert
   `Verify`) failed both, restored; Tier 2 scratch `check-db` -> exit 1 for version 1,
   exit 0 for a fresh schema. Commit `a8f0873`.
+- [2026-11-30] [DONE] ISS-010: `SchemaParityTests` now compares a structural fingerprint
+  (tables/views/columns/defaults/FKs/indexes) between a fresh DB and a v1→v2 migrated DB,
+  and asserts the `aggregation_method` CHECK exists on both SQLite and DuckDB. Evidence:
+  `FreshSchemaMatchesMigratedSchema`, `AggregationConstraintExistsOnBothEngines`; Tier 1
+  mutation (drop the DuckDB CHECK) failed the parity test, restored. Commit `282a7c6`.

@@ -435,3 +435,17 @@ IDs: ISS-008, ISS-009. Branch `fix/audit-remaining`. Tier: T2.
   100% lines/branches, `verify: ok`.
 - Commit `a8f0873`; docs updated (README, CHANGELOG).
 - Next: Wave 3.3 `fix/schema-parity` (ISS-010).
+
+## Phase 2 — Wave 3.3 `fix/schema-parity` (2026-11-30)
+
+IDs: ISS-010. Branch `fix/audit-remaining`. Tier: T2.
+
+- Acceptance: a one-engine constraint drift fails CI; fresh and migrated SQLite schemas
+  have the same structure.
+- Implementation: structural fingerprint (objects, columns, defaults, FKs, indexes, view
+  columns) compared fresh vs migrated; aggregation CHECK asserted on SQLite and DuckDB.
+- Tier 1 mutation: removing the DuckDB CHECK failed the parity test, restored.
+- Observed: `bash scripts/verify.sh --enforce-coverage` -> Core 6467, Cli 386, Web 1098,
+  100% lines/branches, `verify: ok`.
+- Commit `282a7c6`.
+- Next: Wave 3.4 `fix/registry-reconcile` (ISS-003).
