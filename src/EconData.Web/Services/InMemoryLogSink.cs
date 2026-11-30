@@ -18,6 +18,15 @@ public sealed class InMemoryLogSink : TargetWithLayout
     /// <summary>Tags subsequent entries with the job that is starting.</summary>
     public void BeginJob(string jobId) => Volatile.Write(ref _jobId, jobId);
 
+    /// <summary>Clears the tag when that job finishes; a newer job's tag is left intact.</summary>
+    public void EndJob(string jobId)
+    {
+        if (string.Equals(Volatile.Read(ref _jobId), jobId, StringComparison.Ordinal))
+        {
+            Volatile.Write(ref _jobId, null);
+        }
+    }
+
     protected override void Write(LogEventInfo logEvent)
     {
         var entry = new LogEntry(

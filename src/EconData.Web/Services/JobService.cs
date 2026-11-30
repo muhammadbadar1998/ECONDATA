@@ -1,6 +1,6 @@
 namespace EconData.Web.Services;
 
-public sealed class JobService
+public sealed class JobService : IAsyncDisposable
 {
     private readonly IJobExecutor _executor;
     private readonly InMemoryLogSink? _sink;
@@ -55,7 +55,9 @@ public sealed class JobService
             _current = 0;
             _total = 0;
             _steps.Clear();
-            _cts = new CancellationTokenSource();
+            _cts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _cts = cts;
             _sink?.BeginJob(id);
             var progress = new ActionProgress<JobProgressUpdate>(update =>
             {
@@ -96,18 +98,14 @@ public sealed class JobService
 
                 NotifyChanged();
             });
-            _runningTask = Task.Run(async () =>
+            Task? running = null;
+            running = Task.Run(async () =>
             {
                 try
                 {
-                    var result = await _executor.ExecuteAsync(request, progress, _cts.Token).ConfigureAwait(false);
+                    var result = await _executor.ExecuteAsync(request, progress, cts.Token).ConfigureAwait(false);
                     lock (_lock)
                     {
-                        if (_state != JobState.Running)
-                        {
-                            return;
-                        }
-
                         if (_cts.IsCancellationRequested)
                         {
                             _state = JobState.Cancelled;
@@ -149,10 +147,26 @@ public sealed class JobService
                 }
                 finally
                 {
+                    _sink?.EndJob(id);
+                    lock (_lock)
+                    {
+                        if (ReferenceEquals(_cts, cts))
+                        {
+                            _cts = null;
+                        }
+
+                        if (ReferenceEquals(_runningTask, running))
+                        {
+                            _runningTask = null;
+                        }
+                    }
+
+                    cts.Dispose();
                     _onCompleted?.Invoke();
                     NotifyChanged();
                 }
             });
+            _runningTask = running;
         }
 
         NotifyChanged();
@@ -179,6 +193,27 @@ public sealed class JobService
         }
     }
 
+    /// <summary>Cancels a running job and waits for it to finish (host shutdown).</summary>
+    public async Task StopAsync()
+    {
+        Task? running;
+        lock (_lock)
+        {
+            running = _runningTask;
+            if (_state == JobState.Running)
+            {
+                _cts?.Cancel();
+            }
+        }
+
+        if (running is not null)
+        {
+            await running.ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
+
     public bool Cancel(string jobId)
     {
         lock (_lock)
@@ -188,15 +223,8 @@ public sealed class JobService
                 return false;
             }
 
-            try
-            {
-                _cts?.Cancel();
-                _message = "Cancelling";
-            }
-            catch (ObjectDisposedException)
-            {
-                return false;
-            }
+            _cts?.Cancel();
+            _message = "Cancelling";
         }
 
         NotifyChanged();

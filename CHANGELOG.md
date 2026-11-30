@@ -96,6 +96,10 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Web job logs are no longer attributed to a finished job: `InMemoryLogSink.EndJob` clears
+  the tag in the job's `finally`. `JobService` now disposes each job CTS, and
+  `ApplicationStopping` cancels and awaits a running pipeline instead of letting it write
+  during host teardown.
 - Fresh SQLite schemas no longer carry vocabulary CHECK constraints that the v1→v2 migration
   dropped, so config-added values behave the same on new and migrated databases. `check-db`
   and `doctor` now fail on a stale `schema_version` or a missing required table/view instead

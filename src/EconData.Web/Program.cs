@@ -148,6 +148,8 @@ builder.Services.AddResponseCompression(options =>
 
 var app = builder.Build();
 app.Lifetime.ApplicationStopped.Register(logging.Dispose);
+app.Lifetime.ApplicationStopping.Register(() =>
+    app.Services.GetRequiredService<JobService>().StopAsync().GetAwaiter().GetResult());
 
 _ = app.Services.GetRequiredService<AnalyticsService>();
 

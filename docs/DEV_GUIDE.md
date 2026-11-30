@@ -107,13 +107,17 @@ cache its result or evict the newer in-flight entry.
 - `IJobExecutor.ExecuteAsync(JobRequest, IProgress<JobProgressUpdate>, CancellationToken)`
   is the test seam (`FakeJobExecutor` in Web tests).
 - `JobService` enforces single concurrency: `TryStart` returns `false` while a job
-  is running. State is guarded by one lock; `Snapshot()` returns deep copies.
+  is running. State is guarded by one lock; `Snapshot()` returns deep copies. Each job
+  owns a CTS that is disposed when the job terminates; `StopAsync` cancels and awaits the
+  running task and is wired to `ApplicationStopping` so shutdown does not race writes.
 - `PipelineJobExecutor` runs `Check`, `Init`, `Extract`, `Vectorize`, and `RunAll`
   (init → extract all with DB load → vectorize), mapping
   `PipelineProgress`/`VectorizeProgress` into `JobProgressUpdate` and per-metric
   step lines. Cancellation is cooperative (`Cancel(jobId)` → linked CTS).
 - `InMemoryLogSink` is an NLog target that keeps the last 500 entries with a monotonic sequence;
-  `/runner` polls `/api/jobs/current` and `/api/jobs/{id}/log?since=N`.
+  `BeginJob` tags entries and `EndJob` (called in the job `finally`) clears the tag, so
+  post-job HTTP/background lines are untagged. `/runner` polls `/api/jobs/current` and
+  `/api/jobs/{id}/log?since=N`.
 - `PipelineProgress`/`VectorizeProgress` hooks are optional parameters placed
   before `CancellationToken`; keep existing positional callers working.
 
