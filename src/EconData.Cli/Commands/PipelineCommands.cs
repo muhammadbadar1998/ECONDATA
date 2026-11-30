@@ -27,7 +27,7 @@ internal static partial class Program
         return bronze || silver || gold ? new PipelineTiers(bronze, silver, gold) : null;
     }
 
-    private static async Task<int> ExtractAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error, CliOverrides? overrides)
+    private static async Task<int> ExtractAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, TextWriter error, CliOverrides? overrides, CancellationToken cancellationToken = default)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
@@ -65,8 +65,8 @@ internal static partial class Program
 
         var tiers = ResolveTiers(options);
         var summary = tiers is null
-            ? await runner.RunAsync(metrics, options.Has("db")).ConfigureAwait(false)
-            : await runner.RunAsync(metrics, options.Has("db"), tiers).ConfigureAwait(false);
+            ? await runner.RunAsync(metrics, options.Has("db"), cancellationToken: cancellationToken).ConfigureAwait(false)
+            : await runner.RunAsync(metrics, options.Has("db"), tiers, cancellationToken: cancellationToken).ConfigureAwait(false);
         output.WriteLine(
             $"Extraction complete: {summary.TotalObservations} observations, {summary.ObservationsUpserted} upserted in {summary.ExecutionSeconds:F2}s.");
         if (PipelineStatus.Evaluate(summary) != PipelineRunStatus.Success)
@@ -81,7 +81,7 @@ internal static partial class Program
         return 0;
     }
 
-    private static async Task<int> VectorizeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, CliOverrides? overrides)
+    private static async Task<int> VectorizeAsync(AppConfig config, string root, Arguments options, ILogger logger, TextWriter output, CliOverrides? overrides, CancellationToken cancellationToken = default)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
@@ -98,7 +98,7 @@ internal static partial class Program
         var embedder = overrides?.Embedder ?? new OllamaEmbedder(config, http, logger);
         var vectorizer = new Vectorizer(catalog, seed, factory, store, embedder, options.Has("reembed"), logger,
             gold);
-        var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", config.RagRecentPoints)).ConfigureAwait(false);
+        var stats = await vectorizer.VectorizeAllAsync(options.IntValue("recent-points", config.RagRecentPoints), cancellationToken: cancellationToken).ConfigureAwait(false);
 
         output.WriteLine(
             $"Vectorization complete: embedded={stats["embedded"]} updated={stats["updated"]} " +

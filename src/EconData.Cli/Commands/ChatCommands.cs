@@ -19,7 +19,7 @@ namespace EconData.Cli;
 
 internal static partial class Program
 {
-    private static async Task<int> ChatAsync(AppConfig config, string root, Arguments options, ILogger logger, TextReader input, TextWriter output, TextWriter error, CliOverrides? overrides)
+    private static async Task<int> ChatAsync(AppConfig config, string root, Arguments options, ILogger logger, TextReader input, TextWriter output, TextWriter error, CliOverrides? overrides, CancellationToken cancellationToken = default)
     {
         var catalog = MetricsCatalog.Load(CliPaths.Resolve(root, config.MetricsConfigPath));
         var seed = EntitySeed.Load(CliPaths.Resolve(root, config.EntitiesConfigPath));
@@ -51,6 +51,7 @@ internal static partial class Program
             (_, cancellationToken) => ChatCommand.PreflightAsync(embedder, llm, cancellationToken),
             input,
             output,
-            error).ConfigureAwait(false);
+            error,
+            cancellationToken).ConfigureAwait(false);
     }
 }

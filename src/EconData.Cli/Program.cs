@@ -9,7 +9,25 @@ internal static partial class Program
 {
     private const string DefaultSchemaPath = "sql/sqlite/schema.sql";
 
-    internal static Task<int> Main(string[] args) => RunAsync(args);
+    internal static async Task<int> Main(string[] args)
+    {
+        using var cancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancel = (_, e) =>
+        {
+            e.Cancel = true;
+            cancellation.Cancel();
+        };
+
+        Console.CancelKeyPress += cancel;
+        try
+        {
+            return await RunAsync(args, cancellationToken: cancellation.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancel;
+        }
+    }
 
     internal static async Task<int> RunAsync(
         string[] args,
@@ -17,7 +35,8 @@ internal static partial class Program
         TextWriter? stdout = null,
         TextWriter? stderr = null,
         TextReader? stdin = null,
-        CliOverrides? overrides = null)
+        CliOverrides? overrides = null,
+        CancellationToken cancellationToken = default)
     {
         var output = stdout ?? Console.Out;
         var error = stderr ?? Console.Error;
@@ -45,10 +64,10 @@ internal static partial class Program
                 CliCommands.CheckDb => CheckDb(config, root, logger, output),
                 CliCommands.Backup => BackupDb(config, root, options, logger, output, error),
                 CliCommands.Doctor => await DoctorAsync(config, root, logger, output, overrides).ConfigureAwait(false),
-                CliCommands.Extract => await ExtractAsync(config, root, options, logger, output, error, overrides).ConfigureAwait(false),
-                CliCommands.Lake => await LakeAsync(config, root, options, logger, output, error).ConfigureAwait(false),
-                CliCommands.Vectorize => await VectorizeAsync(config, root, options, logger, output, overrides).ConfigureAwait(false),
-                CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides).ConfigureAwait(false),
+                CliCommands.Extract => await ExtractAsync(config, root, options, logger, output, error, overrides, cancellationToken).ConfigureAwait(false),
+                CliCommands.Lake => await LakeAsync(config, root, options, logger, output, error, cancellationToken).ConfigureAwait(false),
+                CliCommands.Vectorize => await VectorizeAsync(config, root, options, logger, output, overrides, cancellationToken).ConfigureAwait(false),
+                CliCommands.Chat => await ChatAsync(config, root, options, logger, input, output, error, overrides, cancellationToken).ConfigureAwait(false),
                 _ => UnknownCommand(command, output, error),
             };
 
@@ -62,6 +81,12 @@ internal static partial class Program
             }
 
             return exitCode;
+        }
+        catch (OperationCanceledException)
+        {
+            error.WriteLine($"Command '{command}' cancelled.");
+            logger.Warn("Command '{Command}' cancelled.", command);
+            return 130;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
