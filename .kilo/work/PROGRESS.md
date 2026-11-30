@@ -103,3 +103,8 @@ Observed:
 
 Next: review/merge the Draft PR; then pick up the recorded open items in priority order
 (aggregation index/CTE, vector timing, Web endpoint split).
+
+- [2026-11-30] [DONE] CI observed on PR #11 (run 46333055498): build & test (coverage)
+  1m51s, verification ledger 4s, browser tests (playwright) 1m34s all green; non-blocking
+  perf report 35s green. PR URL: https://github.com/muhammadbadar1998/ECONDATA/pull/11
+  (left in Draft for review, not merged).
