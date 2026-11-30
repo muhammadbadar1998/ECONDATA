@@ -804,3 +804,16 @@ IDs: SIM-003, ABS-001. Branch `fix/audit-remaining`. Tier: T2/T3.
 - Extracted `Data/ObservationWrite` for missing-entity rows and typed observation rows;
   SQLite and gold upserts now call the same builder (no behavior change).
 - Observed: 556 Core + 188 Web, coverage 100% Core/Cli/Web, whitespace clean.
+
+## Phase 1 — `fix/chat-composer-typing` (2026-11-30)
+
+Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
+
+- Composer now uses a native `<form @onsubmit>` with `@bind:event="oninput"`; removed
+  `@onkeypress`, `_skipNextRender`, and `ShouldRender`.
+- New Playwright regression `Chat_ComposerAcceptsTypedInput` waits for the Blazor circuit
+  WebSocket before typing (cold-start hydration was replacing the focused input).
+- Tier 1 mutation: old composer fails the regression test (value `""`, expected `"hello"`);
+  restored composer passes.
+- Observed: build 0 warnings; Web tests 179 passed; `scripts/verify-ui.sh` 6/6; format clean.
+
