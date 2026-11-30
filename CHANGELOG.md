@@ -96,6 +96,9 @@ All notable changes to this project are documented here. Format loosely follows
   and warns on schema-only/empty gold instead of reporting it healthy.
 
 ### Fixed
+- Web startup resolves the metric catalog and entity seed before serving, so invalid/missing
+  config fails fast, and an unknown `LOG_LEVEL` logs a warning and uses INFO instead of
+  silently changing verbosity.
 - `doctor` resolves config/schema/vector/lake paths from its explicit root (CLI `--root`
   or solution root) instead of the process CWD, and job log entries include exception
   detail for failed pipeline steps.

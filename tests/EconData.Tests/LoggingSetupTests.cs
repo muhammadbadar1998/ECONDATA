@@ -1,5 +1,7 @@
+using EconData.Core.Configuration;
 using EconData.Core.Logging;
 using NLog;
+using NLog.Targets;
 
 namespace EconData.Tests;
 
@@ -31,6 +33,27 @@ public class LoggingSetupTests
             Assert.Contains("PROBE-log-12345", File.ReadAllText(latest));
             Assert.True(File.Exists(solution), $"missing solution log: {solution}");
             Assert.Contains("PROBE-log-12345", File.ReadAllText(solution));
+        }
+        finally
+        {
+            Directory.Delete(outputDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UnknownLogLevel_WarnsAndDefaultsToInfo()
+    {
+        var outputDir = Path.Combine(Path.GetTempPath(), "econdata-logtest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outputDir);
+        try
+        {
+            var target = new MemoryTarget("memory");
+            var config = new AppConfig { OutputDir = outputDir, LogLevel = "INOF" };
+            using var logging = LoggingSetup.Build(config, "pipeline", console: false, extraTarget: target);
+            logging.Factory.Flush();
+
+            Assert.Equal(LogLevel.Info, LoggingSetup.ParseLevel("INOF"));
+            Assert.Contains(target.Logs, line => line.Contains("Unknown LOG_LEVEL", StringComparison.Ordinal));
         }
         finally
         {

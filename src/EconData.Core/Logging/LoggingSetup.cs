@@ -34,7 +34,14 @@ public static class LoggingSetup
         Target? extraTarget = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return Build(config.OutputDir, ParseLevel(config.LogLevel), basename, console, consoleToStderr, extraTarget);
+        var level = ParseLevel(config.LogLevel, out var unknown);
+        var host = Build(config.OutputDir, level, basename, console, consoleToStderr, extraTarget);
+        if (unknown)
+        {
+            host.Logger.Warn("Unknown LOG_LEVEL '{Level}'; using INFO.", config.LogLevel);
+        }
+
+        return host;
     }
 
     public static LoggingHost Build(
@@ -128,10 +135,14 @@ public static class LoggingSetup
             OverflowAction = AsyncTargetWrapperOverflowAction.Grow,
         };
 
-    public static LogLevel ParseLevel(string name)
+    public static LogLevel ParseLevel(string name) => ParseLevel(name, out _);
+
+    public static LogLevel ParseLevel(string name, out bool unknown)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return name.ToUpperInvariant() switch
+        var normalized = name.ToUpperInvariant();
+        unknown = normalized is not ("VERBOSE" or "TRACE" or "DEBUG" or "INFO" or "WARN" or "WARNING" or "ERROR" or "FATAL" or "CRITICAL");
+        return normalized switch
         {
             "VERBOSE" or "TRACE" => LogLevel.Trace,
             "DEBUG" => LogLevel.Debug,

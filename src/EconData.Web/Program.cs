@@ -154,6 +154,8 @@ app.Lifetime.ApplicationStopping.Register(() =>
     app.Services.GetRequiredService<JobService>().StopAsync().GetAwaiter().GetResult());
 
 _ = app.Services.GetRequiredService<AnalyticsService>();
+_ = app.Services.GetRequiredService<MetricsCatalog>();
+_ = app.Services.GetRequiredService<EntitySeed>();
 
 app.UseResponseCompression();
 
