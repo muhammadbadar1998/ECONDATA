@@ -873,3 +873,11 @@
   corrupt/unreadable registry throws and does not register the code. Evidence:
   `EntityResolverTests.AliasQueryFailure_PropagatesAndDoesNotRegister`; gold-only analytics
   tests also pass. Commit `9c7b344`.
+
+- [2026-11-30] [DECISION] ISS-027 (was `needs-decision`): per-command flag allowlists,
+  required values, duplicate rejection, and reject a bare `--` with exit 2.
+- [2026-11-30] [DONE] ISS-027: `Arguments` records repeats/separator; `ValidateOptions`
+  enforces allowlists/values/required flags before dispatch. Evidence:
+  `CliProgramTests.InvalidOptions_ExitTwoWithoutWrites` (unknown flag, duplicate, `--`),
+  existing missing-metrics test; Tier 1 mutation (skip allowlist) failed, restored. Commit
+  `1bf3162`.

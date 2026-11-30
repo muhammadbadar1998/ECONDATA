@@ -728,3 +728,13 @@ Tier: T2.
   their tests.
 - Observed: 549 Core + 187 Web, whitespace clean (analyzers off for baseline).
 - Commit `9c7b344`.
+
+## Phase 2 — Wave 5.8 `fix/cli-options` (2026-11-30)
+
+IDs: ISS-027 (decision recorded). Branch `fix/audit-remaining`. Tier: T2.
+
+- Per-command allowlists + required values; duplicate flags and bare `--` exit 2 before
+  config/DB/lake work.
+- Tier 1 mutation: skipping the allowlist check failed the misuse test.
+- Observed: 550 Core + 187 Web, whitespace clean (analyzers off for baseline).
+- Commit `1bf3162`.
