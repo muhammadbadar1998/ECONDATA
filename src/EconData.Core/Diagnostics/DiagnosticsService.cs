@@ -201,7 +201,39 @@ public sealed class DiagnosticsService
             return;
         }
 
-        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}; gold ready"));
+        if (File.Exists(_factory.DatabasePath))
+        {
+            try
+            {
+                using var sqlite = _factory.OpenReadOnly();
+                using var probe = sqlite.CreateCommand();
+                probe.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'dbe_observations';";
+                if (Convert.ToInt32(probe.ExecuteScalar(), CultureInfo.InvariantCulture) > 0)
+                {
+                    var mismatches = gold.Mismatches(sqlite)
+                        .Where(mismatch => mismatch.StartsWith("observation", StringComparison.Ordinal))
+                        .ToList();
+                    if (mismatches.Count > 0)
+                    {
+                        checks.Add(new CheckResult(
+                            "lake",
+                            Diagnosis.Warn,
+                            $"gold observations differ from SQLite ({mismatches.Count}): {mismatches[0]}; run `lake rebuild` or `lake import-from-sqlite`"));
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                checks.Add(new CheckResult(
+                    "lake",
+                    Diagnosis.Warn,
+                    $"gold parity check failed: {ex.Message}; run `lake rebuild` or `lake import-from-sqlite`"));
+                return;
+            }
+        }
+
+        checks.Add(new CheckResult("lake", Diagnosis.Pass, $"tiers: {tiers}; gold ready and matches SQLite"));
     }
 
     private Task RunVectorCheckAsync(List<CheckResult> checks)

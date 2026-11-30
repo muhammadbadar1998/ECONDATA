@@ -104,6 +104,8 @@ All notable changes to this project are documented here. Format loosely follows
   `v_latest_metrics_snapshot`.
 
 ### Fixed
+- `doctor` compares gold observations with SQLite when the registry exists, warns on drift,
+  and names the repair command (`lake rebuild` or `lake import-from-sqlite`).
 - CLI commands validate their options before dispatch: unknown flags, missing values,
   repeated flags, and a bare `--` exit 2 without touching SQLite or the lake.
 - Transform warns and counts when provider period/value arrays have different lengths;

@@ -328,6 +328,51 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WarnsWhenGoldObservationDriftsFromSqlite()
+    {
+        InitSchema();
+        var schema = Path.Combine(TestPaths.RepoRoot, "sql", "sqlite", "schema.sql");
+        var catalog = MetricsCatalog.Load(TestPaths.ConfigFile("metrics.json"));
+        var seed = EntitySeed.Load(TestPaths.ConfigFile("entities.json"));
+        var records = DataTransformer.CreateMetricsRecords(catalog);
+        var loader = new DatabaseLoader(_factory, schema, _logger);
+        loader.SeedEntities(seed.Entities, seed.Aliases);
+        loader.UpsertMetrics(records);
+        var (sqliteIds, _) = loader.GetMetricAndSourceIds();
+        loader.UpsertSources(records, sqliteIds);
+        var (_, sqliteSources) = loader.GetMetricAndSourceIds();
+        var observation = new ObservationRecord(
+            "USA", "United States", new DateOnly(2020, 1, 1), new DateOnly(2020, 12, 31),
+            1, 1, "USD", "2020", DateTimeOffset.UtcNow);
+        loader.UpsertObservations("gdp_usd", new[] { observation }, sqliteIds["gdp_usd"], sqliteSources["gdp_usd"]);
+
+        var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-drift-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var lakePaths = new LakePaths(Path.Combine(dir, "lake"));
+            lakePaths.EnsureDirectories();
+            var gold = new GoldTier(lakePaths.GoldPath, Path.Combine(TestPaths.RepoRoot, "sql", "duckdb", "schema.sql"), _logger);
+            gold.EnsureSchema();
+            SeedGold(gold);
+            using (var connection = gold.Open())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE dbe_observations SET val = val + 1";
+                command.ExecuteNonQuery();
+            }
+
+            var report = await CreateWithLake(lakePaths.LakeDir).RunAsync();
+            var lake = report.Checks.Single(check => check.Name == "lake");
+            Assert.Equal(Diagnosis.Warn, lake.Diagnosis);
+            Assert.Contains("differ", lake.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WarnsWhenGoldPresentButUninitialized()
     {
         var dir = Path.Combine(Path.GetTempPath(), "econdata-doctor-lake-" + Guid.NewGuid().ToString("N"));
