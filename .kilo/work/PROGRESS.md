@@ -796,3 +796,11 @@ IDs: SIM-005. Branch `fix/audit-remaining`. Tier: T2.
   (validation lives in loaders; no shared boundary yet).
 - Remaining known blockers: pre-existing aggregation/vector perf measurement notes and the
   pre-existing analyzer baseline (untouched-file CA/IDE/SLOP errors + LoggingSetup CA2000).
+
+## Phase 2 — Wave 5.14 `refactor/observation-write` (2026-11-30)
+
+IDs: SIM-003, ABS-001. Branch `fix/audit-remaining`. Tier: T2/T3.
+
+- Extracted `Data/ObservationWrite` for missing-entity rows and typed observation rows;
+  SQLite and gold upserts now call the same builder (no behavior change).
+- Observed: 556 Core + 188 Web, coverage 100% Core/Cli/Web, whitespace clean.

@@ -78,3 +78,6 @@
   the completion line only on success. Evidence: `LoggingSetupTests.ConsoleErrorsRouteToStderrAndInfoToStdout`,
   `CliProgramTests.Extract_Failure_PrintsCompletionOnlyOnSuccess`; Tier 1 mutation
   (restore old ordering) failed. Commit `e5eb6ba`.
+
+- [DONE] SIM-003: SQLite and gold observation upserts share `ObservationWrite` for
+  auto-registered entity rows and observation row/timestamp formatting. Commit `TBD`.

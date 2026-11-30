@@ -54,3 +54,6 @@
 - [DEFERRED] ABS-001/SIM-003 and ABS-002/SIM-004: extracting a shared observation-write
   seam and a single pipeline execution contract are T3 design work; intentionally not
   bundled into this correctness branch.
+
+- [DONE] ABS-001: extracted `ObservationWrite` (missing entities + typed rows) used by
+  `DatabaseLoader` and `GoldTier`; behavior is covered by both store suites. Commit `TBD`.

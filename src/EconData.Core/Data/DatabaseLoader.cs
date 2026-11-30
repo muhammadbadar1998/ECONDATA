@@ -201,24 +201,7 @@ public sealed class DatabaseLoader
         using var connection = _factory.Open();
         using var transaction = connection.BeginTransaction();
         var codeToId = CodeMap.Entities(connection);
-
-        // Auto-register entities not yet present (self-seeding universe).
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var missing = new List<object?[]>();
-        foreach (var observation in observations)
-        {
-            if (!codeToId.ContainsKey(observation.EntityCode) && seen.Add(observation.EntityCode))
-            {
-                missing.Add(new object?[]
-                {
-                    observation.EntityCode,
-                    string.IsNullOrEmpty(observation.EntityName) ? observation.EntityCode : observation.EntityName,
-                    "country",
-                    false,
-                });
-            }
-        }
-
+        var missing = ObservationWrite.MissingEntities(observations, codeToId);
         if (missing.Count > 0)
         {
             WriteRows(
@@ -233,23 +216,7 @@ public sealed class DatabaseLoader
             _logger.Info("Auto-registered {Count} new entities for '{Metric}'.", missing.Count, metricCode);
         }
 
-        var finalRows = new List<object?[]>();
-        foreach (var observation in observations)
-        {
-            finalRows.Add(new object?[]
-            {
-                metricId,
-                codeToId[observation.EntityCode],
-                sourceId,
-                FormatDate(observation.StartDate),
-                FormatDate(observation.EndDate),
-                observation.Val,
-                observation.RawVal,
-                observation.Unit,
-                observation.PeriodStr,
-                FormatTimestamp(observation.ExtractedAt),
-            });
-        }
+        var finalRows = ObservationWrite.Rows(observations, codeToId, metricId, sourceId);
 
         WriteRows(
             connection,
@@ -324,10 +291,6 @@ public sealed class DatabaseLoader
     }
 
     // ---- Internals ----
-    private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private static string FormatTimestamp(DateTimeOffset value)
-        => value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
     private int WriteRows(
         string table,
