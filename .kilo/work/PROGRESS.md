@@ -663,3 +663,16 @@ IDs: ISS-058, ISS-059, ISS-060 (ISS-057 done earlier). Branch `fix/audit-remaini
   Commit `b8d6639`.
 - Deferred: 5.4 endpoint split, 5.6 dashboard CAS (UI, antislop mode to be resolved), 5.7
   observation seam (T3 design).
+
+## Phase 2 — Wave 5.6 `feat/dashboard-cas` (2026-11-30)
+
+IDs: ISS-041 (decision recorded). Branch `fix/audit-remaining`. Tier: T2. Antislop: during.
+
+- Design Read: existing Blazor admin Builder, Bootstrap/light dashboard language; no
+  DESIGN.md, so this is a draft without direction (ENERGY1 / RHYTHM1 / MOTION1).
+- Implementation: persisted `revision`; `TrySaveAsync` CAS under the store semaphore;
+  conflict alert with Reload latest / Overwrite this tab; autosave paused on conflict.
+- Tier 1: stale-revision save returns conflict and leaves the file unchanged; Playwright
+  3/3 after the change.
+- Observed: tests 545 Core + 187 Web (analyzers off due baseline); whitespace format clean.
+- Commit `4ed56e0`.

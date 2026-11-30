@@ -809,3 +809,11 @@
   `LakeTierTests.SweepsStaleGoldStageFiles`, stale-file assertion in
   `GoldRebuilder_RemovesStaleRowsAndSwapsAtomically`; Tier 1 mutations (drop the shared
   transaction; remove the age cutoff) failed the tests, restored. Commit `b8d6639`.
+
+- [2026-11-30] [DECISION] ISS-041 (was `needs-decision`): persist a monotonic `revision`,
+  compare-and-swap under the store gate, and show a conflict alert with reload/overwrite.
+- [2026-11-30] [DONE] ISS-041: `DashboardLayoutStore.TrySaveAsync` returns a conflict for a
+  stale revision and leaves the file untouched; Builder pauses autosave and offers Reload
+  latest or Overwrite this tab. Evidence:
+  `DashboardLayoutStoreTests.TrySave_StaleRevision_ConflictsAndLeavesFileUnchanged`;
+  Playwright UI suite 3/3. Commit `4ed56e0`.
