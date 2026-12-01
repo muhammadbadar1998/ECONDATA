@@ -926,3 +926,7 @@
 - [2026-12-01] [FIXED] `tests/Shared/StubChatModel` overload shadowing: a single reply was
   interpreted as the model name, so queued replies were ignored. Evidence:
   `ChatOrchestratorTests.StubModelRawIntentReply_IsObjective`.
+- [2026-12-01] [DONE] Final gates: build 0 warnings; full suite 469 Core + 207 Web
+  (1 live eval skipped); coverage 100% lines/branches; format clean; Playwright 6/6;
+  mutations proven. Commit `93196e5`; Draft PR
+  https://github.com/muhammadbadar1998/ECONDATA/pull/31. CI: all required checks pass.

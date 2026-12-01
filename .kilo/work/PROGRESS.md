@@ -858,3 +858,16 @@ Plan: `.kilo/plans/1796081984462-chat-tool-call-output.md`. Tier: T2.
 - Un-runnable: live chat evals (`ECONDATA_CHAT_EVALS`) need Ollama; none installed.
 - Next: mutation proofs, full suite, coverage, format, UI, commit + Draft PR.
 
+Final gates (2026-12-01):
+- `dotnet build EconData.slnx -m:1` -> 0 warnings/0 errors.
+- `dotnet test EconData.slnx --no-build -m:1` -> Core 469 passed; Web 207 passed + 1
+  live eval skipped; Playwright 6 skipped (opt-in).
+- Coverage -> Core 5417/5417, Cli 401/401, Web 1180/1180; 100% lines/branches, `ok`.
+- `dotnet format ... --verify-no-changes` -> clean; `bash scripts/verify-ui.sh` -> 6/6.
+- Mutations (rows, invalid recording, CLI print, Web mapping) each failed and were
+  restored.
+- Commit `93196e5`; Draft PR https://github.com/muhammadbadar1998/ECONDATA/pull/31.
+  CI: build & test (coverage), verification ledger, browser tests, perf report,
+  GitGuardian all pass.
+- Un-runnable: live chat evals need Ollama (not installed).
+
