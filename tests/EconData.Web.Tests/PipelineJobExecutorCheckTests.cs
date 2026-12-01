@@ -39,7 +39,7 @@ public class PipelineJobExecutorCheckTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private PipelineJobExecutor Create()
+    private PipelineJobExecutor Create(Func<(bool Ok, string Message)>? verifySchema = null)
     {
         var vecPath = Path.Combine(TestPaths.RepoRoot, "native", "sqlite-vec", "linux-x64", "vec0.so");
         return new PipelineJobExecutor(
@@ -51,7 +51,8 @@ public class PipelineJobExecutorCheckTests : IDisposable
             StubEmbedder.Zero(),
             new VectorStore(_factory, vecPath, _logger),
             _schemaPath,
-            _logger);
+            _logger,
+            verifySchema: verifySchema);
     }
 
     private static readonly JobRequest CheckRequest = new(JobKind.Check, null, false, false);
@@ -87,4 +88,23 @@ public class PipelineJobExecutorCheckTests : IDisposable
         Assert.Equal("garbage-not-sqlite", File.ReadAllText(_dbPath));
     }
 
+    [Fact]
+    public async Task CheckReportsUnexpectedVerifierFailure()
+    {
+        var progress = new RecordingProgress();
+        var executor = Create(() => throw new IOException("disk vanished"));
+
+        var ex = await Assert.ThrowsAsync<IOException>(
+            () => executor.ExecuteAsync(CheckRequest, progress, CancellationToken.None));
+
+        Assert.Equal("disk vanished", ex.Message);
+        Assert.Contains(progress.Items, item => item.Message.Contains("disk vanished", StringComparison.Ordinal));
+    }
+
+    private sealed class RecordingProgress : IProgress<JobProgressUpdate>
+    {
+        public List<JobProgressUpdate> Items { get; } = new();
+
+        public void Report(JobProgressUpdate value) => Items.Add(value);
+    }
 }

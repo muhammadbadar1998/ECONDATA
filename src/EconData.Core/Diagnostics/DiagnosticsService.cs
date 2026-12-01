@@ -21,6 +21,7 @@ public sealed class DiagnosticsService
     private readonly Func<CancellationToken, Task<bool>>? _llmProbe;
     private readonly string _root;
     private readonly TimeSpan _probeTimeout;
+    private readonly Func<(bool Ok, string Message)> _verifySchema;
 
     public DiagnosticsService(
         AppConfig config,
@@ -29,7 +30,8 @@ public sealed class DiagnosticsService
         IEmbedder? embedder = null,
         Func<CancellationToken, Task<bool>>? llmProbe = null,
         string? root = null,
-        TimeSpan? probeTimeout = null)
+        TimeSpan? probeTimeout = null,
+        Func<(bool Ok, string Message)>? verifySchema = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(factory);
@@ -40,6 +42,7 @@ public sealed class DiagnosticsService
         _llmProbe = llmProbe;
         _root = root ?? CliPaths.Root();
         _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(3);
+        _verifySchema = verifySchema ?? VerifySchema;
     }
 
     public async Task<DoctorReport> RunAsync(CancellationToken cancellationToken = default)
@@ -106,8 +109,8 @@ public sealed class DiagnosticsService
         // 5. Schema + view descriptor
         try
         {
-            var initializer = new SchemaInitializer(_factory, _logger);
-            if (!initializer.Verify(out var message))
+            var (ok, message) = _verifySchema();
+            if (!ok)
             {
                 checks.Add(new CheckResult("schema", Diagnosis.Blocker, message));
             }
@@ -159,6 +162,13 @@ public sealed class DiagnosticsService
         await AddProbeChecksAsync(checks, cancellationToken).ConfigureAwait(false);
 
         return new DoctorReport(checks);
+    }
+
+    private (bool Ok, string Message) VerifySchema()
+    {
+        var initializer = new SchemaInitializer(_factory, _logger);
+        var ok = initializer.Verify(out var message);
+        return (ok, message);
     }
 
     private string ReadViewSql()

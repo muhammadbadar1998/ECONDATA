@@ -34,7 +34,7 @@ public sealed class ChatAnswerService
                 result.Intent.ToString(),
                 result.Sources,
                 result.ToolsUsed,
-                result.ToolCalls.Select(ChatToolCallDto.FromRecord).ToList());
+                result.ToolCalls.Select(ChatToolCallMapper.FromRecord).ToList());
         }
         catch (Exception ex) when (ex is LLMException or EmbeddingException)
         {

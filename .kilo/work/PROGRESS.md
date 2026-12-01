@@ -871,3 +871,25 @@ Final gates (2026-12-01):
   GitGuardian all pass.
 - Un-runnable: live chat evals need Ollama (not installed).
 
+## Phase 4 — coverage exclusion hardening (2026-12-01)
+
+Plan: `.kilo/plans/1796081984462-coverage-exclusion-hardening.md`. Tier: T2.
+
+- Removed all 9 `path:line` coverage exclusions and 3 stale whole-file paths;
+  `scripts/coverage.py` now rejects line syntax; `CoveragePolicyTests` enforce no line
+  ranges, existing literal paths, and justified `[ExcludeFromCodeCoverage]` attributes.
+- Replaced defensive exclusions with tests/seams: `DiagnosticsService.verifySchema`,
+  `PipelineJobExecutor.verifySchema`, `DashboardLayoutStore.moveFile`; refactored
+  `CliCommands.Descriptions` (no unreachable usage arm); extracted the SIGINT handler with
+  one justified attribute; moved `ChatToolCallDto.FromRecord` to `ChatToolCallMapper`.
+- Centralized duplicated defaults/limits: `AppConfig` constants + parity test,
+  `RagAnswerer`/`Vectorizer`, `AnalyticsLimits`, `ChatLimits`, and the SQLite busy timeout.
+- Observed: build 0 warnings/0 errors; full suite 476 Core + 209 Web (1 live eval skipped);
+  coverage Core 5451/5451, Cli 390/390, Web 1200/1200, 100% lines/branches; format clean.
+- Mutations: `path:line` -> `coverage.py` exit 2; missing attribute justification ->
+  `CoveragePolicyTests` failed; verifier/move seams ignored -> their tests failed;
+  `OllamaTimeout` default drift -> parity test failed. All restored.
+- Commit `28c8da3`; Draft PR https://github.com/muhammadbadar1998/ECONDATA/pull/32.
+  CI: build & test (coverage), verification ledger, browser tests, perf report,
+  GitGuardian all pass.
+

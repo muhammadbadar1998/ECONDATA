@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EconData.Core.Ai;
 using EconData.Core.Catalog;
+using EconData.Core.Configuration;
 using NLog;
 
 namespace EconData.Core.Rag;
@@ -50,15 +51,15 @@ public sealed class RagAnswerer : IRagAnswerer
 
     public string Model => _llm.Model;
 
-    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = 8, string? systemPrompt = null, ILogger? logger = null, double minSimilarity = 0.0, int maxContextChars = 12000)
+    public RagAnswerer(IDocumentSearcher searcher, IChatModel llm, int k = AppConfig.DefaultRagTopK, string? systemPrompt = null, ILogger? logger = null, double minSimilarity = 0.0, int maxContextChars = AppConfig.DefaultRagContextMaxChars)
     {
         ArgumentNullException.ThrowIfNull(searcher);
         ArgumentNullException.ThrowIfNull(llm);
         _searcher = searcher;
         _llm = llm;
-        K = k > 0 ? k : 8;
+        K = k > 0 ? k : AppConfig.DefaultRagTopK;
         MinSimilarity = Math.Clamp(minSimilarity, 0.0, 1.0);
-        MaxContextChars = maxContextChars > 0 ? maxContextChars : 12000;
+        MaxContextChars = maxContextChars > 0 ? maxContextChars : AppConfig.DefaultRagContextMaxChars;
         SystemPrompt = string.IsNullOrWhiteSpace(systemPrompt) ? DefaultSystemPrompt : systemPrompt;
         _logger = logger ?? LogManager.CreateNullLogger();
     }

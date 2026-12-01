@@ -28,6 +28,24 @@ public class AppConfigTests
     }
 
     [Fact]
+    public void PropertyDefaultsMatchConfigurationDefaults()
+    {
+        var defaults = new AppConfig();
+        var configured = FromSettings(new Dictionary<string, string?>());
+
+        Assert.Equal(defaults.OllamaTimeout, configured.OllamaTimeout);
+        Assert.Equal(defaults.OllamaEmbeddingBatchSize, configured.OllamaEmbeddingBatchSize);
+        Assert.Equal(defaults.LlmTimeout, configured.LlmTimeout);
+        Assert.Equal(defaults.LlmTemperature, configured.LlmTemperature);
+        Assert.Equal(defaults.RagTopK, configured.RagTopK);
+        Assert.Equal(defaults.RagRecentPoints, configured.RagRecentPoints);
+        Assert.Equal(defaults.RagMinSimilarity, configured.RagMinSimilarity);
+        Assert.Equal(defaults.RagContextMaxChars, configured.RagContextMaxChars);
+        Assert.Equal(defaults.LlmMaxTokens, configured.LlmMaxTokens);
+        Assert.Equal(defaults.LogLevel, configured.LogLevel);
+    }
+
+    [Fact]
     public void ValuesOverrideDefaultsAndAreNormalized()
     {
         var config = FromSettings(new Dictionary<string, string?>

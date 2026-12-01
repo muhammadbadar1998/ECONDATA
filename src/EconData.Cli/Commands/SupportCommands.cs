@@ -128,21 +128,9 @@ internal static partial class Program
     {
         output.WriteLine("econdata <command> [options]");
         output.WriteLine();
-        foreach (var command in CliCommands.All)
+        foreach (var (command, description) in CliCommands.Descriptions)
         {
             var usage = command == CliCommands.Lake ? $"lake [{LakeCommands.Usage}]" : command;
-            var description = command switch
-            {
-                CliCommands.InitDb => "Create the SQLite dbe_* schema and exit",
-                CliCommands.CheckDb => "Verify the SQLite schema integrity and exit",
-                CliCommands.Backup => "Copy the SQLite database to --to PATH",
-                CliCommands.Doctor => "Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)",
-                CliCommands.Extract => "Run the extract/transform/load pipeline",
-                CliCommands.Lake => "Show bronze/silver Parquet tier state",
-                CliCommands.Vectorize => "Build/refresh the semantic catalog",
-                CliCommands.Chat => "Ask the catalog",
-                _ => string.Empty,
-            };
             output.WriteLine($"  {usage,-36} {description}");
         }
         output.WriteLine();

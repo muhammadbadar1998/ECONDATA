@@ -70,6 +70,21 @@ public class DashboardLayoutStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_CorruptLayout_WhenBackupMoveFails_WarnsWithoutBackupPath()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(_layoutPath, "{ not-json");
+        var store = new DashboardLayoutStore(_layoutPath, (_, _) => throw new IOException("locked"));
+
+        var result = store.LoadWithStatus();
+
+        Assert.Equal(DashboardLayoutStore.DefaultLayout().Widgets.Count, result.Layout.Widgets.Count);
+        Assert.Null(result.BackupPath);
+        Assert.Contains("could not be backed up", result.Warning, StringComparison.Ordinal);
+        Assert.True(File.Exists(_layoutPath));
+    }
+
+    [Fact]
     public async Task TrySave_InvalidLayout_Throws()
     {
         var invalid = new DashboardLayout(

@@ -8,18 +8,20 @@ namespace EconData.Core.Data;
 /// </summary>
 public sealed class SqliteConnectionFactory
 {
+    private const int BusyTimeoutMs = 5000;
+
     private static readonly string[] Pragmas =
     {
         "query_only = OFF",
         "foreign_keys = ON",
-        "busy_timeout = 5000",
+        $"busy_timeout = {BusyTimeoutMs}",
         "journal_mode = WAL",
         "synchronous = NORMAL",
     };
 
     private static readonly string[] ReadOnlyPragmas =
     {
-        "busy_timeout = 5000",
+        $"busy_timeout = {BusyTimeoutMs}",
         "query_only = ON",
     };
 

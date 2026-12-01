@@ -930,3 +930,26 @@
   (1 live eval skipped); coverage 100% lines/branches; format clean; Playwright 6/6;
   mutations proven. Commit `93196e5`; Draft PR
   https://github.com/muhammadbadar1998/ECONDATA/pull/31. CI: all required checks pass.
+
+## Coverage exclusion hardening (2026-12-01)
+
+- [2026-12-01] [DONE] Line-number coverage exclusions removed. `coverage.py` rejects
+  `path:line`; `CoveragePolicyTests` check no line ranges, existing literal paths, and
+  justified attributes. Evidence: `CoveragePolicyTests` (green), temp line exclusion ->
+  `coverage.py` exit 2.
+- [2026-12-01] [FIXED] Stale exclusion paths removed:
+  `Core/Analytics/AnalyticsDtos.cs`, `Core/Analytics/ChatResponse.cs`,
+  `Web/Services/ChatDtos.cs`.
+- [2026-12-01] [DONE] Defensive branches covered by tests/seams:
+  `DiagnosticsService.verifySchema`, `PipelineJobExecutor.verifySchema`,
+  `DashboardLayoutStore.moveFile`, `CliCommands.Descriptions`; SIGINT handler is the single
+  justified `[ExcludeFromCodeCoverage]`.
+- [2026-12-01] [DONE] `ChatToolCallDto.FromRecord` moved to `ChatToolCallMapper` so the
+  excluded DTO file is logic-free; mapper covered by `ChatToolCallTests`.
+- [2026-12-01] [DONE] Duplicated defaults centralized (`AppConfig`, `RagAnswerer`,
+  `Vectorizer`, `AnalyticsLimits`, `ChatLimits`, SQLite busy timeout); parity test added.
+  Evidence: full `verify.sh --enforce-coverage` -> 476 Core + 209 Web, 100% lines/branches,
+  format clean; mutation of `OllamaTimeout` default failed the parity test.
+- [2026-12-01] [DONE] Commit `28c8da3`; Draft PR
+  https://github.com/muhammadbadar1998/ECONDATA/pull/32. CI: build & test (coverage),
+  verification ledger, browser tests, perf report, GitGuardian all pass.

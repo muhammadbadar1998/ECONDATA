@@ -21,11 +21,13 @@ public sealed class DashboardLayoutStore
     };
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Action<string, string> _moveFile;
 
-    public DashboardLayoutStore(string filePath)
+    public DashboardLayoutStore(string filePath, Action<string, string>? moveFile = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         FilePath = filePath;
+        _moveFile = moveFile ?? ((source, destination) => File.Move(source, destination, overwrite: true));
     }
 
     public string FilePath { get; }
@@ -64,7 +66,7 @@ public sealed class DashboardLayoutStore
             DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + ".bak";
         try
         {
-            File.Move(FilePath, backup, overwrite: true);
+            _moveFile(FilePath, backup);
             return new DashboardLayoutLoadResult(
                 DefaultLayout(),
                 $"The dashboard layout was invalid ({reason}). A backup was saved to {backup}; autosave is paused until you acknowledge.",

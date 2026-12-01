@@ -60,6 +60,17 @@ dotnet test EconData.slnx
 dotnet format EconData.slnx --verify-no-changes
 ```
 
+## Coverage policy
+
+`scripts/verify.sh --enforce-coverage` requires 100% line and ≥90% branch coverage for
+hand-written files. `scripts/coverage-exclusions.txt` accepts whole-file globs or literal
+paths only; `path:line` entries are rejected by `scripts/coverage.py` because they drift
+when code moves. Prefer a test or a narrow constructor seam for defensive branches. When a
+process-level branch truly cannot be raised in-process, extract it behind a method marked
+`[ExcludeFromCodeCoverage]` and put `// coverage-exclusion: <reason>` on the preceding
+comment. `tests/EconData.Tests/CoveragePolicyTests.cs` enforces no line ranges, existing
+literal paths, and justified attributes.
+
 ## Web app (`src/EconData.Web`)
 
 Blazor Server + Minimal API, localhost only:
