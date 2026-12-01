@@ -13,7 +13,7 @@ namespace EconData.Core.Catalog;
 /// </summary>
 public sealed class Vectorizer : IDocumentSearcher
 {
-    public const int DefaultRecentPoints = 5;
+    public const int DefaultRecentPoints = AppConfig.DefaultRagRecentPoints;
 
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;

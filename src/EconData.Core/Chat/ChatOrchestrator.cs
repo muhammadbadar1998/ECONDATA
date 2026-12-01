@@ -19,7 +19,6 @@ namespace EconData.Core.Chat;
 /// </summary>
 public sealed class ChatOrchestrator : IChatAssistant
 {
-    private const int MaxToolIterations = 3;
     private const string ObjectiveIntent = "objective";
 
     private readonly IChatModel _llm;
@@ -136,7 +135,7 @@ public sealed class ChatOrchestrator : IChatAssistant
 
         if (history is not null)
         {
-            foreach (var turn in Tail(history, 10))
+            foreach (var turn in Tail(history, ChatLimits.ObjectiveHistoryMessages))
             {
                 messages.Insert(messages.Count - 1, turn);
             }
@@ -156,7 +155,7 @@ public sealed class ChatOrchestrator : IChatAssistant
         var toolsJson = JsonSerializer.SerializeToElement(tools);
         var toolCallRecords = new List<ChatToolCallRecord>();
 
-        for (var iteration = 0; iteration < MaxToolIterations; iteration++)
+        for (var iteration = 0; iteration < ChatLimits.MaxToolIterations; iteration++)
         {
             var message = await _llm.ChatAsync(messages, toolsJson, cancellationToken).ConfigureAwait(false);
             var toolCalls = ExtractToolCalls(message);
@@ -271,9 +270,9 @@ public sealed class ChatOrchestrator : IChatAssistant
     {
         if (args.TryGetProperty("limit", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n > 0)
         {
-            return Math.Clamp(n, 1, 100);
+            return Math.Clamp(n, 1, ChatLimits.MaxRankLimit);
         }
-        return 10;
+        return ChatLimits.DefaultRankLimit;
     }
 
     private static IReadOnlyList<string> GetStringArray(JsonElement args, string name)
@@ -297,7 +296,7 @@ public sealed class ChatOrchestrator : IChatAssistant
         => _analytics.GetSeries(entity, metric);
 
     private IReadOnlyList<LatestSnapshotRow> GetLatestSnapshot(string? entity, string? metric, string? category)
-        => _analytics.GetLatestSnapshot(entity, metric, category, 20);
+        => _analytics.GetLatestSnapshot(entity, metric, category, ChatLimits.LatestSnapshotRows);
 
     private IReadOnlyList<SeriesPoint> CompareEntities(string metric, IReadOnlyList<string> entities)
         => _analytics.GetSeriesForEntities(metric, entities);

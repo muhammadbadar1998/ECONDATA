@@ -24,12 +24,11 @@ ASSEMBLIES = ("EconData.Core", "EconData.Cli", "EconData.Web")
 LINE_EXCLUSION = re.compile(r"^(?P<path>.+\.cs):(?P<start>\d+)(?:-(?P<end>\d+))?$")
 
 
-def load_exclusions(path: str) -> tuple[list[str], dict[str, set[int]]]:
-    """Return whole-file glob patterns plus per-line exclusions (path:line[-line])."""
+def load_exclusions(path: str) -> list[str]:
+    """Return whole-file glob patterns; line-number exclusions are rejected."""
     patterns: list[str] = []
-    line_exclusions: dict[str, set[int]] = {}
     if not os.path.exists(path):
-        return patterns, line_exclusions
+        return patterns
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             line = line.strip()
@@ -38,16 +37,13 @@ def load_exclusions(path: str) -> tuple[list[str], dict[str, set[int]]]:
             entry = line.split("#", 1)[0].strip()
             if not entry:
                 continue
-            match = LINE_EXCLUSION.match(entry)
-            if match:
-                start = int(match.group("start"))
-                end = int(match.group("end") or start)
-                line_exclusions.setdefault(match.group("path"), set()).update(
-                    range(start, end + 1)
+            if LINE_EXCLUSION.match(entry):
+                raise ValueError(
+                    f"line exclusions are not supported ({entry}); use "
+                    "[ExcludeFromCodeCoverage] with a // coverage-exclusion: comment"
                 )
-            else:
-                patterns.append(entry)
-    return patterns, line_exclusions
+            patterns.append(entry)
+    return patterns
 
 
 def normalize(filename: str, repo_root: str) -> str:
@@ -116,14 +112,12 @@ def main() -> int:
         print(f"coverage: no Cobertura reports under {args.reports}", file=sys.stderr)
         return 2
 
-    patterns, line_exclusions = load_exclusions(args.exclusions)
+    try:
+        patterns = load_exclusions(args.exclusions)
+    except ValueError as error:
+        print(f"coverage: {error}", file=sys.stderr)
+        return 2
     lines, branches = merge(reports, args.repo_root, patterns)
-    for path, numbers in line_exclusions.items():
-        for number in numbers:
-            lines.get(path, {}).pop(number, None)
-            branches.get(path, {}).pop(number, None)
-        if path in lines and not lines[path]:
-            del lines[path]
 
     assembly_stats: dict[str, list[int]] = {assembly: [0, 0, 0, 0] for assembly in ASSEMBLIES}
     failures: list[str] = []

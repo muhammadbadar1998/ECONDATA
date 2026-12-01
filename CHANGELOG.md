@@ -24,6 +24,12 @@ All notable changes to this project are documented here. Format loosely follows
   sampler, and assertion tests run in normal CI without Ollama.
 
 ### Changed
+- **Coverage policy and shared limits.** `scripts/coverage-exclusions.txt` accepts only
+  whole-file entries; `path:line` exclusions are rejected by `scripts/coverage.py`, and
+  `CoveragePolicyTests` enforce existing literal paths plus justified
+  `[ExcludeFromCodeCoverage]` attributes. Defensive diagnostics/job/layout branches now use
+  tests or narrow seams, and duplicated `AppConfig`, chat, analytics, and SQLite timeout
+  defaults are centralized.
 - **CLI chat is tool-first.** `chat` now runs through `ChatOrchestrator` (intent-gated
   tools with a RAG fallback) instead of the RAG-only answerer; `--system` still applies to
   the subjective path. `--show-sources` still prints document keys and similarity.

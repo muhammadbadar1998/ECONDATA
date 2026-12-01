@@ -1,3 +1,5 @@
+using EconData.Core.Analytics;
+
 namespace EconData.Web.Services;
 
 /// <summary>The add-widget palette state, kept free of Blazor types so it is testable.</summary>
@@ -39,7 +41,7 @@ public static class DashboardWidgetFactory
             Direction: type == "ranking" ? (string.IsNullOrWhiteSpace(draft.Direction) ? "desc" : draft.Direction) : null,
             MetricA: type == "correlation" ? draft.MetricA : null,
             MetricB: type == "correlation" ? draft.MetricB : null,
-            Periods: type == "growth" ? Math.Clamp(draft.Periods, 1, 50) : null);
+            Periods: type == "growth" ? Math.Clamp(draft.Periods, 1, AnalyticsLimits.MaxPeriods) : null);
 
         var title = type switch
         {

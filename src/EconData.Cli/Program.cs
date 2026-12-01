@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using EconData.Core.Ai;
 using EconData.Core.Cli;
 using EconData.Core.Extraction;
@@ -12,13 +13,7 @@ internal static partial class Program
     internal static async Task<int> Main(string[] args)
     {
         using var cancellation = new CancellationTokenSource();
-        ConsoleCancelEventHandler cancel = (_, e) =>
-        {
-            e.Cancel = true;
-            cancellation.Cancel();
-        };
-
-        Console.CancelKeyPress += cancel;
+        var cancel = AttachCancelHandler(cancellation);
         try
         {
             return await RunAsync(args, cancellationToken: cancellation.Token).ConfigureAwait(false);
@@ -27,6 +22,21 @@ internal static partial class Program
         {
             Console.CancelKeyPress -= cancel;
         }
+    }
+
+    // coverage-exclusion: SIGINT cannot be raised from an in-process test; the cancellation
+    // path is covered by CliProgramTests.CancelledExtract_Returns130AndLeavesNoSilverPartition.
+    [ExcludeFromCodeCoverage]
+    private static ConsoleCancelEventHandler AttachCancelHandler(CancellationTokenSource cancellation)
+    {
+        ConsoleCancelEventHandler cancel = (_, e) =>
+        {
+            e.Cancel = true;
+            cancellation.Cancel();
+        };
+
+        Console.CancelKeyPress += cancel;
+        return cancel;
     }
 
     internal static async Task<int> RunAsync(

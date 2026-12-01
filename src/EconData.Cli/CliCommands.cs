@@ -12,17 +12,20 @@ internal static class CliCommands
     public const string Vectorize = "vectorize";
     public const string Chat = "chat";
 
-    public static readonly IReadOnlyList<string> All =
+    public static readonly IReadOnlyList<(string Command, string Description)> Descriptions =
     [
-        InitDb,
-        CheckDb,
-        Backup,
-        Doctor,
-        Extract,
-        Lake,
-        Vectorize,
-        Chat,
+        (InitDb, "Create the SQLite dbe_* schema and exit"),
+        (CheckDb, "Verify the SQLite schema integrity and exit"),
+        (Backup, "Copy the SQLite database to --to PATH"),
+        (Doctor, "Readiness check (SDK, DB, schema, sqlite-vec, Ollama, LLM)"),
+        (Extract, "Run the extract/transform/load pipeline"),
+        (Lake, "Show bronze/silver Parquet tier state"),
+        (Vectorize, "Build/refresh the semantic catalog"),
+        (Chat, "Ask the catalog"),
     ];
+
+    public static IReadOnlyList<string> All { get; } =
+        Descriptions.Select(entry => entry.Command).ToList();
 }
 
 /// <summary>

@@ -60,6 +60,23 @@ public class DiagnosticsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SchemaVerifierFailure_IsBlocker()
+    {
+        InitSchema();
+        var service = new DiagnosticsService(
+            AppConfig.Load(TestPaths.RepoRoot),
+            _factory,
+            _logger,
+            verifySchema: () => throw new InvalidOperationException("schema broke"));
+
+        var report = await service.RunAsync();
+
+        Assert.Contains(report.Checks, c => c.Name == "schema"
+            && c.Diagnosis == Diagnosis.Blocker
+            && c.Detail.Contains("schema broke", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task WarnsWhenDatabaseMissing()
     {
         var report = await Create().RunAsync();
@@ -74,7 +91,7 @@ public class DiagnosticsServiceTests : IDisposable
         File.WriteAllText(_dbPath, "not a sqlite database");
         var report = await Create().RunAsync();
         Assert.True(report.HasBlockers);
-        Assert.Contains(report.Checks, c => c.Diagnosis == Diagnosis.Blocker);
+        Assert.Contains(report.Checks, c => c.Name == "schema" && c.Diagnosis == Diagnosis.Blocker);
     }
 
     [Fact]

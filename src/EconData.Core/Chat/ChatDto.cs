@@ -16,20 +16,7 @@ public sealed record ChatToolCallDto(
     JsonElement Arguments,
     string Status,
     int? Rows,
-    string? Error)
-{
-    /// <summary>Project a core record onto the lower-case wire status.</summary>
-    public static ChatToolCallDto FromRecord(ChatToolCallRecord record)
-    {
-        ArgumentNullException.ThrowIfNull(record);
-        return new ChatToolCallDto(
-            record.Tool,
-            record.Arguments,
-            record.Status.ToString().ToLowerInvariant(),
-            record.Rows,
-            record.Error);
-    }
-}
+    string? Error);
 
 /// <summary>Outgoing chat response.</summary>
 public sealed record ChatResponse(

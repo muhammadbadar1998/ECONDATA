@@ -15,6 +15,7 @@ public sealed class PipelineJobExecutor : IJobExecutor
 {
     private readonly SqliteConnectionFactory _factory;
     private readonly SchemaInitializer _schemaInitializer;
+    private readonly Func<(bool Ok, string Message)> _verifySchema;
     private readonly MetricsCatalog _catalog;
     private readonly EntitySeed _seed;
     private readonly ISeriesSource _source;
@@ -36,10 +37,12 @@ public sealed class PipelineJobExecutor : IJobExecutor
         string schemaPath,
         NLog.ILogger logger,
         LakePaths? lake = null,
-        AppConfig? config = null)
+        AppConfig? config = null,
+        Func<(bool Ok, string Message)>? verifySchema = null)
     {
         _factory = factory;
         _schemaInitializer = schemaInitializer;
+        _verifySchema = verifySchema ?? VerifySchema;
         _catalog = catalog;
         _seed = seed;
         _source = source;
@@ -71,12 +74,18 @@ public sealed class PipelineJobExecutor : IJobExecutor
         };
     }
 
+    private (bool Ok, string Message) VerifySchema()
+    {
+        var ok = _schemaInitializer.Verify(out var message);
+        return (ok, message);
+    }
+
     private Task<JobResult> CheckAsync(IProgress<JobProgressUpdate> progress, CancellationToken cancellationToken)
     {
         progress.Report(new JobProgressUpdate("check", "Verifying database schema", 0, 1));
         try
         {
-            var ok = _schemaInitializer.Verify(out var msg);
+            var (ok, msg) = _verifySchema();
             if (!ok)
             {
                 progress.Report(new JobProgressUpdate("check", $"Schema verification failed: {msg}", 1, 1));

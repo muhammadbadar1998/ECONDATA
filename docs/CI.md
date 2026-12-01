@@ -84,6 +84,8 @@ gh api -X DELETE repos/muhammadbadar1998/ECONDATA/branches/main/protection
 - **Playwright flakes**: Blazor circuit timing can be slow on runners. The suite retries
   once; do not disable UI tests to get green.
 - **Coverage failures**: 100% line coverage is the contract. Add tests or fix the uncovered
-  code; do not lower thresholds or add exclusions.
+  code; do not lower thresholds. `scripts/coverage-exclusions.txt` takes whole-file entries
+  only — `path:line` exclusions are rejected. Use a seam/test, or a justified
+  `[ExcludeFromCodeCoverage]` for a process-level branch that cannot be raised in-process.
 - **Missing check on a PR**: the workflow was likely changed in that PR. The required
   context names must match the job `name` values in `ci.yml`.

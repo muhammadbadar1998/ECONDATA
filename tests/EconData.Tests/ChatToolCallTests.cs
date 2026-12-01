@@ -36,7 +36,7 @@ public class ChatToolCallTests
         var arguments = JsonSerializer.SerializeToElement(new { metric = "gdp_usd" });
         var record = new ChatToolCallRecord("get_latest", arguments, status, 12, status == ChatToolCallStatus.Ok ? null : "bad");
 
-        var dto = ChatToolCallDto.FromRecord(record);
+        var dto = ChatToolCallMapper.FromRecord(record);
 
         Assert.Equal("get_latest", dto.Tool);
         Assert.Equal(expected, dto.Status);
@@ -48,6 +48,6 @@ public class ChatToolCallTests
     [Fact]
     public void FromRecordRejectsNull()
     {
-        Assert.Throws<ArgumentNullException>(() => ChatToolCallDto.FromRecord(null!));
+        Assert.Throws<ArgumentNullException>(() => ChatToolCallMapper.FromRecord(null!));
     }
 }

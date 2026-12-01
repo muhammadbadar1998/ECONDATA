@@ -176,7 +176,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<LatestSnapshotRow> GetLatestSnapshot(string? entity, string? metric, string? category, int limit)
     {
-        limit = Math.Clamp(limit, 1, 1000);
+        limit = Math.Clamp(limit, 1, AnalyticsLimits.MaxRows);
         using var connection = Open();
         var filtered = !string.IsNullOrEmpty(entity) || !string.IsNullOrEmpty(metric);
         var sql = filtered
@@ -266,7 +266,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<LatestSnapshotRow> RankEntities(string metric, string direction, int limit)
     {
-        limit = Math.Clamp(limit, 1, 1000);
+        limit = Math.Clamp(limit, 1, AnalyticsLimits.MaxRows);
         var order = string.Equals(direction, "desc", StringComparison.OrdinalIgnoreCase) ? "DESC" : "ASC";
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -330,7 +330,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<EntitySummary> GetEntities(string? q, string? type, int limit)
     {
-        limit = Math.Clamp(limit, 1, 1000);
+        limit = Math.Clamp(limit, 1, AnalyticsLimits.MaxRows);
         using var connection = Open();
         var sql = EntitiesSql(q, type);
 
@@ -365,7 +365,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<RunSummary> GetRuns(int limit)
     {
-        limit = Math.Clamp(limit, 1, 1000);
+        limit = Math.Clamp(limit, 1, AnalyticsLimits.MaxRows);
         using var connection = Open();
         const string sql = """
             SELECT run_id, run_timestamp, status, execution_seconds, metrics_extracted, observations_upserted, observations_skipped, tiers_written
@@ -399,7 +399,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<GrowthPoint> GetGrowth(string metricCode, string entityCode, string kind, int periods)
     {
-        periods = Math.Clamp(periods, 1, 50);
+        periods = Math.Clamp(periods, 1, AnalyticsLimits.MaxPeriods);
         var yoy = string.Equals(kind, "yoy", StringComparison.OrdinalIgnoreCase);
         var cagr = string.Equals(kind, "cagr", StringComparison.OrdinalIgnoreCase);
         if (!yoy && !cagr)
@@ -489,7 +489,7 @@ public sealed class AnalyticsService
 
     public IReadOnlyList<RankingRow> GetRanking(string metricCode, string period, string direction, int limit)
     {
-        limit = Math.Clamp(limit, 1, 100);
+        limit = Math.Clamp(limit, 1, AnalyticsLimits.MaxRankingRows);
         var order = string.Equals(direction, "desc", StringComparison.OrdinalIgnoreCase) ? "DESC" : "ASC";
         using var connection = Open();
         using var command = connection.CreateCommand();
