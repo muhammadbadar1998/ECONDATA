@@ -234,33 +234,39 @@ behavior without external services.
 
 | Deliverable | Command | Expected | Observed |
 | :--- | :--- | :--- | :--- |
-| 1–2 Core record/orchestrator | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatOrchestrator|FullyQualifiedName~ChatToolCall"` | all pass; statuses/rows asserted | TODO |
-| 3 API shape | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEndpoint"` | objective response has `toolCalls`; error/subjective empty | TODO |
-| 4 Web presentation | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatToolCallPresentation|FullyQualifiedName~ChatAnswerService"` | badge/row branches + mapping pass | TODO |
-| 5 CLI | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatRepl|FullyQualifiedName~ChatCommand|FullyQualifiedName~CliProgramTests"` | `--show-tools`, `tools`, sources, injected-model chat pass | TODO |
-| 6 Evals | `dotnet test EconData.slnx --filter "FullyQualifiedName~ChatEval"` | assertion/unit tests pass; live test skipped without `ECONDATA_CHAT_EVALS` | TODO |
-| Mutation: rows | break row count, run Core filter | expected failure; restore green | TODO |
-| Mutation: invalid record | skip invalid records, run Core filter | expected failure; restore green | TODO |
-| Mutation: CLI flag | remove tool print, run CLI filter | expected failure; restore green | TODO |
-| Build | `dotnet build EconData.slnx` | 0 warnings / 0 errors | TODO |
-| Coverage | `bash scripts/verify.sh --enforce-coverage` | 100% lines/branches, `verify: ok` | TODO |
-| Format | `dotnet format EconData.slnx --verify-no-changes` | exit 0 | TODO |
-| Browser | `bash scripts/verify-ui.sh` | existing UI tests pass | TODO |
-| Docs guard | `dotnet test EconData.slnx --filter "FullyQualifiedName~DocCommandTests"` | no unknown flags | TODO |
-| Tree | `git status --short` | clean after commit | TODO |
+| 1–2 Core record/orchestrator | `dotnet test EconData.slnx --no-build -m:1` | all pass; statuses/rows asserted | 469 Core passed; Chat status/row tests pass |
+| 3 API shape | same full-suite run | objective response has `toolCalls`; error/subjective empty | 207 Web passed; `Ask_ObjectiveQuestion_ReturnsTheToolCallsUsed` passes |
+| 4 Web presentation | same full-suite run | badge/row branches + mapping pass | `ChatToolCallPresentation`/`ChatAnswerService` tests pass |
+| 5 CLI | same full-suite run | `--show-tools`, `tools`, sources, injected-model chat pass | all Chat/CLI tests pass |
+| 6 Evals | same full-suite run | assertion/unit tests pass; live test skipped without `ECONDATA_CHAT_EVALS` | 1 live eval skipped; assertion tests pass |
+| Mutation: rows | break row count, run Core filter | expected failure; restore green | failed `Expected 2 / Actual 3`; restored |
+| Mutation: invalid record | skip invalid records, run Core filter | expected failure; restore green | failed `Assert.Single` empty; restored |
+| Mutation: CLI flag | gate tool print, run CLI filter | expected failure; restore green | failed `Sub-string not found`; restored |
+| Mutation: Web mapping | return empty `ToolCalls`, run endpoint filter | expected failure; restore green | failed `Assert.Single` empty; restored |
+| Build | `dotnet build EconData.slnx -m:1` | 0 warnings / 0 errors | 0 warnings, 0 errors |
+| Coverage | `dotnet test ... --collect:"XPlat Code Coverage"` + `python3 scripts/coverage.py --reports ... --enforce` | 100% lines/branches, `verify: ok` | Core 5417/5417, Cli 401/401, Web 1180/1180; `coverage: ok` |
+| Format | `dotnet format EconData.slnx --verify-no-changes` | exit 0 | exit 0 |
+| Browser | `bash scripts/verify-ui.sh` | existing UI tests pass | 6/6 passed |
+| Docs guard | covered by full-suite run | no unknown flags | `DocCommandTests` passed |
+| Tree | `git status --short` | clean after commit | clean after `af70947` |
+
+Completed 2026-12-01. Feature commit `93196e5`; tracker commit `af70947`.
+Draft PR: https://github.com/muhammadbadar1998/ECONDATA/pull/31. CI on `af70947`:
+build & test (coverage), verification ledger, browser tests, perf report, GitGuardian
+all pass. Live chat evals remain un-runnable without Ollama.
 
 ## Definition of Done
 
-- [ ] All six tools record `Tool`, `Arguments`, `Status`, `Rows`, and `Error` correctly.
-- [ ] `ToolsUsed` remains populated for existing callers/eval assertions.
-- [ ] `POST /api/chat` returns `toolCalls`; subjective/error responses return `[]`.
-- [ ] `/chat` renders a collapsible `Query used` block; no inline `Tools:` duplication.
-- [ ] CLI `chat` uses `ChatOrchestrator`; `--show-tools` and `tools` work; `--show-sources`
+- [x] All six tools record `Tool`, `Arguments`, `Status`, `Rows`, and `Error` correctly.
+- [x] `ToolsUsed` remains populated for existing callers/eval assertions.
+- [x] `POST /api/chat` returns `toolCalls`; subjective/error responses return `[]`.
+- [x] `/chat` renders a collapsible `Query used` block; no inline `Tools:` duplication.
+- [x] CLI `chat` uses `ChatOrchestrator`; `--show-tools` and `tools` work; `--show-sources`
       still shows similarity.
-- [ ] Objective eval assertions require a successful tool call.
-- [ ] Mutation checks recorded; full coverage and format green.
-- [ ] Docs/CHANGELOG updated; `.kilo/work` appended.
-- [ ] Commit on the session work branch and open a **Draft PR**; never push `main`.
+- [x] Objective eval assertions require a successful tool call.
+- [x] Mutation checks recorded; full coverage and format green.
+- [x] Docs/CHANGELOG updated; `.kilo/work` appended.
+- [x] Commit on the session work branch and open a **Draft PR**; never push `main`.
 
 ## Out of scope
 
