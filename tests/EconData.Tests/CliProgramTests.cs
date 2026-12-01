@@ -372,6 +372,29 @@ public class CliProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Chat_WithShowTools_PrintsTheToolCallUsed()
+    {
+        Assert.Equal(0, await Run(Paths("init-db")));
+
+        var llm = new StubChatModel(
+            """{"role":"assistant","content":"{\"intent\":\"objective\"}"}""",
+            """{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"list_metrics","arguments":"{}"}}]}""",
+            """{"role":"assistant","content":"there are metrics"}""");
+        var exit = await Run(
+            Paths("chat", "--question", "which metrics?", "--show-tools"),
+            out var output,
+            out var error,
+            new CliOverrides(Embedder: new StubEmbedder(), Llm: llm));
+
+        Assert.True(exit == 0, error.ToString());
+        Assert.Equal(3, llm.Calls.Count);
+        var text = output.ToString();
+        Assert.Contains("Tools:", text, StringComparison.Ordinal);
+        Assert.Contains("list_metrics()", text, StringComparison.Ordinal);
+        Assert.Contains("rows", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Backup_ToMissingDirectory_ReturnsOne()
     {
         var exit = await Run(Paths("backup", "--to", Path.Combine(_dir, "missing", "out.db")));

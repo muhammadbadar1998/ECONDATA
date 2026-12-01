@@ -11,6 +11,10 @@ All notable changes to this project are documented here. Format loosely follows
   `ShouldRender` suppression that made the visible value lag one character behind.
 
 ### Added
+- **Auditable chat tool calls.** Every objective answer reports the fixed tool it used —
+  name, validated arguments, `ok`/`invalid`/`failed`, row count, and error.
+  `POST /api/chat` returns `toolCalls`, `/chat` shows a collapsible **Query used** block,
+  and the CLI adds `--show-tools` plus a REPL `tools` command.
 - **Golden-answer chat evals.** `tests/EconData.Web.Tests/ChatEvals` seeds a pinned
   4-country x 4-metric x 5-year catalog through the real pipeline and runs the real chat
   stack (Ollama, `sqlite-vec`, RAG, orchestrator) over a random, category-stratified subset
@@ -20,6 +24,9 @@ All notable changes to this project are documented here. Format loosely follows
   sampler, and assertion tests run in normal CI without Ollama.
 
 ### Changed
+- **CLI chat is tool-first.** `chat` now runs through `ChatOrchestrator` (intent-gated
+  tools with a RAG fallback) instead of the RAG-only answerer; `--system` still applies to
+  the subjective path. `--show-sources` still prints document keys and similarity.
 ### Removed
 - **DuckDB gold tier and serving-mode switch.** SQLite (`output/econdata.db`) is the only
   structured serving store. Removed `GoldTier`, `GoldRebuilder`, `GoldConnectionPool`,

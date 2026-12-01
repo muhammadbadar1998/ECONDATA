@@ -43,6 +43,28 @@ public class ChatEndpointSuccessTests
         Assert.NotNull(body);
         Assert.Contains("unavailable", body!.Answer, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("error", body.Intent);
+        Assert.Empty(body.ToolCalls);
+    }
+
+    [Fact]
+    public async Task Ask_ObjectiveQuestion_ReturnsTheToolCallsUsed()
+    {
+        using var factory = FactoryWithModel(new ToolCallingChatModel());
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("api/chat", new { question = "which metrics?", history = Array.Empty<object>() });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ChatResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("Objective", body!.Intent);
+        var call = Assert.Single(body.ToolCalls);
+        Assert.Equal("list_metrics", call.Tool);
+        Assert.Equal("ok", call.Status);
+        Assert.True(call.Rows > 0);
+        Assert.Null(call.Error);
+        Assert.Equal("{}", call.Arguments.GetRawText());
+        Assert.Contains("list_metrics", body.ToolsUsed);
     }
 
     private static WebApplicationFactory<Program> Factory(IRagAnswerer rag)
@@ -54,6 +76,49 @@ public class ChatEndpointSuccessTests
                 services.RemoveAll<IRagAnswerer>();
                 services.AddSingleton(rag);
             }));
+
+    private static WebApplicationFactory<Program> FactoryWithModel(IChatModel model)
+        => new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IChatModel>();
+                services.AddSingleton(model);
+            }));
+
+    private sealed class ToolCallingChatModel : IChatModel
+    {
+        private readonly Queue<string> _replies = new(new[]
+        {
+            JsonSerializer.Serialize(new { role = "assistant", content = JsonSerializer.Serialize(new { intent = "objective" }) }),
+            JsonSerializer.Serialize(new
+            {
+                role = "assistant",
+                content = string.Empty,
+                tool_calls = new[]
+                {
+                    new { id = "c1", type = "function", function = new { name = "list_metrics", arguments = "{}" } },
+                },
+            }),
+            JsonSerializer.Serialize(new { role = "assistant", content = "There are metrics." }),
+        });
+
+        public string Model => "tool-calling";
+
+        public Task<bool> VerifyConnectivityAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        public Task<JsonElement> ChatAsync(IReadOnlyList<ChatTurn> messages, CancellationToken cancellationToken = default)
+            => ChatAsync(messages, tools: null, cancellationToken);
+
+        public Task<JsonElement> ChatAsync(
+            IReadOnlyList<ChatTurn> messages,
+            JsonElement? tools,
+            CancellationToken cancellationToken = default)
+        {
+            var reply = _replies.Count > 0 ? _replies.Dequeue() : """{"role":"assistant","content":"done"}""";
+            return Task.FromResult(JsonDocument.Parse(reply).RootElement.Clone());
+        }
+    }
 
     private sealed class StubChatModel : IChatModel
     {

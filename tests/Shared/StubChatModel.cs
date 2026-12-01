@@ -14,17 +14,11 @@ public sealed class StubChatModel : IChatModel
     private readonly Queue<string> _replies;
 
     public StubChatModel(params string[] replies)
-        : this("stub", replies)
     {
-    }
-
-    public StubChatModel(string model, params string[] replies)
-    {
-        Model = model;
         _replies = new Queue<string>(replies);
     }
 
-    public string Model { get; }
+    public string Model => "stub";
 
     public List<IReadOnlyList<ChatTurn>> Calls { get; } = new();
 

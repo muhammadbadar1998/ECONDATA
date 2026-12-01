@@ -3,7 +3,12 @@ using EconData.Core.Chat;
 
 namespace EconData.Web.Services;
 
-public sealed record ChatAnswer(string Text, string Intent, IReadOnlyList<string> Sources, IReadOnlyList<string> ToolsUsed);
+public sealed record ChatAnswer(
+    string Text,
+    string Intent,
+    IReadOnlyList<string> Sources,
+    IReadOnlyList<string> ToolsUsed,
+    IReadOnlyList<ChatToolCallDto> ToolCalls);
 
 /// <summary>
 /// One chat entry point for the page and /api/chat. Backend failures (Ollama/LLM/embedding
@@ -24,7 +29,12 @@ public sealed class ChatAnswerService
         try
         {
             var result = await _orchestrator.AnswerAsync(question, history?.ToList(), cancellationToken).ConfigureAwait(false);
-            return new ChatAnswer(result.Text, result.Intent.ToString(), result.Sources, result.ToolsUsed);
+            return new ChatAnswer(
+                result.Text,
+                result.Intent.ToString(),
+                result.Sources,
+                result.ToolsUsed,
+                result.ToolCalls.Select(ChatToolCallDto.FromRecord).ToList());
         }
         catch (Exception ex) when (ex is LLMException or EmbeddingException)
         {
@@ -32,7 +42,8 @@ public sealed class ChatAnswerService
                 $"The assistant is unavailable right now. {ex.Message}",
                 "error",
                 Array.Empty<string>(),
-                Array.Empty<string>());
+                Array.Empty<string>(),
+                Array.Empty<ChatToolCallDto>());
         }
     }
 }

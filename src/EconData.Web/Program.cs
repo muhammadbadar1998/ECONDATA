@@ -310,7 +310,7 @@ app.MapPost("/api/chat", async (ChatRequest request, ChatAnswerService chat, Can
 
     var history = request.History?.Select(h => new ChatTurn(h.Role, h.Content)).ToList();
     var result = await chat.AnswerAsync(request.Question, history, cancellationToken).ConfigureAwait(false);
-    var response = new ChatResponse(result.Text, result.Intent, result.Sources, result.ToolsUsed);
+    var response = new ChatResponse(result.Text, result.Intent, result.Sources, result.ToolsUsed, result.ToolCalls);
     return result.Intent == "error"
         ? Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable)
         : Results.Ok(response);

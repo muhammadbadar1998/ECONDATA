@@ -102,6 +102,37 @@ public class ChatOrchestratorTests : IDisposable
         });
 
     [Fact]
+    public async Task StubModelRawIntentReply_IsObjective()
+    {
+        var probe = new StubChatModel("""{"role":"assistant","content":"{\"intent\":\"objective\"}"}""");
+        var raw = await probe.ChatAsync(Array.Empty<ChatTurn>());
+        Assert.Equal("{\"intent\":\"objective\"}", raw.GetProperty("content").GetString());
+
+        var model = new StubChatModel(
+            """{"role":"assistant","content":"{\"intent\":\"objective\"}"}""",
+            """{"role":"assistant","content":"done"}""");
+        var orchestrator = new ChatOrchestrator(model, new FakeRag(), _analytics, _catalog, _seed, _logger);
+
+        var result = await orchestrator.AnswerAsync("which metrics?");
+
+        Assert.Equal(ChatIntent.Objective, result.Intent);
+        Assert.Equal("done", result.Text);
+    }
+
+    [Fact]
+    public async Task RawIntentJsonReply_IsParsedAsObjective()
+    {
+        var (orchestrator, _, _) = Create(
+            """{"role":"assistant","content":"{\"intent\":\"objective\"}"}""",
+            Final("done"));
+
+        var result = await orchestrator.AnswerAsync("which metrics?");
+
+        Assert.Equal(ChatIntent.Objective, result.Intent);
+        Assert.Equal("done", result.Text);
+    }
+
+    [Fact]
     public async Task EmptyQuestion_ReturnsEmptyWithoutCallingTheModel()
     {
         var (orchestrator, model, _) = Create(Final("unused"));
@@ -138,6 +169,13 @@ public class ChatOrchestratorTests : IDisposable
         Assert.Equal(ChatIntent.Objective, result.Intent);
         Assert.Equal("USA GDP was 200 in 2023.", result.Text);
         Assert.Contains("get_series", result.ToolsUsed);
+        var recorded = Assert.Single(result.ToolCalls);
+        Assert.Equal("get_series", recorded.Tool);
+        Assert.Equal(ChatToolCallStatus.Ok, recorded.Status);
+        Assert.Equal(2, recorded.Rows);
+        Assert.Equal("USA", recorded.Arguments.GetProperty("entity").GetString());
+        Assert.Equal("gdp_usd", recorded.Arguments.GetProperty("metric").GetString());
+        Assert.Null(recorded.Error);
         Assert.Equal(3, model.Calls.Count);
         var toolResult = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
         Assert.Contains("200", toolResult.Content, StringComparison.Ordinal);
@@ -157,6 +195,10 @@ public class ChatOrchestratorTests : IDisposable
         Assert.Equal(2, result.ToolsUsed.Count);
         Assert.Contains("get_series", result.ToolsUsed);
         Assert.Contains("list_entities", result.ToolsUsed);
+        Assert.Equal(2, result.ToolCalls.Count);
+        Assert.All(result.ToolCalls, call => Assert.Equal(ChatToolCallStatus.Ok, call.Status));
+        Assert.Equal(2, result.ToolCalls[0].Rows);
+        Assert.Equal(_seed.Entities.Count, result.ToolCalls[1].Rows);
         var toolResults = model.Calls[2].Where(turn => turn.Role == "tool").ToList();
         Assert.Equal(2, toolResults.Count);
         Assert.Contains("USA", toolResults[0].Content, StringComparison.Ordinal);
@@ -174,6 +216,10 @@ public class ChatOrchestratorTests : IDisposable
         var result = await orchestrator.AnswerAsync("US GDP?");
 
         Assert.Equal("I could not answer.", result.Text);
+        var recorded = Assert.Single(result.ToolCalls);
+        Assert.Equal(ChatToolCallStatus.Invalid, recorded.Status);
+        Assert.Null(recorded.Rows);
+        Assert.Contains("metric", recorded.Error, StringComparison.Ordinal);
         var toolResult = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
         Assert.Contains("Invalid call", toolResult.Content, StringComparison.Ordinal);
         Assert.Contains("metric", toolResult.Content, StringComparison.Ordinal);
@@ -188,7 +234,8 @@ public class ChatOrchestratorTests : IDisposable
             new ChatToolCall("drop_tables", JsonDocument.Parse("{}").RootElement.Clone()),
             CancellationToken.None);
 
-        Assert.Contains("Unknown tool", result, StringComparison.Ordinal);
+        Assert.False(result.Ok);
+        Assert.Contains("Unknown tool", result.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -200,7 +247,8 @@ public class ChatOrchestratorTests : IDisposable
             new ChatToolCall("get_latest", JsonDocument.Parse("[]").RootElement.Clone()),
             CancellationToken.None);
 
-        Assert.Contains("failed", result, StringComparison.OrdinalIgnoreCase);
+        Assert.False(result.Ok);
+        Assert.Contains("failed", result.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -270,6 +318,7 @@ public class ChatOrchestratorTests : IDisposable
 
         Assert.Equal("done", result.Text);
         Assert.Equal(4, result.ToolsUsed.Count);
+        Assert.All(result.ToolCalls, recorded => Assert.Equal(ChatToolCallStatus.Ok, recorded.Status));
     }
 
     [Fact]
@@ -299,10 +348,11 @@ public class ChatOrchestratorTests : IDisposable
             _seed,
             _logger);
 
-        await orchestrator.AnswerAsync("question");
+        var result = await orchestrator.AnswerAsync("question");
 
         var toolResult = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
         Assert.Equal("(none)", toolResult.Content);
+        Assert.Equal(0, Assert.Single(result.ToolCalls).Rows);
     }
 
     [Fact]
@@ -316,6 +366,7 @@ public class ChatOrchestratorTests : IDisposable
         var result = await orchestrator.AnswerAsync("question");
 
         Assert.Equal("done", result.Text);
+        Assert.Equal(ChatToolCallStatus.Invalid, Assert.Single(result.ToolCalls).Status);
         var toolResult = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
         Assert.Contains("Unknown tool", toolResult.Content, StringComparison.Ordinal);
     }
@@ -343,6 +394,13 @@ public class ChatOrchestratorTests : IDisposable
         var result = await orchestrator.AnswerAsync("question");
 
         Assert.Equal(5, result.ToolsUsed.Count);
+        Assert.Equal(5, result.ToolCalls.Count);
+        Assert.All(result.ToolCalls, call => Assert.Equal(ChatToolCallStatus.Ok, call.Status));
+        Assert.Equal(2, result.ToolCalls[0].Rows);
+        Assert.Equal(3, result.ToolCalls[1].Rows);
+        Assert.Equal(0, result.ToolCalls[2].Rows);
+        Assert.Equal(_catalog.Codes.Count, result.ToolCalls[3].Rows);
+        Assert.Equal(_seed.Entities.Count, result.ToolCalls[4].Rows);
         var tools = model.Calls[2].Where(turn => turn.Role == "tool").Select(turn => turn.Content).ToList();
         Assert.Contains(tools, text => text.Contains("USA (gdp_usd)", StringComparison.Ordinal));
         Assert.Contains(tools, text => text.Contains("gdp_usd", StringComparison.Ordinal) && text.Contains("Gross Domestic Product", StringComparison.Ordinal));
@@ -374,6 +432,27 @@ public class ChatOrchestratorTests : IDisposable
         var result = await orchestrator.AnswerAsync("question");
 
         Assert.Contains("did not produce a final answer", result.Text, StringComparison.Ordinal);
+        Assert.Equal(3, result.ToolCalls.Count);
+        Assert.All(result.ToolCalls, recorded => Assert.Equal(ChatToolCallStatus.Ok, recorded.Status));
+    }
+
+    [Fact]
+    public async Task FailedToolDispatch_IsRecordedWithoutRows()
+    {
+        var missing = new AnalyticsService(new SqliteConnectionFactory(Path.Combine(_dir, "missing.db")));
+        var model = new FakeChatModel(
+            Intent("objective"),
+            ToolCall("c1", "get_latest", new { }),
+            Final("could not read the store"));
+        var orchestrator = new ChatOrchestrator(model, new FakeRag(), missing, _catalog, _seed, _logger);
+
+        var result = await orchestrator.AnswerAsync("latest GDP");
+
+        var recorded = Assert.Single(result.ToolCalls);
+        Assert.Equal(ChatToolCallStatus.Failed, recorded.Status);
+        Assert.Null(recorded.Rows);
+        Assert.False(string.IsNullOrWhiteSpace(recorded.Error));
+        Assert.Contains("get_latest", result.ToolsUsed);
     }
 
     [Fact]
@@ -481,8 +560,12 @@ public class ChatOrchestratorTests : IDisposable
             ToolCall("c", "get_series", new { entity = "NOPE", metric = "gdp_usd" }),
             Final("done"));
 
-        await orchestrator.AnswerAsync("question");
+        var result = await orchestrator.AnswerAsync("question");
 
+        var recorded = Assert.Single(result.ToolCalls);
+        Assert.Equal(ChatToolCallStatus.Ok, recorded.Status);
+        Assert.Equal(0, recorded.Rows);
+        Assert.Null(recorded.Error);
         var tool = Assert.Single(model.Calls[2], turn => turn.Role == "tool");
         Assert.Contains("No data found", tool.Content, StringComparison.Ordinal);
     }

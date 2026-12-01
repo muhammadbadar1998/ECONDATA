@@ -60,6 +60,13 @@ public static partial class ChatEvalAssertions
             failures.Add("objective answer used no tools");
         }
 
+        if (string.Equals(testCase.Intent, "Objective", StringComparison.Ordinal)
+            && answer.ToolCalls.Count > 0
+            && !answer.ToolCalls.Any(call => string.Equals(call.Status, "ok", StringComparison.OrdinalIgnoreCase)))
+        {
+            failures.Add("objective answer used no successful tool");
+        }
+
         if (testCase.ToolsAny.Count > 0 && !answer.ToolsUsed.Any(tool => testCase.ToolsAny.Contains(tool, StringComparer.Ordinal)))
         {
             failures.Add($"tools [{Join(answer.ToolsUsed)}] do not include any of [{Join(testCase.ToolsAny)}]");

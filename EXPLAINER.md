@@ -252,6 +252,10 @@ or `ChatIntent.Subjective` and takes one path:
   (`get_series`, `get_latest`, `compare_entities`, `rank_entities`, `list_metrics`,
   `list_entities`). `ChatToolValidator` checks names and arguments, the model may call
   up to three tools, and each result returns as text. No raw SQL and no writes.
+  Every attempt is recorded as a `ChatToolCallRecord` (tool, validated arguments,
+  `ok`/`invalid`/`failed`, row count, error); `ChatResult.ToolCalls` feeds
+  `ChatResponse.ToolCalls`, the `/chat` **Query used** block, and the CLI
+  `--show-tools` / `tools` output.
 - **Subjective** — definitions, explanations — uses `Rag/RagAnswerer`: embed the
   question, retrieve top-k documents, answer **from those documents only**, and cite
   the `doc_key`s used. Empty retrieval short-circuits with a canned "no data" answer

@@ -1,10 +1,8 @@
 using System.Net;
-using System.Text.Json;
 using EconData.Core.Ai;
-using EconData.Core.Catalog;
+using EconData.Core.Chat;
 using EconData.Core.Cli.Chat;
 using EconData.Core.Configuration;
-using EconData.Core.Rag;
 
 namespace EconData.Tests;
 
@@ -70,9 +68,9 @@ public class ChatCommandTests
     {
         var error = new StringWriter();
         var code = await ChatCommand.RunAsync(
-            new ChatOptions(8, false, string.Empty, string.Empty),
-            _ => new FakeAnswerer(),
-            (_, _) => throw new InvalidOperationException("boom"),
+            new ChatOptions(8, false, false, string.Empty, string.Empty),
+            _ => new FakeAssistant(),
+            _ => throw new InvalidOperationException("boom"),
             new StringReader(string.Empty),
             new StringWriter(),
             error,
@@ -86,9 +84,9 @@ public class ChatCommandTests
     public async Task RunAsyncWithoutQuestionUsesRepl()
     {
         var code = await ChatCommand.RunAsync(
-            new ChatOptions(8, false, string.Empty, string.Empty),
-            _ => new FakeAnswerer(),
-            (_, _) => Task.FromResult<string?>(null),
+            new ChatOptions(8, false, false, string.Empty, string.Empty),
+            _ => new FakeAssistant(),
+            _ => Task.FromResult<string?>(null),
             new StringReader("exit\n"),
             new StringWriter(),
             new StringWriter(),
@@ -97,16 +95,11 @@ public class ChatCommandTests
         Assert.Equal(0, code);
     }
 
-    private sealed class FakeAnswerer : IRagAnswerer
+    private sealed class FakeAssistant : IChatAssistant
     {
         public string Model => "fake";
 
-        public int K => 8;
-
-        public Task<(string Text, IReadOnlyList<SearchHit> Docs)> AnswerAsync(
-            string question,
-            List<ChatTurn>? history = null,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult<(string, IReadOnlyList<SearchHit>)>(("answer", Array.Empty<SearchHit>()));
+        public Task<ChatResult> AnswerAsync(string question, List<ChatTurn>? history = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatResult("answer", ChatIntent.Subjective, Array.Empty<string>(), Array.Empty<ChatToolCallRecord>()));
     }
 }

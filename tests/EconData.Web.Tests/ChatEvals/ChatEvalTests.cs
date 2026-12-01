@@ -48,6 +48,7 @@ public class ChatEvalTests : IClassFixture<ChatEvalFixture>
                 $"  question: {testCase.Question}\n" +
                 $"  intent:   {answer.Intent}\n" +
                 $"  tools:    {string.Join(",", answer.ToolsUsed)}\n" +
+                $"  calls:    {string.Join(",", answer.ToolCalls.Select(call => $"{call.Tool}({call.Status},{call.Rows})"))}\n" +
                 $"  sources:  {string.Join(",", answer.Sources)}\n" +
                 $"  answer:   {answer.Text}\n" +
                 string.Join("\n", caseFailures.Select(failure => $"  - {failure}")));

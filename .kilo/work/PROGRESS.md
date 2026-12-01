@@ -839,3 +839,35 @@ Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
   PR: https://github.com/muhammadbadar1998/ECONDATA/pull/30 (ready for review).
   CI: verification ledger, build & test (coverage), browser tests, perf report all pass.
 
+## Phase 3 — `feat/chat-tool-call-output` (2026-12-01)
+
+Plan: `.kilo/plans/1796081984462-chat-tool-call-output.md`. Tier: T2.
+
+- Added `ChatToolCallStatus`/`ChatToolCallRecord`/`ChatToolCallFormatting` and
+  `IChatAssistant`; `ChatOrchestrator` records every attempt (ok/invalid/failed, rows,
+  error) and exposes `ToolCalls`; `ToolsUsed` is derived for compatibility.
+- `/api/chat` returns `toolCalls`; `/chat` renders a collapsible **Query used** block;
+  `chat` now runs through `ChatOrchestrator` with `--show-tools` and a REPL `tools`
+  command; `--show-sources` keeps similarity via `SourceDocuments`.
+- Fixed `tests/Shared/StubChatModel`: the `(string model, params string[])` overload
+  shadowed the reply-list constructor, so single replies were ignored. Regression test
+  `ChatOrchestratorTests.StubModelRawIntentReply_IsObjective`.
+- Observed: `dotnet build EconData.slnx -m:1` -> 0 warnings/0 errors;
+  `--filter FullyQualifiedName~Chat` -> Core 88 passed, Web 46 passed + 1 live eval
+  skipped, Playwright chat test skipped (opt-in).
+- Un-runnable: live chat evals (`ECONDATA_CHAT_EVALS`) need Ollama; none installed.
+- Next: mutation proofs, full suite, coverage, format, UI, commit + Draft PR.
+
+Final gates (2026-12-01):
+- `dotnet build EconData.slnx -m:1` -> 0 warnings/0 errors.
+- `dotnet test EconData.slnx --no-build -m:1` -> Core 469 passed; Web 207 passed + 1
+  live eval skipped; Playwright 6 skipped (opt-in).
+- Coverage -> Core 5417/5417, Cli 401/401, Web 1180/1180; 100% lines/branches, `ok`.
+- `dotnet format ... --verify-no-changes` -> clean; `bash scripts/verify-ui.sh` -> 6/6.
+- Mutations (rows, invalid recording, CLI print, Web mapping) each failed and were
+  restored.
+- Commit `93196e5`; Draft PR https://github.com/muhammadbadar1998/ECONDATA/pull/31.
+  CI: build & test (coverage), verification ledger, browser tests, perf report,
+  GitGuardian all pass.
+- Un-runnable: live chat evals need Ollama (not installed).
+
