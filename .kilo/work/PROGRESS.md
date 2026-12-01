@@ -889,5 +889,7 @@ Plan: `.kilo/plans/1796081984462-coverage-exclusion-hardening.md`. Tier: T2.
 - Mutations: `path:line` -> `coverage.py` exit 2; missing attribute justification ->
   `CoveragePolicyTests` failed; verifier/move seams ignored -> their tests failed;
   `OllamaTimeout` default drift -> parity test failed. All restored.
-- Next: commit, push, update PR.
+- Commit `28c8da3`; Draft PR https://github.com/muhammadbadar1998/ECONDATA/pull/32.
+  CI: build & test (coverage), verification ledger, browser tests, perf report,
+  GitGuardian all pass.
 

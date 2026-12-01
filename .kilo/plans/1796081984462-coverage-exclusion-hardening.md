@@ -183,7 +183,7 @@ changes. No schema/data-path change, so `check-db` is not required.
 | Build | `dotnet build EconData.slnx` | 0 warnings / 0 errors | 0 warnings, 0 errors |
 | Full gate | `bash scripts/verify.sh --enforce-coverage` | 100% lines/branches, `verify: ok` | 476 Core + 209 Web; Core 5451/5451, Cli 390/390, Web 1200/1200; `verify: ok` |
 | Format | `dotnet format EconData.slnx --verify-no-changes` | exit 0 | clean (in `verify.sh`) |
-| Tree | `git status --short` | clean after commit | pending commit |
+| Tree | `git status --short` | clean after commit | clean after `28c8da3` |
 
 ## Definition of Done
 
@@ -197,7 +197,11 @@ changes. No schema/data-path change, so `check-db` is not required.
 - [x] `AppConfig` defaults are defined once; property and `FromConfiguration` parity is tested.
 - [x] `AnalyticsLimits` / `ChatLimits` replace repeated literals; behavior is unchanged.
 - [x] Build, full test suite, coverage, and format are green.
-- [ ] Docs/CHANGELOG/trackers updated; Draft PR opened.
+- [x] Docs/CHANGELOG/trackers updated; Draft PR opened.
+
+Completed 2026-12-01. Commit `28c8da3`; Draft PR
+https://github.com/muhammadbadar1998/ECONDATA/pull/32. CI on `28c8da3`: build & test
+(coverage), verification ledger, browser tests, perf report, GitGuardian all pass.
 
 ## Out of scope
 

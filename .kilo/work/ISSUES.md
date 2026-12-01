@@ -950,3 +950,6 @@
   `Vectorizer`, `AnalyticsLimits`, `ChatLimits`, SQLite busy timeout); parity test added.
   Evidence: full `verify.sh --enforce-coverage` -> 476 Core + 209 Web, 100% lines/branches,
   format clean; mutation of `OllamaTimeout` default failed the parity test.
+- [2026-12-01] [DONE] Commit `28c8da3`; Draft PR
+  https://github.com/muhammadbadar1998/ECONDATA/pull/32. CI: build & test (coverage),
+  verification ledger, browser tests, perf report, GitGuardian all pass.
