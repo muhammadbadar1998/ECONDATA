@@ -1,3 +1,5 @@
+using System.Text.Json;
+using EconData.Core.Chat;
 using EconData.Web.Services;
 
 namespace EconData.Web.Tests.ChatEvals;
@@ -100,6 +102,39 @@ public class ChatEvalAssertionsTests
     }
 
     [Fact]
+    public void ObjectiveAnswersMustUseASuccessfulTool()
+    {
+        var testCase = new ChatEvalCase(
+            "objective", "latest", "question", "Objective",
+            new[] { "get_latest" },
+            Array.Empty<string>(),
+            new[] { "1" },
+            Array.Empty<string>(),
+            Array.Empty<string>(),
+            Array.Empty<string>(),
+            Array.Empty<string>(),
+            Array.Empty<IReadOnlyList<string>>());
+
+        var invalid = new[]
+        {
+            new ChatToolCallDto("get_latest", JsonSerializer.SerializeToElement(new { }), "invalid", null, "bad arguments"),
+        };
+        var successful = new[]
+        {
+            new ChatToolCallDto("get_latest", JsonSerializer.SerializeToElement(new { }), "ok", 1, null),
+        };
+
+        Assert.Empty(ChatEvalAssertions.Evaluate(
+            testCase,
+            Answer("1", intent: "Objective", tools: new[] { "get_latest" }, toolCalls: successful)));
+        Assert.Contains(
+            ChatEvalAssertions.Evaluate(
+                testCase,
+                Answer("1", intent: "Objective", tools: new[] { "get_latest" }, toolCalls: invalid)),
+            failure => failure.Contains("no successful tool", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TryParseNumericRequiresAWholeNumericToken()
     {
         Assert.True(ChatEvalAssertions.TryParseNumeric("14,000", out var comma));
@@ -114,8 +149,14 @@ public class ChatEvalAssertionsTests
         string text,
         string intent = "Subjective",
         IReadOnlyList<string>? tools = null,
-        IReadOnlyList<string>? sources = null)
-        => new(text, intent, sources ?? Array.Empty<string>(), tools ?? Array.Empty<string>());
+        IReadOnlyList<string>? sources = null,
+        IReadOnlyList<ChatToolCallDto>? toolCalls = null)
+        => new(
+            text,
+            intent,
+            sources ?? Array.Empty<string>(),
+            tools ?? Array.Empty<string>(),
+            toolCalls ?? Array.Empty<ChatToolCallDto>());
 
     private static ChatEvalCase Case(
         IReadOnlyList<string>? expectValues = null,

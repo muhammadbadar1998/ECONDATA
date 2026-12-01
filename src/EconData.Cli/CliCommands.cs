@@ -49,6 +49,7 @@ internal static class CliFlags
         "reembed",
         "schema",
         "show-sources",
+        "show-tools",
         "silver",
         "system",
         "to",

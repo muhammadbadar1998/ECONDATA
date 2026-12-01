@@ -25,7 +25,8 @@ No database server, Docker, or credentials are required — everything lives und
 - **Chat (tool-first)**: an intent classifier routes objective questions — values,
   latest/earliest, comparisons, rankings, catalog lists — to six fixed, parameterized
   tool calls over SQLite. Explanatory questions use a vector RAG path instead.
-  Answers cite the tool results or the document keys used.
+  Every answer reports the tool calls it made (name, arguments, rows/status) or the
+  document keys used.
 - **Vector catalog (RAG)**: embeds metric/entity/series summaries into `sqlite-vec`
   (768-dim cosine) for explanatory questions.
 - **Analytics API**: growth (YoY/CAGR), rankings, correlations, and data freshness.
@@ -52,6 +53,10 @@ No database server, Docker, or credentials are required — everything lives und
 - **RAG is the secondary path**, used when the question needs prose rather than a
   lookup. It embeds the question, retrieves top-k documents from `sqlite-vec`, and
   answers from those documents, citing the `doc_key`s used.
+- **Tool-call reporting.** Every objective answer carries a `toolCalls` list — tool name,
+  validated arguments, `ok`/`invalid`/`failed`, row count, and error. `POST /api/chat`
+  returns it, the `/chat` page shows a collapsible **Query used** block, and the CLI
+  exposes `--show-tools` plus a REPL `tools` command.
 - If intent classification fails, the question falls back to RAG rather than guessing
   a tool.
 
@@ -216,7 +221,7 @@ Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
 `--vec PATH`, `--output-dir DIR`, `--lake-dir DIR`. `extract` also accepts
 `--metrics all|gdp_usd,population`, `--db` (load SQLite), and the lake tier flags
 `--bronze --silver` (each tier is independent); `vectorize` accepts `--reembed` and
-`--recent-points N`; `chat` accepts `--k N --show-sources --system FILE`.
+`--recent-points N`; `chat` accepts `--k N --show-sources --show-tools --system FILE`.
 Press Ctrl+C to cancel a running command: it unwinds gracefully, returns exit code 130,
 and leaves no partial lake partition (tier writes are atomic). `extract --dry-run` exits
 2 without touching the database or lake.

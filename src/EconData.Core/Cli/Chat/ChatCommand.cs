@@ -1,10 +1,11 @@
 using EconData.Core.Ai;
+using EconData.Core.Chat;
 using EconData.Core.Rag;
 
 namespace EconData.Core.Cli.Chat;
 
 /// <summary>Arguments for the chat command.</summary>
-public sealed record ChatOptions(int K, bool ShowSources, string SystemPromptPath, string Question);
+public sealed record ChatOptions(int K, bool ShowSources, bool ShowTools, string SystemPromptPath, string Question);
 
 /// <summary>Wires the system prompt, startup checks, and one-shot/REPL chat modes.</summary>
 public static class ChatCommand
@@ -32,15 +33,15 @@ public static class ChatCommand
 
     public static async Task<int> RunAsync(
         ChatOptions options,
-        Func<string, IRagAnswerer> answererFactory,
-        Func<IRagAnswerer, CancellationToken, Task<string?>> preflight,
+        Func<string, IChatAssistant> assistantFactory,
+        Func<CancellationToken, Task<string?>> preflight,
         TextReader input,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(answererFactory);
+        ArgumentNullException.ThrowIfNull(assistantFactory);
         ArgumentNullException.ThrowIfNull(preflight);
 
         var systemPrompt = RagAnswerer.DefaultSystemPrompt;
@@ -57,12 +58,12 @@ public static class ChatCommand
             }
         }
 
-        var answerer = answererFactory(systemPrompt);
+        var assistant = assistantFactory(systemPrompt);
 
         string? problem;
         try
         {
-            problem = await preflight(answerer, cancellationToken).ConfigureAwait(false);
+            problem = await preflight(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -78,10 +79,10 @@ public static class ChatCommand
 
         if (!string.IsNullOrEmpty(options.Question))
         {
-            await ChatRepl.HandleTurnAsync(answerer, options.Question, new List<ChatTurn>(), output, options.ShowSources, cancellationToken).ConfigureAwait(false);
+            await ChatRepl.HandleTurnAsync(assistant, options.Question, new List<ChatTurn>(), output, options.ShowSources, options.ShowTools, cancellationToken).ConfigureAwait(false);
             return 0;
         }
 
-        return await ChatRepl.RunAsync(answerer, options.ShowSources, input, output, cancellationToken).ConfigureAwait(false);
+        return await ChatRepl.RunAsync(assistant, options.K, options.ShowSources, options.ShowTools, input, output, cancellationToken).ConfigureAwait(false);
     }
 }

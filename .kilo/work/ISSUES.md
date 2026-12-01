@@ -910,3 +910,19 @@
   delete absent aliases/memberships/synonyms in one transaction. Evidence:
   `DatabaseLoaderIntegrationTests.ReconcilesAliasesMembershipsAndSynonymsWithConfig`;
   Tier 1 mutation (skip alias reconcile) failed, restored. Commit `46064ed`.
+
+## Chat tool-call output (2026-12-01)
+
+- [2026-12-01] [DONE] CLI chat drift: `chat` now uses `ChatOrchestrator`
+  (`IChatAssistant`) instead of the RAG-only answerer, matching README/DEV_GUIDE.
+  Evidence: `CliProgramTests.Chat_WithInjectedModels_AnswersOneShotQuestion`,
+  `Chat_WithShowTools_PrintsTheToolCallUsed`; `ChatReplTests` cover history/sources/tools.
+- [2026-12-01] [DONE] Objective answers expose `ToolCalls` with arguments, status, rows,
+  and error on `/api/chat`, `/chat`, and the CLI. Evidence:
+  `ChatOrchestratorTests` (ok/invalid/failed/no-data/multi-call),
+  `ChatToolCallTests`, `ChatToolCallPresentationTests`,
+  `ChatEndpointSuccessTests.Ask_ObjectiveQuestion_ReturnsTheToolCallsUsed`,
+  `ChatAnswerServiceTests.ObjectiveAnswerMapsToolCallsToTheWireDto`.
+- [2026-12-01] [FIXED] `tests/Shared/StubChatModel` overload shadowing: a single reply was
+  interpreted as the model name, so queued replies were ignored. Evidence:
+  `ChatOrchestratorTests.StubModelRawIntentReply_IsObjective`.

@@ -17,7 +17,7 @@ namespace EconData.Core.Chat;
 // parameterized queries the LLM selects by name and parameters; the LLM never
 // authors SQL.
 /// </summary>
-public sealed class ChatOrchestrator
+public sealed class ChatOrchestrator : IChatAssistant
 {
     private const int MaxToolIterations = 3;
     private const string ObjectiveIntent = "objective";
@@ -52,7 +52,7 @@ public sealed class ChatOrchestrator
         var trimmed = (question ?? string.Empty).Trim();
         if (trimmed.Length == 0)
         {
-            return new ChatResult(string.Empty, ChatIntent.Subjective, Array.Empty<string>(), Array.Empty<string>());
+            return new ChatResult(string.Empty, ChatIntent.Subjective, Array.Empty<string>(), Array.Empty<ChatToolCallRecord>());
         }
 
         var intent = await ClassifyIntentAsync(trimmed, cancellationToken).ConfigureAwait(false);
@@ -123,7 +123,7 @@ public sealed class ChatOrchestrator
     private async Task<ChatResult> AnswerSubjectiveAsync(string question, List<ChatTurn>? history, CancellationToken cancellationToken)
     {
         var (text, docs) = await _rag.AnswerAsync(question, history, cancellationToken).ConfigureAwait(false);
-        return new ChatResult(text, ChatIntent.Subjective, docs.Select(d => d.DocKey).ToList(), Array.Empty<string>());
+        return new ChatResult(text, ChatIntent.Subjective, docs.Select(d => d.DocKey).ToList(), Array.Empty<ChatToolCallRecord>(), docs);
     }
 
     private async Task<ChatResult> AnswerObjectiveAsync(string question, List<ChatTurn>? history, CancellationToken cancellationToken)
@@ -154,7 +154,7 @@ public sealed class ChatOrchestrator
         }).ToList();
 
         var toolsJson = JsonSerializer.SerializeToElement(tools);
-        var toolsUsed = new List<string>();
+        var toolCallRecords = new List<ChatToolCallRecord>();
 
         for (var iteration = 0; iteration < MaxToolIterations; iteration++)
         {
@@ -173,7 +173,7 @@ public sealed class ChatOrchestrator
                     history.Add(new ChatTurn("user", question));
                     history.Add(new ChatTurn("assistant", text));
                 }
-                return new ChatResult(text, ChatIntent.Objective, Array.Empty<string>(), toolsUsed);
+                return new ChatResult(text, ChatIntent.Objective, Array.Empty<string>(), toolCallRecords);
             }
 
             // Echo the assistant's tool calls back so the model can pair results with them.
@@ -184,39 +184,56 @@ public sealed class ChatOrchestrator
 
             foreach (var call in toolCalls)
             {
-                toolsUsed.Add(call.Name);
                 var validation = ChatToolValidator.Validate(call.Name, call.Arguments);
-                var result = validation is { IsValid: true, Call: not null }
-                    ? await DispatchAsync(validation.Call, cancellationToken).ConfigureAwait(false)
-                    : $"Invalid call to {call.Name}: {validation.Error}";
+                ToolDispatchResult result;
+                ChatToolCallStatus status;
+                if (validation is { IsValid: true, Call: not null })
+                {
+                    result = await DispatchAsync(validation.Call, cancellationToken).ConfigureAwait(false);
+                    status = result.Ok ? ChatToolCallStatus.Ok : ChatToolCallStatus.Failed;
+                }
+                else
+                {
+                    result = new ToolDispatchResult($"Invalid call to {call.Name}: {validation.Error}", 0, false, validation.Error);
+                    status = ChatToolCallStatus.Invalid;
+                }
 
-                _logger.Debug("Tool {Tool} returned {Length} character(s): {Preview}",
+                toolCallRecords.Add(new ChatToolCallRecord(
                     call.Name,
-                    result.Length,
-                    result.Length > 400 ? result[..400] : result);
+                    call.Arguments.Clone(),
+                    status,
+                    result.Ok ? result.Rows : null,
+                    result.Ok ? null : result.Error));
 
-                messages.Add(new ChatTurn("tool", result, ToolCallId: call.Id));
+                _logger.Debug("Tool {Tool} {Status} rows={Rows} returned {Length} character(s): {Preview}",
+                    call.Name,
+                    status,
+                    result.Rows,
+                    result.Text.Length,
+                    result.Text.Length > 400 ? result.Text[..400] : result.Text);
+
+                messages.Add(new ChatTurn("tool", result.Text, ToolCallId: call.Id));
             }
         }
 
-        return new ChatResult("The model did not produce a final answer after several attempts.", ChatIntent.Objective, Array.Empty<string>(), toolsUsed);
+        return new ChatResult("The model did not produce a final answer after several attempts.", ChatIntent.Objective, Array.Empty<string>(), toolCallRecords);
     }
 
-    internal async Task<string> DispatchAsync(ChatToolCall call, CancellationToken cancellationToken)
+    internal async Task<ToolDispatchResult> DispatchAsync(ChatToolCall call, CancellationToken cancellationToken)
     {
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             return call.Name switch
             {
-                "get_series" => FormatSeries(GetSeries(GetString(call.Arguments, "entity"), GetString(call.Arguments, "metric"))),
-                "get_latest" => FormatSnapshot(GetLatestSnapshot(
+                "get_series" => Series(GetSeries(GetString(call.Arguments, "entity"), GetString(call.Arguments, "metric"))),
+                "get_latest" => Snapshot(GetLatestSnapshot(
                     OptString(call.Arguments, "entity"), OptString(call.Arguments, "metric"), OptString(call.Arguments, "category"))),
-                "compare_entities" => FormatSeries(CompareEntities(GetString(call.Arguments, "metric"), GetStringArray(call.Arguments, "entities"))),
-                "rank_entities" => FormatSnapshot(RankEntities(GetString(call.Arguments, "metric"), GetString(call.Arguments, "direction"), GetLimit(call.Arguments))),
-                "list_metrics" => FormatList(_catalog.Codes.Select(c => $"{c} — {_catalog.Get(c)?.MetricName ?? c}")),
-                "list_entities" => FormatList(_seed.Entities.Select(e => $"{e.EntityCode} — {e.EntityName}")),
-                _ => $"Unknown tool {call.Name}.",
+                "compare_entities" => Series(CompareEntities(GetString(call.Arguments, "metric"), GetStringArray(call.Arguments, "entities"))),
+                "rank_entities" => Snapshot(RankEntities(GetString(call.Arguments, "metric"), GetString(call.Arguments, "direction"), GetLimit(call.Arguments))),
+                "list_metrics" => List(_catalog.Codes.Select(c => $"{c} — {_catalog.Get(c)?.MetricName ?? c}")),
+                "list_entities" => List(_seed.Entities.Select(e => $"{e.EntityCode} — {e.EntityName}")),
+                _ => Failure($"Unknown tool {call.Name}."),
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -226,9 +243,23 @@ public sealed class ChatOrchestrator
         catch (Exception ex)
         {
             _logger.Warn(ex, "Tool {Tool} failed.", call.Name);
-            return $"Tool {call.Name} failed: {ex.Message}.";
+            return Failure($"Tool {call.Name} failed: {ex.Message}.");
         }
     }
+
+    private static ToolDispatchResult Series(IReadOnlyList<SeriesPoint> points)
+        => new(FormatSeries(points), points.Count, true, null);
+
+    private static ToolDispatchResult Snapshot(IReadOnlyList<LatestSnapshotRow> rows)
+        => new(FormatSnapshot(rows), rows.Count, true, null);
+
+    private static ToolDispatchResult List(IEnumerable<string> items)
+    {
+        var list = items.ToList();
+        return new ToolDispatchResult(FormatList(list), list.Count, true, null);
+    }
+
+    private static ToolDispatchResult Failure(string text) => new(text, 0, false, text);
 
     private static string GetString(JsonElement args, string name)
         => args.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
@@ -394,4 +425,16 @@ public sealed class ChatOrchestrator
 }
 
 /// <summary>The result of a chat turn.</summary>
-public sealed record ChatResult(string Text, ChatIntent Intent, IReadOnlyList<string> Sources, IReadOnlyList<string> ToolsUsed);
+public sealed record ChatResult(
+    string Text,
+    ChatIntent Intent,
+    IReadOnlyList<string> Sources,
+    IReadOnlyList<ChatToolCallRecord> ToolCalls,
+    IReadOnlyList<SearchHit>? SourceDocuments = null)
+{
+    /// <summary>Tool names attempted this turn, in order, for compatibility with earlier callers.</summary>
+    public IReadOnlyList<string> ToolsUsed { get; } = ToolCalls.Select(call => call.Tool).ToList();
+}
+
+/// <summary>Text shown to the model plus the row/status metadata recorded for the answer.</summary>
+internal sealed record ToolDispatchResult(string Text, int Rows, bool Ok, string? Error);

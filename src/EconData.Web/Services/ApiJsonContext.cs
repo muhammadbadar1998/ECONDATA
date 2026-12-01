@@ -27,6 +27,8 @@ namespace EconData.Web.Services;
 [JsonSerializable(typeof(DashboardLayout))]
 [JsonSerializable(typeof(ChatRequest))]
 [JsonSerializable(typeof(ChatResponse))]
+[JsonSerializable(typeof(ChatToolCallDto))]
+[JsonSerializable(typeof(List<ChatToolCallDto>))]
 [JsonSerializable(typeof(List<MetricCoverage>))]
 [JsonSerializable(typeof(List<SeriesPoint>))]
 [JsonSerializable(typeof(List<LatestSnapshotRow>))]

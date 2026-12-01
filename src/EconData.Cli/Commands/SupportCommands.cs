@@ -45,7 +45,7 @@ internal static partial class Program
 
     private static readonly HashSet<string> BooleanFlags = new(StringComparer.OrdinalIgnoreCase)
     {
-        "db", "bronze", "silver", "reembed", "show-sources", "dry-run",
+        "db", "bronze", "silver", "reembed", "show-sources", "show-tools", "dry-run",
     };
 
     private static readonly Dictionary<string, (HashSet<string> Allowed, HashSet<string> Required)> CommandSpecs =
@@ -58,7 +58,7 @@ internal static partial class Program
             ["extract"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics", "db", "bronze", "silver", "dry-run", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metrics" }),
             ["lake"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
             ["vectorize"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "reembed", "recent-points", "schema" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
-            ["chat"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "k", "show-sources", "system", "question" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
+            ["chat"] = (new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "k", "show-sources", "show-tools", "system", "question" }, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
         };
 
     private static bool ValidateOptions(string command, Arguments options, TextWriter error)

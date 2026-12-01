@@ -326,6 +326,13 @@ guessing a tool.
 may call up to three tools in sequence; each result is returned to it as text, and a
 tool failure is reported to the model rather than replaced by a guessed answer.
 
+Every attempt is recorded as a `ChatToolCallRecord`: tool name, validated arguments,
+`ok` / `invalid` / `failed`, the formatted row count (`0` for a valid empty result), and
+the error text for rejected or failed calls. `/api/chat` returns these as `toolCalls`,
+the `/chat` page renders a collapsible **Query used (N)** block, and the CLI prints them
+with `--show-tools` or the REPL `tools` command. The record is additive; `ToolsUsed`
+remains a derived list of attempted tool names for older callers.
+
 ### Explanatory questions — RAG
 
 The question is embedded, the top-k documents are retrieved from `dbe_embeddings`
@@ -353,12 +360,13 @@ cross-entity aggregates — those are objective questions and go through tools, 
 ```bash
 dotnet run --project src/EconData.Cli -- chat                                   # REPL
 dotnet run --project src/EconData.Cli -- chat --question "latest US GDP"        # one-shot
+dotnet run --project src/EconData.Cli -- chat --question "latest US GDP" --show-tools
 dotnet run --project src/EconData.Cli -- chat --k 5 --show-sources
 dotnet run --project src/EconData.Cli -- chat --system prompts/rag.txt
 ```
-REPL commands: `help`, `sources` (re-print the last answer's sources), `reset`
-(clear the in-memory transcript), `exit`/`quit` (or Ctrl-D). History is capped at
-the last 10 turns and is never persisted.
+REPL commands: `help`, `tools` (re-print the last answer's tool calls), `sources`
+(re-print the last answer's sources), `reset` (clear the in-memory transcript),
+`exit`/`quit` (or Ctrl-D). History is capped at the last 10 turns and is never persisted.
 
 ### Troubleshooting
 | Symptom | Fix |
