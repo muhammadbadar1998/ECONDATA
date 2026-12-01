@@ -805,6 +805,64 @@ IDs: SIM-003, ABS-001. Branch `fix/audit-remaining`. Tier: T2/T3.
   SQLite and gold upserts now call the same builder (no behavior change).
 - Observed: 556 Core + 188 Web, coverage 100% Core/Cli/Web, whitespace clean.
 
+## Chat typing fix + local Ollama setup (2026-12-01, resumed after session crash)
+
+Plan: `.kilo/plans/1796096058560-chat-typing-ollama-setup.md`. Tier: T2. No source changes.
+
+Observed (commands + output):
+- `git fetch origin`; `git merge --ff-only origin/main` -> `b50ac25..8ba7048`, clean.
+  `grep 'onsubmit\|bind:event' ChatComposer.razor` -> `<form ... @onsubmit="AskAsync"` and
+  `@bind:event="oninput"` (merged composer fix present).
+- Stopped old PID 117411; `dotnet build EconData.slnx` -> 0 warnings / 0 errors.
+- Started web app; `http://127.0.0.1:5000/chat` -> 200 and HTML contains
+  `<form class="card-body d-flex gap-2" ... action="/chat">`. Only HTTP 5000 binds here;
+  7047/HTTPS did not launch (unrelated to typing).
+- Exact-phrase regression: temporarily changed the Playwright string to
+  `i am typing in the box`; `Chat_ComposerAcceptsTypedInput` -> 1 passed; reverted with
+  `git checkout`, `git diff` empty.
+- Ollama: sudo needs a password, so used the rootless tarball
+  (`ollama-linux-amd64.tar.zst`, v0.40.19) at `~/.local/opt/ollama`; `ollama serve` up on
+  `127.0.0.1:11434`. `ollama list` -> `nomic-embed-text:latest` (274 MB) and
+  `qwen2.5:1.5b-instruct` (986 MB); `/api/tags` lists both.
+- `config/appsettings.json` created from the example with `LLM_MODEL=qwen2.5:1.5b-instruct`,
+  `LLM_TIMEOUT=300`, `LLM_MAX_TOKENS=512`; `git check-ignore` confirms it is ignored.
+- DB: the existing `output/econdata.db` (261,780 observations, 26 metrics, 278 entities,
+  0 embeddings) predated `dbe_schema_meta`; `check-db` failed. Backed up to
+  `/tmp/kilo/econdata.pre-init.db`, then `init-db` migrated v1->v2 (backup
+  `output/econdata.db.pre-v2.bak`); `check-db` -> `schema_version=2; missing=none`.
+  Observed count unchanged (261,780 observations). Source tree untouched.
+- `vectorize` -> `embedded=6052 updated=6052 orphans_removed=0 errors=0`;
+  `dbe_embeddings` -> `nomic-embed-text` 6052 rows.
+- Checks: `dotnet test ... EconData.Web.Tests` -> 209 passed, 1 skipped (opt-in eval);
+  `bash scripts/verify-ui.sh` -> 6 passed; `dotnet format --verify-no-changes` -> clean.
+- Objective smoke (CLI): `chat --question "What is the latest US GDP?"` -> intent Objective,
+  tool-backed answer `27360935000000 Current US$`.
+- Subjective smoke (CLI): `chat --question "Give me a brief overview..."` -> intent
+  Subjective, retrieved 8 docs, grounded answer with 8 sources
+  (`gdp_usd` similarity=0.6458, ...). Note: `"What is GDP?"` was classified Objective by the
+  1.5B and answered from the metric tool, so it did not exercise RAG.
+- Web API: `POST /api/chat {"question":"What is the latest US GDP?"}` -> HTTP 200,
+  `toolsUsed:["get_latest"]`, `toolCalls[0].status=ok, rows=1`.
+- Web log after restart: no new `Connection refused`; only the unrelated
+  `HttpsRedirectionMiddleware` warning (HTTP-only profile). Old refusals are from 11-30.
+- Golden eval: `ECONDATA_CHAT_EVALS=1 ECONDATA_CHAT_EVAL_SEED=12345` ->
+  sample 8/22 `[subjective-us-gdp, compare-us-jpn-population-2024, rank-top-population-2024,
+  series-us-population-2023, refusal-mars-gdp, latest-us-gdp, list-metrics,
+  rank-lowest-unemployment-2024]`; 6 passed, 2 failed. Classified as **model quality** (not
+  product bugs), cases not weakened:
+  - `compare-us-jpn-population-2024`: `compare_entities` returned ok/5 rows, but the 1.5B
+    rendered `USA: 400 Persons / Japan: 127 Persons` and missed the expected value; tool
+    path worked, answer formatting/units wrong.
+  - `rank-lowest-unemployment-2024`: the 1.5B emitted a `get_latest` JSON tool call as text
+    instead of invoking it, so no tools ran and no value was produced.
+  The 1.5B did emit structured tool calls elsewhere (both objective smokes), so no 3B
+  fallback was triggered per the plan's decision rule.
+- Tree: `git status --short` -> only the untracked plan file and
+  `output/econdata.db.pre-v2.bak` (migration backup, not a source change);
+  `config/appsettings.json` ignored.
+
+Tier: T2 (no escalation). No commit/PR (production fix already merged).
+
 ## Phase 1 — `fix/chat-composer-typing` (2026-11-30)
 
 Plan: `.kilo/plans/1796068283370-chat-input-and-eval-suite.md`. Tier: T2.
