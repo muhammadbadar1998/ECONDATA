@@ -9,10 +9,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-DOTNET="${DOTNET:-dotnet}"
-if ! command -v "$DOTNET" >/dev/null 2>&1 && [[ -x "$HOME/.dotnet/dotnet" ]]; then
-  DOTNET="$HOME/.dotnet/dotnet"
-fi
 
 LABEL=after
 ITERATIONS=20
@@ -66,10 +62,14 @@ LOG="$(mktemp)"
 LAKE_DIR="$(mktemp -d)"
 export ECONDATA_SQLITE_PATH="$DB"
 export ECONDATA_LAKE_DIR="$LAKE_DIR/lake"
-export ASPNETCORE_URLS="http://127.0.0.1:$PORT"
-export ASPNETCORE_ENVIRONMENT=Production
+export OUTPUT_DIR="$LAKE_DIR/output"
+export ECONDATA_LOG_DIR="$LAKE_DIR/logs"
+export urls="http://127.0.0.1:$PORT"
+mkdir -p "$OUTPUT_DIR" "$ECONDATA_LOG_DIR"
 
-"$DOTNET" run --project src/EconData.Web --configuration Release --no-launch-profile >"$LOG" 2>&1 &
+BIN="$LAKE_DIR/econdata-web"
+go build -o "$BIN" ./cmd/econdata-web
+"$BIN" >"$LOG" 2>&1 &
 APP_PID=$!
 cleanup() {
   kill "$APP_PID" 2>/dev/null || true

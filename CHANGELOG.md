@@ -24,6 +24,11 @@ All notable changes to this project are documented here. Format loosely follows
   sampler, and assertion tests run in normal CI without Ollama.
 
 ### Changed
+- **Go + HTMX migration.** The pipeline, CLI, analytics API, chat/RAG stack, jobs, and
+  dashboard now run on Go 1.26 with `modernc.org/sqlite` + embedded sqlite-vec v0.1.9
+  (no CGO), server-rendered Go templates, and HTMX 2.0.8. Response shapes, CSV bytes,
+  vector encoding, job enums, and error statuses were checked against the retired .NET
+  host and are covered by `testdata/goldens` plus Playwright smoke tests.
 - **Coverage policy and shared limits.** `scripts/coverage-exclusions.txt` accepts only
   whole-file entries; `path:line` exclusions are rejected by `scripts/coverage.py`, and
   `CoveragePolicyTests` enforce existing literal paths plus justified
@@ -34,6 +39,10 @@ All notable changes to this project are documented here. Format loosely follows
   tools with a RAG fallback) instead of the RAG-only answerer; `--system` still applies to
   the subjective path. `--show-sources` still prints document keys and similarity.
 ### Removed
+- **.NET/Blazor host.** Removed `src/`, `tests/`, `EconData.slnx`, `global.json`,
+  `Directory.Build.props`, the vendored `native/sqlite-vec/` extension, and the
+  .NET-only verification/coverage scripts. The three required CI check names are
+  unchanged; the coverage gate is a documented ratchet at 65%.
 - **DuckDB gold tier and serving-mode switch.** SQLite (`output/econdata.db`) is the only
   structured serving store. Removed `GoldTier`, `GoldRebuilder`, `GoldConnectionPool`,
   `AnalyticsConnection`, `DuckDbSchema`, `ImportSummary`, `ServingStore`, the

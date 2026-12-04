@@ -3,7 +3,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
-!native/sqlite-vec/linux-x64/vec0.so
 .Python
 env/
 build/
@@ -34,7 +33,7 @@ config/.env
 # Local configuration (may contain API keys); copy config/appsettings.example.json
 config/appsettings.json
 
-# .NET / MSBuild
+# Build/IDE artifacts
 bin/
 obj/
 *.user
@@ -65,10 +64,15 @@ output/*.duckdb-shm
 # Dashboard layout (W4)
 output/dashboards.json
 
-# NLog text logs (solution root)
+# Runtime log files (solution root)
 /logs/
 
 # Local agent workspace
 .kilocode/
 
 # Kilo project instructions, plans and working docs are committed with the repo
+
+# Go migration build artifacts
+/econdata
+/econdata-web
+*.test

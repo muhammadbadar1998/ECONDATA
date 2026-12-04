@@ -17,8 +17,8 @@ Match model capability to task complexity. Do not override the user's selected s
 | Tier | Task types | Model guidance | Cost discipline |
 |---|---|---|---|
 | T1 — Mechanical | Scaffolding, boilerplate, docs, `CHANGELOG.md` text, renaming, formatting, test fixtures, mechanical edits across many files | Active session/global model (or `small_model` if configured in `kilo.jsonc`) | Fast-path: skip `.kilo/work/` ceremony and execute directly after classifying. |
-| T2 — Standard | Feature implementation to an approved plan, test writing, Blazor UI wiring, `config/metrics.json` entries, small refactors, bug fixes with a known cause | Active session/global model (default) | Escalate to T3 on the second failed attempt at the same problem. |
-| T3 — Deep | Hard reasoning: schema design, SQLite/`sqlite-vec` integration, data-access race conditions, Blazor concurrency, root-causing failures with no reproduction, cross-project architecture | `kilo/deepseek/deepseek-v4.1-flash` (`variant: high`) or active reasoning model | Use deliberately and briefly; hand results back to T2 for execution. |
+| T2 — Standard | Feature implementation to an approved plan, test writing, HTMX page/fragment wiring, `config/metrics.json` entries, small refactors, bug fixes with a known cause | Active session/global model (default) | Escalate to T3 on the second failed attempt at the same problem. |
+| T3 — Deep | Hard reasoning: schema design, SQLite/`sqlite-vec` integration, data-access race conditions, job/HTMX concurrency, root-causing failures with no reproduction, cross-project architecture | `kilo/deepseek/deepseek-v4.1-flash` (`variant: high`) or active reasoning model | Use deliberately and briefly; hand results back to T2 for execution. |
 
 Rules:
 
@@ -39,7 +39,7 @@ Subagents inherit the active session model unless overridden in `kilo.jsonc` und
 | Agent | Suggested tier | Use for |
 |---|---|---|
 | `code` (default) | T2 | Normal implementation work. |
-| `debug` | T3 | Failing tests, pipeline/idempotency bugs, Blazor job lifecycle issues. |
+| `debug` | T3 | Failing tests, pipeline/idempotency bugs, job lifecycle issues. |
 | `explore` | T1 | Read-only searches before planning. |
 
 ## Prompt Caching
@@ -117,9 +117,10 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
 - Write unit/integration tests **and** UAT assertions before implementation. Express UAT as
   executable checks where possible (`check-db` against a scratch `--db-path`, `curl` against
   the Web API) and as a written checklist otherwise.
-- Tests must exercise real implementation — hermetic temp SQLite/DuckDB, `tests/Shared/`
-  fakes, no mocks of Core logic, real `sqlite-vec` for vector paths. Hosts must use
-  `TempStore`/`TestEnvironment` so nothing is written under repo `output/` or `logs/`.
+- Tests must exercise real implementation — hermetic temp SQLite via `t.TempDir()`,
+  `testdata/fixture.sql`/goldens, in-package fakes, and real embedded `sqlite-vec` for
+  vector paths. Set `OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR` to temp locations
+  so nothing is written under repo `output/` or `logs/`.
 - Confirm the new tests fail for the right reason, and record that in `PROGRESS.md` (for T2/T3).
 
 ### 2. Implement
@@ -138,7 +139,7 @@ T2 and T3 changes run all six phases in order (T1 mechanical edits run Phases 1 
 ### 4. Verify
 
 - Run the smallest relevant checks from the `AGENTS.md` quality table for every touched
-  project (build, targeted test filter, `dotnet format --verify-no-changes`, `check-db` for
+  project (`bash scripts/verify-go.sh`, targeted `go test`, `gofmt`, and `check-db` for
   schema/data-path changes).
 - Apply the `AGENTS.md` **Verification Protocol** tiers: Tier 1 mutation-proof for new tests
   that assert an absence (dry-run, no-op), Tier 2 end-to-end for any changed CLI/API/file

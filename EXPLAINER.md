@@ -1,275 +1,82 @@
-# EconData — Architecture & Codebase Explainer
+# EconData explained
 
-Developer/architecture manual for the .NET 11 + SQLite implementation of the
-Global Economic Data Extraction Pipeline.
+EconData is a single-binary Go + HTMX application for macroeconomic data. It has three
+layers:
 
----
+1. **Ingest** (`internal/extract` → `internal/transform` → `internal/pipeline` →
+   `internal/store`): fetch provider series, parse periods, normalize units, resolve
+   entities, and upsert observations into SQLite. Optional bronze/silver Parquet tiers
+   (`internal/lake`) stage raw and typed data.
+2. **Serve** (`internal/analytics`, `internal/catalog`, `internal/ai`, `internal/chat`,
+   `internal/web`, `internal/api`): read SQLite for analytics, tool calls, RAG, JSON
+   endpoints, and server-rendered pages. HTMX handles in-page interactions; there is a
+   small vanilla-JS island for GridStack/ECharts.
+3. **Operate** (`cmd/econdata`, `internal/jobs`, `internal/logging`, `internal/dashboard`):
+   CLI commands, one-at-a-time jobs with polling progress, rotating logs, and a
+   concurrency-safe dashboard layout file.
 
-## Quick reference
-
-| Task | Command |
-| :--- | :--- |
-| Build | `dotnet build EconData.slnx` |
-| Init SQLite schema | `dotnet run --project src/EconData.Cli -- init-db` |
-| Check schema | `dotnet run --project src/EconData.Cli -- check-db` |
-| Readiness check | `dotnet run --project src/EconData.Cli -- doctor` |
-| Full pipeline into SQLite | `dotnet run --project src/EconData.Cli -- extract --metrics all --db` |
-| Full pipeline into SQLite + Parquet | `dotnet run --project src/EconData.Cli -- extract --metrics all --db --bronze --silver` |
-| Lake status | `dotnet run --project src/EconData.Cli -- lake status` |
-| Vectorize catalog | `dotnet run --project src/EconData.Cli -- vectorize` |
-| Ask a question | `dotnet run --project src/EconData.Cli -- chat --question "..."` |
-| Tests | `dotnet test EconData.slnx` |
-
----
-
-## Solution layout
+## Data flow
 
 ```
-EconData.slnx
-Directory.Build.props          # net11.0, C# 15, nullable, analyzers, warnings-as-errors
-global.json                    # pins the .NET SDK
-config/
-  metrics.json                 # metric catalog (unchanged from the Python era)
-  entities.json                # canonical entities + aliases + memberships
-  appsettings.example.json     # template; copy to appsettings.json (gitignored, may hold API keys)
-sql/sqlite/schema.sql          # normalized SQLite DDL + views
-native/sqlite-vec/             # vendored sqlite-vec loadable extension (v0.1.9)
-src/EconData.Core/             # class library: all domain + services
-src/EconData.Core/Lake/        # bronze/silver Parquet staging
-src/EconData.Cli/              # console app: command dispatch (Program.cs)
-tests/EconData.Tests/          # xUnit tests
-output/                        # econdata.db, lake/, logs (gitignored)
+DBnomics/FRED/EIA
+      │  raw series (period/value text)
+      ▼
+extract ──► transform (period range, unit normalization, entity resolution)
+      │
+      ├──► lake/bronze (append-only raw Parquet)
+      ├──► lake/silver (typed Parquet per metric)
+      └──► SQLite dbe_observations (idempotent upsert)
+                 │
+                 ├──► derived aggregates (dbe_derived_observations)
+                 ├──► analytics views (v_observations_all, v_latest_metrics_snapshot)
+                 ├──► vector catalog (dbe_embeddings + dbe_embeddings_vec)
+                 └──► JSON API / pages / chat
 ```
 
-### Core modules (Python → C#)
+`v_observations_all` unions raw and derived rows with `source_kind`. The latest snapshot
+prefers raw on a tie; ranking excludes aggregates/placeholders; freshness is raw-only.
 
-| Python (former) | C# |
-| :--- | :--- |
-| `config.py` | `Configuration/AppConfig`, `MetricsCatalog` |
-| `extractor.py` | `Extraction/DBnomicsExtractor` (implements `ISeriesSource`) |
-| `helpers.py` | `Transform/PeriodParser`, `Transform/UnitNormalizer` |
-| `transformer.py` | `Transform/DataTransformer` |
-| `entities.py` | `config/entities.json` + `Entities/EntitySeed` |
-| `entity_resolver.py` | `Entities/EntityResolver` |
-| `db.py` / `db_loader.py` | `Data/SqliteConnectionFactory`, `Data/SchemaInitializer`, `Data/DatabaseLoader`, `Data/BulkUpsert`, `Data/RegistryRows`, `Data/CodeMap` |
-| `embeddings.py` / `llm.py` | `Ai/OllamaEmbedder`, `Ai/LLMClient` |
-| `vectorizer.py` | `Catalog/Vectorizer`, `Catalog/VectorStore`, `Catalog/CoverageReader` |
-| `rag.py` / `chat.py` | `Chat/ChatOrchestrator`, `Chat/ChatTools`, `Chat/ChatToolValidator`, `Rag/RagAnswerer`, `Cli/Chat/ChatRepl`, `Cli/Chat/ChatCommand` |
-| `main.py` | `Cli/Program`, `Cli/PipelineRunner` |
-| `logging_config.py` | `Logging/LoggingSetup` (NLog) |
+## Package map
 
----
+- `internal/config`: typed config from `config/appsettings.json` → env → CLI overrides,
+  plus catalog/entity validation and path resolution.
+- `internal/store`: SQLite connection factory (WAL/read-only pragmas), schema
+  init/verify/v1→v2 migration, chunked upsert, loader, code maps.
+- `internal/extract`: DBnomics paging, FRED/EIA series, retry/redaction, composite router.
+- `internal/transform`, `internal/entities`: period parsing, safe unit math, alias/ISO3/
+  unknown entity resolution.
+- `internal/aggregation`: derived sum/mean with the half-coverage rule.
+- `internal/pipeline`: selection, outcomes/status, runner, tier flags.
+- `internal/lake`: bronze/silver Parquet, atomic temp+rename, `.count` sidecars.
+- `internal/analytics`: coverage/series/snapshot/runs/growth/ranking/correlation/
+  freshness/lake status.
+- `internal/ai`: Ollama embedder and OpenAI-wire chat client.
+- `internal/catalog`: document formatting/hashing, vec0 store, coverage reader, vectorizer.
+- `internal/chat`: six fixed tools, validator, RAG answerer, orchestrator.
+- `internal/jobs`: single-job service, progress steps, bounded log sink, pipeline executor.
+- `internal/dashboard`: layout validation, defaults, revision/CAS, corrupt-file quarantine.
+- `internal/webread` + `internal/cache`: 30s single-flight read cache with generation
+  invalidation.
+- `internal/web`, `web/templates`, `web/static`: handlers, templates, HTMX, builder JS.
+- `internal/logging`: rotating file sinks and console split.
 
-## Idempotent UPSERT strategy
+## Why these choices
 
-The pipeline is safe for recurring runs; it never wipes existing data and
-incrementally upserts via `ON CONFLICT` clauses keyed on stable natural keys. One chunked
-implementation (`Data/BulkUpsert`), one registry-row builder (`Data/RegistryRows`), one
-code→id loader (`Data/CodeMap`), and one derived-aggregation CTE
-(`Aggregation/AggregationSql`) serve SQLite.
+- **SQLite is the serving store.** One file, no server, WAL for concurrent readers. The
+  vector index lives in the same file (sqlite-vec).
+- **Pure Go SQLite.** `modernc.org/sqlite` plus its embedded `vec` package avoids CGO and
+  native extension files while reading the existing vec0 data byte-for-byte.
+- **Server-rendered pages + HTMX.** No client build step; Bootstrap/ECharts/GridStack/
+  HTMX are vendored. The only JS is the builder island.
+- **Tool-first chat.** The model chooses from six parameterized tools; it never writes
+  SQL. RAG answers explanatory questions from embedded documents with citations.
+- **Single job at a time.** The pipeline is disk/CPU heavy; the job service serializes
+  runs, streams progress, and cancels on shutdown.
 
-- `dbe_observations` dedupe key: `(metric_id, entity_id, start_date, end_date)`
-  (`DO UPDATE` on `val`, `raw_val`, `unit`, `period_str`, `extracted_at`).
-- Registry tables (`dbe_entities`, `dbe_entity_aliases`, `dbe_metrics`,
-  `dbe_metric_synonyms`, `dbe_sources`, `dbe_entity_membership`) are upserted from
-  `config/entities.json` + `config/metrics.json`.
-- Unknown provider codes are registered deterministically (never fabricated names).
-- Bulk upserts are chunked to stay under the SQLite bound-parameter limit.
-- Bronze and silver Parquet partitions are written to a sibling temporary file and
-  atomically moved into place; the silver `.count` sidecar follows the move. An
-  interrupted write therefore leaves the previous partition intact, and `lake status`
-  skips and warns about an unreadable partition instead of throwing.
+## Compatibility notes
 
-Typed `DATE` ranges (`start_date`, `end_date`, stored as ISO-8601 text) replace the
-old free-text period column, so chronological ordering is correct.
-
----
-
-## Extending via JSON (`config/metrics.json`)
-
-All metrics, indicators, providers, and period ranges are defined in
-`config/metrics.json`. No code changes are needed to add a metric. The catalog is
-validated on load: codes must be unique and non-empty, `provider` must be known,
-`metric_name`/`dataset`/`indicator_code`/`unit` are required, and
-`unit_normalization` is parsed up front; an invalid entry throws `InvalidDataException`
-naming it.
-
-| Field | Purpose |
-| :--- | :--- |
-| `frequency` | `Annual` / `Quarterly` / `Monthly` / `Weekly` / `Daily` |
-| `base_unit` | Canonical unit observations are normalized to |
-| `unit_normalization` | Safe arithmetic expression over `x` (raw value) → `base_unit` |
-| `dimension_key` | Which dimension carries the entity (`country` / `ref_area` / `LOCATION` / `weo-country-code`) |
-| `entity_scope` | `country` or `aggregate` |
-| `synonyms` | Keywords used to build the metric's semantic document |
-| `aggregation` | `none` / `sum` / `mean` for aggregates |
-| `entity_type` | `country` (default) or `commodity` |
-| `entity_dimension` | Dimension whose value selects the entity (e.g. `COMMODITY`, `geo`) |
-| `fixed_entity_code` | Canonical entity when the series carries no entity dimension |
-| `dimension_filters` | Fixed provider dimension filters (DBnomics-style JSON object) |
-
-`pipeline_settings.default_start_year` / `default_end_year` bound metrics that omit their
-own `start_year`/`end_year`; `RAG_RECENT_POINTS` controls how many trailing observations
-each `entity_metric` document carries in both CLI and Web vectorization.
-
-### Adding a historical indicator
-
-```json
-{
-  "metric_code": "fdi_inflows_gdp",
-  "metric_name": "Foreign Direct Investment, Net Inflows (% of GDP)",
-  "category": "historical",
-  "provider": "WB",
-  "dataset": "WDI",
-  "indicator_code": "BX.KLT.DINV.WD.GD.ZS",
-  "unit": "% of GDP",
-  "base_unit": "% of GDP",
-  "frequency": "Annual",
-  "dimension_key": "country",
-  "entity_scope": "country",
-  "synonyms": ["FDI", "foreign direct investment"],
-  "description": "Foreign direct investment are the net inflows of investment to acquire a lasting management interest.",
-  "start_year": 1970,
-  "end_year": 2026
-}
-```
-
-### Adding a long-term forecast (OECD 2024–2060)
-
-```json
-{
-  "metric_code": "forecast_gdp_longterm_oecd",
-  "metric_name": "OECD Real GDP Long-Term Forecast (2024-2060)",
-  "category": "forecast",
-  "provider": "OECD",
-  "dataset": "DP_LIVE",
-  "indicator_code": "GDPLTFORECAST",
-  "unit": "USD Millions (2015 PPP)",
-  "base_unit": "USD Millions (2015 PPP)",
-  "unit_normalization": "x*1000000",
-  "frequency": "Annual",
-  "dimension_key": "LOCATION",
-  "entity_scope": "country",
-  "description": "Long-term projections of real GDP from OECD up to 2060.",
-  "start_year": 2024,
-  "end_year": 2060
-}
-```
-
-### Adding a commodity or keyed series
-
-Commodity and inventory providers are catalog-driven too. A DBnomics commodity metric
-declares its entity dimension and filters:
-
-```json
-{
-  "metric_code": "commodity_price_usd",
-  "provider": "IMF",
-  "dataset": "PCPS",
-  "indicator_code": "PCPS:USD",
-  "entity_type": "commodity",
-  "entity_dimension": "COMMODITY",
-  "dimension_filters": { "FREQ": ["M"], "REF_AREA": ["W00"], "UNIT_MEASURE": ["USD"] }
-}
-```
-
-A keyed series that has no entity dimension uses a fixed entity instead:
-
-```json
-{
-  "metric_code": "brent_crude_price_daily",
-  "provider": "FRED",
-  "dataset": "series",
-  "indicator_code": "DCOILBRENTEU",
-  "entity_type": "commodity",
-  "fixed_entity_code": "COMM_BRENT",
-  "frequency": "Daily"
-}
-```
-
-`ISeriesSource` dispatch is by `provider`: `FRED` and `EIA` use their keyed extractors,
-everything else uses DBnomics. Missing `FRED_API_KEY`/`EIA_API_KEY` skips those metrics
-with a warning; the run still succeeds. The catalog rejects a metric that sets both
-`fixed_entity_code` and `entity_dimension`, an unknown `entity_type`, or dimension filters
-for FRED/EIA.
-
----
-
-## Entity resolution
-
-Provider dimension codes are resolved to canonical entities in this order:
-curated alias cache (`config/entities.json`), live `dbe_entity_aliases` lookup, an
-ISO-3 heuristic for WB/OECD/IMF, then deterministic registration of unknowns.
-Non-entity codes (`ANNUAL`, `NA`, ...) are refused. No human name is fabricated
-from period/series strings. The seed is validated on load: entity codes must be unique
-and non-empty, aliases must resolve and be unique per `(provider, provider_code)`, and
-every membership aggregate and member must be a declared entity, so a typo fails the
-load instead of silently dropping a row.
-Aliases, memberships, and metric synonyms are reconciled with config on every seed (keys
-absent from the catalog are deleted in the same transaction); entities, metrics, and sources
-remain append-only to protect observation foreign keys.
-Auto-registered entities are written in the same SQLite transaction as their observations,
-so a failed observation write leaves no orphan entity rows.
-
----
-
-## Serving model (SQLite only)
-
-`output/econdata.db` is the single structured serving store. Analytics, chat tool calls,
-the vectorizer, and the dashboard all read it, and derived aggregates are written back to
-it. There is no serving-mode switch; analytics opens the database read-only. The optional
-lake is Parquet staging only (bronze/silver) and is never queried by the serving path.
-
-The unfiltered snapshot first limits the entity/metric pairs with index probes and ranks
-only those; entity search computes alias/observation counts only for the limited entity
-set, so neither query scans the full observation tables.
-
-Backend HTTP clients use a `SocketsHttpHandler` with a five-minute
-`PooledConnectionLifetime`, so provider connection pools rotate without changing callers.
-
-Structured analytics break value/date ties on `entity_code`, `source_kind`, `end_date`,
-then `id` for deterministic ordering.
-
-## Semantic catalog & vector search
-
-- Documents (types `metric`, `entity`, `entity_metric`) live in `dbe_embeddings`,
-  identified by `(doc_key, doc_type)` with a `doc_hash` (SHA-256 of the content).
-- `entity_metric` documents carry a **value summary**: observation count and year
-  range, the latest value/year, min/max with years, and the `RAG_RECENT_POINTS`
-  most recent `year=value` pairs.
-- `vectorize` embeds only documents whose hash changed plus orphans; `--reembed`
-  recomputes every vector. Re-running reports `embedded=0` (idempotency check).
-- Vectors are stored in a sqlite-vec `vec0` table and searched by cosine distance
-  (`similarity = 1 - distance`).
-
-## Chat (tool-first, with RAG)
-
-Read-only. `Chat/ChatOrchestrator` classifies each question as `ChatIntent.Objective`
-or `ChatIntent.Subjective` and takes one path:
-
-- **Objective** — values, latest/earliest, comparisons, rankings, catalog lists — uses
-  a tool-calling loop over `Chat/ChatTools`: six fixed, parameterized queries
-  (`get_series`, `get_latest`, `compare_entities`, `rank_entities`, `list_metrics`,
-  `list_entities`). `ChatToolValidator` checks names and arguments, the model may call
-  up to three tools, and each result returns as text. No raw SQL and no writes.
-  Every attempt is recorded as a `ChatToolCallRecord` (tool, validated arguments,
-  `ok`/`invalid`/`failed`, row count, error); `ChatResult.ToolCalls` feeds
-  `ChatResponse.ToolCalls`, the `/chat` **Query used** block, and the CLI
-  `--show-tools` / `tools` output.
-- **Subjective** — definitions, explanations — uses `Rag/RagAnswerer`: embed the
-  question, retrieve top-k documents, answer **from those documents only**, and cite
-  the `doc_key`s used. Empty retrieval short-circuits with a canned "no data" answer
-  and never calls the LLM.
-
-If intent classification fails, the question falls back to the RAG path.
-
----
-
-## Troubleshooting
-
-| Symptom | Cause / fix |
-| :--- | :--- |
-| `Unknown metric code` | The code is not in `config/metrics.json`. |
-| Unknown entity codes logged | Registered deterministically; review and add an alias to `config/entities.json` if needed. |
-| `no /chat/completions route (HTTP 404)` | `LLM_BASE_URL` must point at the OpenAI-compatible root (usually `.../v1`); a missing Ollama model also returns 404. |
-| Chat says "I don't have any catalog data…" | Nothing relevant was retrieved; run `vectorize` if `dbe_embeddings` is empty. |
+The port preserves the observable contracts from the .NET implementation: response field
+names, numeric job enums, CSV quoting/formula neutralization, vec0 float32 encoding, ISO
+date/timestamp formats, the `/not-found` 200 page, and the 503 JSON error for a missing
+database. `testdata/goldens` captures the reference responses. See
+`docs/GO_MIGRATION.md` for the full list and `docs/CUTOVER.md` for the completed cutover.

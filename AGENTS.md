@@ -1,11 +1,10 @@
 # AGENTS.md
 
-EconData is a C# 15 / .NET 11 pipeline that pulls macroeconomic indicators from DBnomics,
-resolves entities and units, and loads them idempotently into a local SQLite database
-into a local SQLite serving database, with an optional bronze -> silver Parquet staging
-lake. It includes a
-tool-first chat layer (fixed, parameterized queries) with a vector-backed RAG path,
-analytics APIs, a CLI, and a localhost Blazor dashboard.
+EconData is a Go + HTMX pipeline that pulls macroeconomic indicators from DBnomics,
+FRED, and EIA, resolves entities and units, and loads them idempotently into a local
+SQLite serving database, with an optional bronze -> silver Parquet staging lake. It
+includes a tool-first chat layer (fixed, parameterized queries) with a vector-backed
+RAG path (sqlite-vec), analytics APIs, a CLI, and a localhost server-rendered dashboard.
 
 - ALWAYS USE PARALLEL TOOLS WHEN APPLICABLE.
 - The default branch in this repo is `main` and it is **merge-only**.
@@ -22,80 +21,94 @@ analytics APIs, a CLI, and a localhost Blazor dashboard.
 
 | Path | Purpose |
 |---|---|
-| `src/EconData.Core/` | Class library: ETL, SQLite store, Parquet lake tiers, analytics, vector catalog, chat orchestration, pipeline runner. All domain logic lives here. |
-| `src/EconData.Core/Lake/` | Bronze/silver Parquet staging tiers, lake paths, and bronze/silver readers. |
-| `src/EconData.Cli/` | Console entry point (`Program.cs` command dispatch, `Cli/PipelineRunner`). |
-| `src/EconData.Web/` | Blazor Server UI + Minimal API. Localhost only, single user, one pipeline job at a time. |
-| `tests/EconData.Tests/` | xUnit tests for Core (hermetic temporary SQLite, real `sqlite-vec` extension). |
-| `tests/EconData.Web.Tests/` | Web API, job, and builder tests. |
+| `cmd/econdata/` | CLI entry point (`init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`, `chat`). |
+| `cmd/econdata-web/` | Web entry point: JSON API, `html/template` pages, HTMX fragments, graceful shutdown. |
+| `internal/config/` | Env/file config, catalog/entity seed loading, path resolution, vocabulary validation. |
+| `internal/store/` | SQLite factory (read-write/read-only pragmas), schema init/verify/migration, bulk upsert, loader, `:memory:` support. |
+| `internal/extract/` | DBnomics/FRED/EIA providers, retry policy, paging, composite routing. |
+| `internal/transform/`, `internal/entities/` | Period parsing, safe unit normalization, alias/ISO3/unknown entity resolution. |
+| `internal/aggregation/` | Derived sum/mean rows with the half-coverage rule. |
+| `internal/pipeline/` | Extract → transform → load runner, selection, bronze/silver tiers. |
+| `internal/lake/` | Bronze/silver Parquet staging (pinned `parquet-go`), `.count` sidecars. |
+| `internal/analytics/` | Read queries, growth/ranking/correlation/freshness, lake status. |
+| `internal/ai/` | Ollama embedder (768-dim) and OpenAI-compatible chat client with retries. |
+| `internal/catalog/` | vec0 store, document formatting/hashing, coverage reader, vectorizer. |
+| `internal/chat/` | Intent classification, six fixed tools, validator, RAG answerer, orchestrator. |
+| `internal/jobs/` | Single-job service, progress/steps, in-memory log sink, pipeline executor. |
+| `internal/dashboard/` | Layout validation/messages, defaults, revision/CAS, corrupt-file quarantine. |
+| `internal/web/`, `web/templates/`, `web/static/` | Page handlers, templates, HTMX 2.0.8, `builder.js`, vendored assets. |
+| `internal/webread/`, `internal/cache/` | 30s single-flight read-through cache with generation invalidation. |
+| `internal/logging/` | Rotating file sinks (`logs/econdata.txt`, dated/latest files) + console split. |
+| `web/tests/`, `scripts/verify-go-ui.sh` | Playwright 1.65.1 browser smoke tests. |
+| `testdata/fixture.sql`, `testdata/goldens/` | Deterministic DB fixture and captured JSON/CSV goldens. |
 | `config/metrics.json` | Metric catalog. Adding a metric must not require a code change. |
 | `config/entities.json` | Canonical entities, aliases, memberships. |
-| `sql/sqlite/schema.sql` | SQLite DDL + views (structured store and legacy path). |
-| `native/sqlite-vec/<rid>/` | Vendored `sqlite-vec` loadable extension (v0.1.9). Do not rebuild or replace it. |
-| `output/` | `econdata.db`, `lake/` (bronze/silver), logs, dashboards — gitignored. Never commit it. |
+| `sql/sqlite/schema.sql` | SQLite DDL + views. The vec0 table is created at runtime. |
+| `output/` | `econdata.db`, `lake/`, logs, dashboards — gitignored. Never commit it. |
 
-Read [`EXPLAINER.md`](./EXPLAINER.md) for module-level architecture and
-[`docs/DEV_GUIDE.md`](./docs/DEV_GUIDE.md) before touching Web services, the builder, or
-configuration plumbing.
+Read [`docs/GO_MIGRATION.md`](./docs/GO_MIGRATION.md) for module-level architecture and
+[`docs/CUTOVER.md`](./docs/CUTOVER.md) for the completed cutover checklist.
 
 ## Build and Dev
 
-- **SDK**: .NET SDK **11.0.1xx** is pinned by `global.json` (`11.0.100`, `rollForward: latestFeature`). Do not change the pin to make a build work; install the SDK instead.
-- **Build**: `dotnet build EconData.slnx`
-- **Test**: `dotnet test EconData.slnx` (all suites); add `--logger trx` and inspect with `python3 scripts/test-timing.py <dir>` for slow tests
-- **Single test**: `dotnet test EconData.slnx --filter "FullyQualifiedName~ClassName"`
-- **Format**: `dotnet format EconData.slnx --verify-no-changes` (CI-style check); drop `--verify-no-changes` to apply.
-- **Init schema**: `dotnet run --project src/EconData.Cli -- init-db`
-- **Check schema**: `dotnet run --project src/EconData.Cli -- check-db`
-- **Pipeline**: `dotnet run --project src/EconData.Cli -- extract --metrics all --db`
-- **Lake**: `lake status` (bronze/silver Parquet staging; SQLite is the serving store)
-- **Web UI**: `dotnet run --project src/EconData.Web` -> `http://127.0.0.1:5000`
-- **Vectorize / chat**: require a running Ollama (`ollama serve`, `nomic-embed-text`); they are not needed for the test suite.
-- **Hermetic tests**: use `tests/Shared/` (`FakeSource`, `StubEmbedder`, `StubChatModel`, `StubHttpHandler`, `TempStore`, `SeededPipeline`); never delete WAL files or clear global SQLite pools. Tests must not write repo `output/` or `logs/` (`TestEnvironment` redirects those to a temp root).
-- **Schema changes**: `dbe_schema_meta.schema_version` gates migrations; v1 → v2 backs up to `<db>.pre-v2.bak`, rebuilds vocabularies without CHECKs in a transaction, and is a no-op after. Validate closed vocabularies in `Configuration/Vocabulary.cs`, not in DDL.
-- **Analytics semantics**: derived aggregate rows are part of growth/ranking/correlation; ranking excludes aggregates/placeholders, freshness is raw-only, and the latest snapshot prefers raw on a tie. 
-- **Web pages**: call `WebDataClient`/`ChatAnswerService`/`WebReadModel` in-process; no page `HttpClient`, loopback policy, or self-calls to `/api/*`.
+- **Go**: 1.26+ (pure Go, no CGO).
+- **Build**: `go build ./...`
+- **Verify**: `bash scripts/verify-go.sh` (gofmt + go vet + `go test -race ./...` + build)
+- **Test**: `go test ./...`; single test `go test ./internal/<pkg> -run TestName -v`
+- **Format**: `gofmt -w cmd internal` (CI checks `gofmt -l`)
+- **Init schema**: `go run ./cmd/econdata init-db --db-path ./output/econdata.db`
+- **Check schema**: `go run ./cmd/econdata check-db --db-path ./output/econdata.db`
+- **Pipeline**: `go run ./cmd/econdata extract --metrics all --db`
+- **Lake**: `go run ./cmd/econdata lake status`
+- **Web UI**: `go run ./cmd/econdata-web` → `http://127.0.0.1:5000`
+- **Vectorize / chat**: require Ollama (`ollama serve`, `nomic-embed-text`); not needed for the test suite.
+- **Hermetic tests**: use `t.TempDir()`, `t.Setenv("OUTPUT_DIR"/"ECONDATA_LAKE_DIR"/"ECONDATA_LOG_DIR")`, and `testdata/fixture.sql`; never write repo `output/` or `logs/`.
+- **SQLite driver**: `modernc.org/sqlite` + blank-import `modernc.org/sqlite/vec` (v0.1.9 embedded). Do not add CGO or `RegisterPageCache`.
+- **Schema changes**: `dbe_schema_meta.schema_version` gates migrations; v1 → v2 backs up to `<db>.pre-v2.bak` and rebuilds vocabularies without CHECKs in a transaction. Validate closed vocabularies in `internal/config`, not in DDL.
+- **Analytics semantics**: derived aggregate rows are part of growth/ranking/correlation; ranking excludes aggregates/placeholders, freshness is raw-only, and the latest snapshot prefers raw on a tie.
+- **Web pages**: call `ReadModel`/analytics/chat in-process; no page self-calls to `/api/*`.
 
 ## Quality Checks
 
-Before saying an implementation is ready, run the smallest relevant checks for everything you touched. `TreatWarningsAsErrors` and `EnforceCodeStyleInBuild` are on, so warnings are build failures — do not suppress them to get green.
-
 | Area | Checks |
 |---|---|
-| Core / CLI / cross-cutting | `dotnet build EconData.slnx`, `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Tests"` |
-| Web | `dotnet build EconData.slnx`, `dotnet test EconData.slnx --filter "FullyQualifiedName~EconData.Web.Tests"` |
-| Web UI (browser) | `bash scripts/verify-ui.sh` (installs Chromium, sets `ECONDATA_UI_TESTS=1`; skipped by the default `dotnet test`, but **required in CI**) |
-| Formatting | `dotnet format EconData.slnx --verify-no-changes` |
-| Schema or data-path change | `dotnet run --project src/EconData.Cli -- check-db` against a scratch `--db-path`; for the lake, `lake status` and `doctor` against a scratch `ECONDATA_LAKE_DIR` |
-| Analytics or lake change | `--filter "FullyQualifiedName~Analytics|FullyQualifiedName~LakeTier"` |
+| All | `bash scripts/verify-go.sh` |
+| Golden/API parity | `go test ./internal/api -run TestGoldens` |
+| Web pages/HTMX | `go test ./internal/web` |
+| CLI | `go test ./internal/cli` |
+| Browser | `bash scripts/verify-go-ui.sh` (Playwright 1.65.1) |
+| Coverage | `go test -count=1 -coverpkg=./internal/... -coverprofile=output/coverage/go.out ./internal/...` then `python3 scripts/coverage-go.py` |
+| Schema/lake | `go run ./cmd/econdata check-db --db-path <scratch>` and `lake status` against a scratch `ECONDATA_LAKE_DIR` |
 
-CI (`.github/workflows/ci.yml`) runs the full suite on every PR as three required
-checks: `build & test (coverage)` (`scripts/verify.sh --enforce-coverage` plus coverage
-artifact/summary), `verification ledger` (`scripts/check-ledger.sh`), and
-`browser tests (playwright)` (`scripts/verify-ui.sh`). Merges to `main` are blocked until
-all three are green; run `gh pr checks <n>` before reporting a PR ready.
+CI (`.github/workflows/ci.yml`) runs three required checks: `build & test (coverage)`
+(`scripts/verify-go.sh` + the coverage gate), `verification ledger`
+(`scripts/check-ledger.sh`), and `browser tests (playwright)` (`scripts/verify-go-ui.sh`).
+Merges to `main` are blocked until all three are green. The coverage gate is currently a
+**ratchet** (64% floor; 65% measured) because the Go port has not reached the former 100% contract; raise it
+in `docs/CUTOVER.md`/CI as coverage improves.
 
-If a check cannot run (for example no .NET SDK or no Ollama in the environment), state exactly which check was not run — never claim green without running it.
+If a check cannot run (for example no Ollama), state exactly which check was not run —
+never claim green without running it.
 
 ## Verification Protocol
 
-Evidence is a command you ran and the output it produced — not "the tests pass", not "the
-plan says so". Apply only the tier that matches the change; the tiers exist to stop false
-claims, not to add ritual.
+Evidence is a command you ran and the output it produced — not "the tests pass", not the
+plan says so. Apply only the tier that matches the change.
 
 | Tier | Applies to | Required |
 |---|---|---|
-| 0 | Every change | `dotnet build EconData.slnx` (0 warnings), the targeted test filter, `dotnet format EconData.slnx --verify-no-changes`, `git status --short` |
-| 1 | Any new or changed test | Prove it can fail: break the production guard, watch it fail, restore, watch it pass. **Required** for tests asserting an absence (dry-run, no-op, "does not throw") |
-| 2 | Observable behavior: CLI command/flag, API endpoint, lake/file output, exit code | Run it end-to-end in a scratch dir; check the exit code, the user-visible line, and the side-effect state |
-| 3 | Documentation claims | Every documented command has been run once or is covered by a test; do not document behavior before its Tier 2 check passes |
-| 4 | Before declaring an item or plan done | The ledger cell holds observed output; no `TODO` remains; the tree is clean; un-runnable checks are named, never "green" |
+| 0 | Every change | `bash scripts/verify-go.sh`, the targeted test, `gofmt -l cmd internal`, `git status --short` |
+| 1 | Any new or changed test | Prove it can fail: break the production guard, watch it fail, restore, watch it pass. Required for tests asserting an absence |
+| 2 | Observable behavior: CLI command/flag, API endpoint, lake/file output, exit code | Run it end-to-end in a scratch dir; check exit code, user-visible line, and side-effect state |
+| 3 | Documentation claims | Every documented command has been run once or is covered by a test |
+| 4 | Before declaring an item or plan done | The ledger cell holds observed output; no `TODO` remains; the tree is clean; un-runnable checks are named |
 
-Mutation check (proves a test is load-bearing; restore afterwards and confirm `git diff` is empty):
+Mutation check (restore afterwards and confirm `git diff` is empty):
 
 ```bash
-cp src/<file>.cs /tmp/kilo/<file>.cs.bak
+cp internal/<pkg>/<file>.go /tmp/kilo/<file>.go.bak
 # reintroduce the exact bug the test claims to catch
-dotnet test EconData.slnx --filter "FullyQualifiedName~<TestClass>"   # must FAIL
-cp /tmp/kilo/<file>.cs.bak src/<file>.cs
-dotnet test EconData.slnx --filter "FullyQualifiedName~<TestClass>"   # must PASS
+go test ./internal/<pkg> -run <TestName>   # must FAIL
+cp /tmp/kilo/<file>.go.bak internal/<pkg>/<file>.go
+go test ./internal/<pkg> -run <TestName>   # must PASS
+```

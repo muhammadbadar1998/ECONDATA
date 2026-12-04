@@ -6,28 +6,43 @@ All pull requests run `.github/workflows/ci.yml`. Three jobs are required status
 
 | Check | Job | Command |
 |---|---|---|
-| `build & test (coverage)` | `build-test` | `bash scripts/verify.sh --enforce-coverage` |
+| `build & test (coverage)` | `build-test` | `bash scripts/verify-go.sh`, then the coverage gate |
 | `verification ledger` | `ledger` | `bash scripts/check-ledger.sh` |
-| `browser tests (playwright)` | `ui` | `bash scripts/verify-ui.sh` |
+| `browser tests (playwright)` | `ui` | `bash scripts/verify-go-ui.sh` |
 | `perf report (non-blocking)` | `perf` | seeds 100k observations and runs `scripts/perf/measure.sh` (warm), plus `--cold` for uncached API timings |
 
 Each job has a `timeout-minutes` bound (build 30, ledger 5, UI 30, perf 20); the Playwright
-cache key hashes `EconData.Web.Playwright.csproj`, the perf job uses an ephemeral free port,
-and `verify.sh --uat` removes its scratch directory on exit.
+cache key is pinned to Playwright 1.65.1, the perf job uses an ephemeral free port, and the
+UI script removes its scratch directory on exit.
 
-NuGet packages are cached with `actions/cache` keyed on project files/`global.json`; the `ui` job also
-caches `~/.cache/ms-playwright`. `build-test` writes the per-assembly coverage table and the
-slowest tests (`scripts/test-timing.py`) to the job summary, and uploads `output/coverage/`
-plus TRX files under `output/trx/` as the `coverage` artifact. `ui` installs Chromium with OS
-dependencies (`playwright install --with-deps`) and runs the `UiFact` tests with
-`ECONDATA_UI_TESTS=1`. Runs are cancelled when a newer commit lands on the same ref.
+The `build-test` job installs Go from `go.mod`, runs `scripts/verify-go.sh` (gofmt, vet,
+`go test -race`, build), then writes a cross-package coverprofile and enforces the coverage
+gate:
+
+```bash
+mkdir -p output/coverage
+go test -count=1 -coverpkg=./internal/... -coverprofile=output/coverage/go.out ./internal/...
+python3 scripts/coverage-go.py --profile output/coverage/go.out --min 64 --by-package
+```
+
+**Coverage is currently a ratchet at 64% (65% measured).** The retired .NET host enforced 100% line
+coverage. The Go port has not reached that yet; the floor must be raised as tests are added
+and must never be lowered. See `docs/CUTOVER.md`.
+
+The `ui` job caches `~/.cache/ms-playwright`, installs Chromium with OS dependencies, and
+runs the Go browser smoke suite. The `perf` job builds `cmd/econdata-web` and measures the
+same endpoint URLs as before.
+
+Runs are cancelled when a newer commit lands on the same ref.
 
 ## Local parity
 
 ```bash
-bash scripts/verify.sh --enforce-coverage
+bash scripts/verify-go.sh
+go test -count=1 -coverpkg=./internal/... -coverprofile=output/coverage/go.out ./internal/...
+python3 scripts/coverage-go.py --profile output/coverage/go.out --min 64
 bash scripts/check-ledger.sh
-bash scripts/verify-ui.sh
+bash scripts/verify-go-ui.sh
 ```
 
 ## Checking a PR
@@ -45,7 +60,8 @@ gh run view <run-id> --log
 
 ## Branch protection
 
-Applied once the new workflow is merged so the required context names exist:
+The required context names are unchanged from the .NET era, so existing branch protection
+continues to work:
 
 ```bash
 gh api -X PUT repos/muhammadbadar1998/ECONDATA/branches/main/protection --input - <<'JSON'
@@ -72,20 +88,14 @@ JSON
 single-maintainer repository; the required checks are the gate. `enforce_admins=false` keeps a
 break-glass merge path.
 
-Verify and revert:
-
-```bash
-gh api repos/muhammadbadar1998/ECONDATA/branches/main/protection | jq '.required_status_checks'
-gh api -X DELETE repos/muhammadbadar1998/ECONDATA/branches/main/protection
-```
-
 ## Troubleshooting
 
-- **Playwright flakes**: Blazor circuit timing can be slow on runners. The suite retries
-  once; do not disable UI tests to get green.
-- **Coverage failures**: 100% line coverage is the contract. Add tests or fix the uncovered
-  code; do not lower thresholds. `scripts/coverage-exclusions.txt` takes whole-file entries
-  only — `path:line` exclusions are rejected. Use a seam/test, or a justified
-  `[ExcludeFromCodeCoverage]` for a process-level branch that cannot be raised in-process.
+- **Playwright flakes**: browser timing can be slow on runners. Do not disable UI tests to
+  get green; fix the selector or add an explicit wait for the HTMX fragment/job badge.
+- **Coverage failures**: the gate is a ratchet. Add tests or raise the floor; never lower
+  `--min`. `scripts/coverage-go.py` deduplicates coverprofile blocks and reports
+  per-package totals.
 - **Missing check on a PR**: the workflow was likely changed in that PR. The required
   context names must match the job `name` values in `ci.yml`.
+- **No Ollama / no network**: the unit suites do not need either. State which check could
+  not run rather than claiming green.

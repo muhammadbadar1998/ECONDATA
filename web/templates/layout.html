@@ -1,0 +1,41 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}} - EconData</title>
+<link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
+<link rel="stylesheet" href="/vendor/gridstack/gridstack.min.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" type="image/png" href="/favicon.png">
+<script src="/vendor/htmx/htmx.min.js" defer></script>
+</head>
+<body>
+<div class="page d-flex">
+{{end}}
+
+{{define "nav"}}<aside class="sidebar">
+<div class="top-row ps-3 navbar navbar-dark">
+<div class="container-fluid"><a class="navbar-brand" href="/">EconData</a></div>
+</div>
+<nav class="nav flex-column" aria-label="Main navigation">
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "overview"}} active{{end}}" href="/">Overview</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "runner"}} active{{end}}" href="/runner">Runner</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "data"}} active{{end}}" href="/data">Data</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "metrics"}} active{{end}}" href="/metrics">Metrics</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "entities"}} active{{end}}" href="/entities">Entities</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "chat"}} active{{end}}" href="/chat">Chat</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "lake"}} active{{end}}" href="/lake">Lake</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "runs"}} active{{end}}" href="/runs">Runs</a></div>
+<div class="nav-item px-3"><a class="nav-link{{if eq .Active "builder"}} active{{end}}" href="/builder">Builder</a></div>
+</nav>
+</aside>
+<main class="flex-grow-1">
+<article class="content px-4">
+{{end}}
+
+{{define "foot"}}</article>
+</main>
+</div>
+</body>
+</html>{{end}}

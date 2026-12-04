@@ -20,55 +20,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # global.json pins 11.0.100 with rollForward: latestFeature.
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
+      - uses: actions/setup-go@v5
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          go-version-file: go.mod
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
+      - name: Go format, vet, race tests, build
+        run: bash scripts/verify-go.sh
 
-      # Vendored sqlite-vec ships native/sqlite-vec/linux-x64, so the real
-      # extension loads on this runner; no Ollama or network is required.
-      - name: Build, test, format
-        run: bash scripts/verify.sh --enforce-coverage
-
-      - name: Coverage summary
-        if: always()
+      - name: Go coverage
         run: |
-          if [ -d output/coverage ]; then
-            {
-              echo "### Coverage by assembly"
-              echo '```'
-              python3 scripts/coverage.py --reports output/coverage || true
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          mkdir -p output/coverage
+          go test -count=1 -coverpkg=./internal/... -coverprofile=output/coverage/go.out ./internal/...
+          python3 scripts/coverage-go.py --profile output/coverage/go.out --min 64 --by-package
 
-      - name: Test timing summary
-        if: always()
-        run: |
-          if compgen -G "output/coverage/*.trx" >/dev/null; then
-            {
-              echo "### Slowest tests"
-              echo '```'
-              python3 scripts/test-timing.py output/coverage --top 10 || true
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload coverage and TRX
+      - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: |
-            output/coverage
-            output/trx
+          path: output/coverage
           if-no-files-found: warn
 
   ledger:
@@ -87,26 +57,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
+      - uses: actions/setup-go@v5
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
+          go-version-file: go.mod
 
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('tests/EconData.Web.Playwright/EconData.Web.Playwright.csproj') }}
+          key: playwright-${{ runner.os }}-1.65.1
           restore-keys: playwright-${{ runner.os }}-
 
-      - name: Browser tests
-        run: bash scripts/verify-ui.sh
+      - name: Install Chromium (Playwright 1.65.1)
+        run: npx --yes playwright@1.65.1 install --with-deps chromium
+
+      - name: Go browser smoke tests
+        run: bash scripts/verify-go-ui.sh
 
   perf:
     name: perf report (non-blocking)
@@ -115,19 +81,11 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
+      - uses: actions/setup-go@v5
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
+          go-version-file: go.mod
       - name: Seed 100k observations and measure endpoints
         run: |
           python3 scripts/perf/seed.py --db-path /tmp/econdata-perf.db --observations 100000
-          export PATH="$HOME/.dotnet:$PATH"
           ECONDATA_SQLITE_PATH=/tmp/econdata-perf.db bash scripts/perf/measure.sh --label ci
           ECONDATA_SQLITE_PATH=/tmp/econdata-perf.db bash scripts/perf/measure.sh --label ci --cold

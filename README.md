@@ -1,16 +1,17 @@
 # EconData
 
-A **C# 15 / .NET 11** pipeline for macroeconomic data: it pulls indicators from
-[DBnomics](https://db.nomics.world/), resolves entities and units, and loads them
-idempotently into a **local SQLite** serving database, with an optional
-bronze → silver Parquet staging lake. On top of that it provides a **tool-calling
-chat layer** for exact data questions, a vector-backed RAG path for explanatory
-questions, analytics endpoints, a CLI, and a localhost Blazor dashboard with a
-pipeline runner.
+A **Go + HTMX** pipeline for macroeconomic data: it pulls indicators from
+[DBnomics](https://db.nomics.world/), FRED, and EIA, resolves entities and units, and
+loads them idempotently into a **local SQLite** serving database, with an optional
+bronze → silver Parquet staging lake. On top of that it provides a **tool-calling chat
+layer** for exact data questions, a vector-backed RAG path for explanatory questions,
+analytics endpoints, a CLI, and a localhost server-rendered dashboard with a pipeline
+runner.
 
 No database server, Docker, or credentials are required — everything lives under
-`output/`: SQLite is the single structured store and holds the vector index. The
-`sqlite-vec` extension is vendored.
+`output/`: SQLite is the single structured store and holds the vector index.
+`modernc.org/sqlite` + `modernc.org/sqlite/vec` embed sqlite-vec v0.1.9, so there is no
+CGO or native extension to install.
 
 ## Features
 
@@ -32,13 +33,15 @@ No database server, Docker, or credentials are required — everything lives und
 - **Analytics API**: growth (YoY/CAGR), rankings, correlations, and data freshness.
 - **CLI**: `init-db`, `check-db`, `backup`, `doctor`, `extract`, `lake`, `vectorize`,
   `chat`.
-- **Web UI**: Overview, Runner with live progress/logs/cancel, Data, Metrics,
-  Entities, Lake, Runs, Chat, and a drag/resize dashboard builder (ECharts + GridStack).
-- **Hermetic tests**: temporary SQLite databases, including real `sqlite-vec` kNN.
+- **Web UI**: server-rendered Go templates + HTMX. Overview, Runner with polling
+  progress/logs/cancel, Data, Metrics, Entities, Lake, Runs, Chat, and a drag/resize
+  dashboard builder (ECharts + GridStack).
+- **Hermetic tests**: temporary SQLite databases, a checked-in fixture/golden set, real
+  `sqlite-vec` kNN, and Playwright browser smoke tests.
 
 ### How chat retrieves data
 
-`ChatOrchestrator` classifies the question first, then takes one of two paths:
+`chat.Orchestrator` classifies the question first, then takes one of two paths:
 
 | Question | Path | Source of truth |
 | :--- | :--- | :--- |
@@ -55,8 +58,7 @@ No database server, Docker, or credentials are required — everything lives und
   answers from those documents, citing the `doc_key`s used.
 - **Tool-call reporting.** Every objective answer carries a `toolCalls` list — tool name,
   validated arguments, `ok`/`invalid`/`failed`, row count, and error. `POST /api/chat`
-  returns it, the `/chat` page shows a collapsible **Query used** block, and the CLI
-  exposes `--show-tools` plus a REPL `tools` command.
+  returns it and the CLI exposes `--show-tools` plus a REPL `tools` command.
 - If intent classification fails, the question falls back to RAG rather than guessing
   a tool.
 
@@ -191,7 +193,7 @@ The initial build — planning, implementation, tests, and documentation — cos
 
 ## Requirements
 
-- **.NET SDK 11** (`11.0.1xx`).
+- **Go 1.26+** (pure Go; no CGO).
 - **Ollama** (only for `vectorize` and `chat`):
   ```bash
   ollama serve
@@ -202,19 +204,19 @@ The initial build — planning, implementation, tests, and documentation — cos
 ## Quick start
 
 ```bash
-dotnet build EconData.slnx
+go build ./...
 
 # Create the schema (SQLite + vector table)
-dotnet run --project src/EconData.Cli -- init-db
+go run ./cmd/econdata init-db --db-path ./output/econdata.db
 
 # Extract all metrics and load them into SQLite (FRED/EIA metrics skip without keys)
-dotnet run --project src/EconData.Cli -- extract --metrics all --db
+go run ./cmd/econdata extract --metrics all --db
 
 # Embed the catalog (requires Ollama)
-dotnet run --project src/EconData.Cli -- vectorize
+go run ./cmd/econdata vectorize
 
 # Ask a question grounded in the catalog
-dotnet run --project src/EconData.Cli -- chat --question "What is the latest US GDP?"
+go run ./cmd/econdata chat --question "What is the latest US GDP?"
 ```
 
 Common options: `--config PATH`, `--db-path PATH`, `--entities PATH`,
@@ -232,10 +234,10 @@ Data can be staged through a two-tier Parquet layout; SQLite remains the serving
 
 ```bash
 # Bronze and silver in one pass
-dotnet run --project src/EconData.Cli -- extract --metrics all --db --bronze --silver
+go run ./cmd/econdata extract --metrics all --db --bronze --silver
 
 # Inspect the Parquet tiers
-dotnet run --project src/EconData.Cli -- lake status
+go run ./cmd/econdata lake status
 ```
 
 | Tier | Location | Format | Refresh |
@@ -252,19 +254,20 @@ A run with no tier flags keeps the original behaviour and writes only SQLite.
 
 **What reads where.** Structured analytics, chat tool calls, the vectorizer, and the
 dashboard all read SQLite (`output/econdata.db`); there is no serving-mode switch.
-`ECONDATA_LAKE_DIR` relocates the Parquet lake. Existing gold-only installs must re-run
+`ECONDATA_LAKE_DIR` relocates the Parquet lake. Existing installs must re-run
 `extract --metrics all --db` (the source data is re-fetchable from DBnomics).
+
 ### Operations
 
 ```bash
 # Read-only readiness check; exits non-zero only on blockers
-dotnet run --project src/EconData.Cli -- doctor
+go run ./cmd/econdata doctor
 
 # Verify database integrity and the schema/view descriptor
-dotnet run --project src/EconData.Cli -- check-db
+go run ./cmd/econdata check-db
 
-# Consistent snapshot without stopping the app (no external sqlite3 needed)
-dotnet run --project src/EconData.Cli -- backup --to backups/econdata-$(date +%F).db
+# Consistent snapshot without stopping the app
+go run ./cmd/econdata backup --to backups/econdata-$(date +%F).db
 ```
 
 `doctor` checks the runtime, configuration, database presence, SQLite integrity, the
@@ -273,31 +276,32 @@ schema/view descriptor, `sqlite-vec`, Ollama/LLM reachability, and lake health.
 ### Run status
 
 A run is `SUCCESS` only when every requested *known* metric succeeds, `PARTIAL` when at
-least one succeeded and one failed (including derived-aggregation failures), and `FAILED` when none did. A metric absent from the catalog is skipped without changing
+least one succeeded and one failed (including derived-aggregation failures), and
+`FAILED` when none did. A metric absent from the catalog is skipped without changing
 the status. `dbe_pipeline_runs.metrics_extracted` counts successful metrics, so a run
 that extracts nothing is recorded as `FAILED` — never `SUCCESS`.
 
 ## Web UI
 
 ```bash
-dotnet run --project src/EconData.Web
+go run ./cmd/econdata-web
 # http://127.0.0.1:5000
 ```
 
 | Page | What it does |
 | :--- | :--- |
 | `/` | Row counts, lake health, and the latest pipeline run |
-| `/runner` | Check / Init / Extract / Vectorize / Run All with tier checkboxes, live progress, log tail, cancel |
-| `/data` | Series explorer and latest snapshot |
+| `/runner` | Check / Init / Extract / Vectorize / Run All with tier checkboxes, polling progress, run history, cancel |
+| `/data` | Series explorer and latest snapshot (HTMX fragments) |
 | `/metrics` | Per-metric coverage and year ranges |
-| `/entities` | Searchable entity registry |
+| `/entities` | Searchable entity registry (HTMX live search) |
 | `/runs` | Pipeline run history, including which tiers each run wrote |
 | `/lake` | Bronze/silver Parquet state: rows, files, size, newest |
-| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` (empty layouts allowed; corrupt files are quarantined; stale-tab saves show a conflict prompt) |
-| `/chat` | RAG chat over the vector catalog with citations |
+| `/builder` | Drag/resize ECharts widgets; layout saved to `output/dashboards.json` with optimistic concurrency and corrupt-file quarantine |
+| `/chat` | Tool-first chat with the fixed tools and a RAG fallback |
 
 The app is localhost-only, single-user, and runs one pipeline job at a time.
-Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.
+Browser assets (Bootstrap, ECharts, GridStack, HTMX 2.0.8) are vendored for offline use.
 
 ### Analytics API
 
@@ -309,12 +313,13 @@ Browser assets (Bootstrap, ECharts, GridStack) are vendored for offline use.
 | `GET /api/analytics/freshness` | Latest period, row count, and lag per metric |
 
 The same data also backs `/api/overview`, `/api/coverage`, `/api/series`,
-`/api/snapshot`, `/api/entities`, `/api/runs`, `/api/lake/status`, and `POST /api/chat`.
+`/api/snapshot`, `/api/entities`, `/api/runs`, `/api/lake/status`, `POST /api/chat`, and
+the job/dashboard endpoints.
 
 ## Configuration
 
-Settings come from `config/appsettings.json`, then environment variables (which
-win), with safe defaults. Copy `config/appsettings.example.json` to
+Settings come from `config/appsettings.json`, then environment variables (which win),
+then CLI path overrides. Copy `config/appsettings.example.json` to
 `config/appsettings.json` to create a local file; it is gitignored because it may
 contain API keys. Main variables:
 
@@ -328,7 +333,7 @@ contain API keys. Main variables:
 | `DBNOMICS_BASE_URL` | `https://api.db.nomics.world/v22` |
 | `FRED_API_KEY` | empty (FRED metrics skip without it) |
 | `EIA_API_KEY` (or `EIA_API`) | empty (EIA metrics skip without it) |
-| `ECONDATA_SQLITE_VEC_PATH` | `native/sqlite-vec/<rid>/vec0.{dll,so,dylib}` |
+| `ECONDATA_SQLITE_VEC_PATH` | parsed for compatibility; the embedded extension is used |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` |
 | `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` |
@@ -338,64 +343,91 @@ contain API keys. Main variables:
 Both JSON catalogs are validated before anything runs. Metrics require a unique,
 non-empty `metric_code`, a known `provider`, `metric_name`/`dataset`/`indicator_code`/`unit`,
 and a parsable `unit_normalization`. Entities require unique codes, resolvable
-aliases/memberships, and no duplicate aliases. A bad entry throws `InvalidDataException`
+aliases/memberships, and no duplicate aliases. A bad entry fails the load with a message
 naming it.
 
 ## Project layout
 
 ```
-src/EconData.Core   ETL, SQLite store, Parquet lake tiers, analytics, vector catalog, pipeline runner
-src/EconData.Cli    Command-line entry point
-src/EconData.Web    Blazor Server UI + Minimal API
-tests/              Core/Web tests + tests/Shared fixtures linked into both
+cmd/econdata        CLI entry point
+cmd/econdata-web    JSON API + server-rendered pages + HTMX fragments
+internal/config     Env/file config, catalogs, entity seed, paths
+internal/store      SQLite factory, schema/migration, bulk upsert, loader
+internal/extract    DBnomics/FRED/EIA providers, retries, paging
+internal/transform  Period parsing and safe unit normalization
+internal/entities   Alias/ISO3/unknown entity resolution
+internal/aggregation Derived sum/mean rows with half-coverage
+internal/pipeline   Extract -> transform -> load runner
+internal/lake       Bronze/silver Parquet tiers
+internal/analytics  Read queries and lake status
+internal/ai         Ollama embedder and LLM client
+internal/catalog    vec0 store, vectorizer, coverage reader
+internal/chat       Tools, validator, RAG, orchestrator
+internal/jobs       Single-job service, progress, log sink
+internal/dashboard  Layout validation, revisions, quarantine
+internal/web        Page/fragment handlers, templates, static assets
+internal/logging    Rotating file + console logging
+web/templates       Go html/template pages and fragments
+web/static          Vendored Bootstrap/ECharts/GridStack/HTMX, builder.js
+web/tests           Playwright smoke tests
+testdata            Deterministic fixture and captured goldens
 config/             Metrics and entity seed data
 sql/sqlite/         SQLite schema DDL
-native/sqlite-vec/  Vendored vector extension
-docs/               Developer guide and deploy notes
 ```
 
 ## Tests
 
 ```bash
-dotnet test EconData.slnx                    # full hermetic suite (Playwright opt-in)
-dotnet test EconData.slnx --logger trx --results-directory output/trx
-python3 scripts/test-timing.py output/trx    # slowest tests/classes
-bash scripts/verify.sh --enforce-coverage    # build + tests + 100% coverage + format
-bash scripts/verify-ui.sh                    # opt-in Playwright (installs Chromium)
-dotnet format EconData.slnx --verify-no-changes
+bash scripts/verify-go.sh            # gofmt + vet + go test -race + build
+go test ./...                        # full hermetic suite
+go test ./internal/api -run TestGoldens
+bash scripts/verify-go-ui.sh         # Playwright 1.65.1 browser smoke tests
+go test -count=1 -coverpkg=./internal/... -coverprofile=output/coverage/go.out ./internal/...
+python3 scripts/coverage-go.py
 ```
 
-Tests are hermetic: `tests/Shared/` supplies the fakes and temp stores linked into both
-test projects, SQLite files live under the system temp directory, and hosts point
-`OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR` at temp locations, so a run never
-writes the repository's `output/` or `logs/`. The vectorizer test uses the real
-`sqlite-vec` extension.
+Tests are hermetic: SQLite files live under the system temp directory, hosts point
+`OUTPUT_DIR`/`ECONDATA_LAKE_DIR`/`ECONDATA_LOG_DIR` at temp locations, and the checked-in
+`testdata/fixture.sql` seeds deterministic data, so a run never writes the repository's
+`output/` or `logs/`. The catalog tests use the real embedded `sqlite-vec`.
 No network or Ollama is needed.
 
 ## Documentation
 
-- [`docs/DEV_GUIDE.md`](docs/DEV_GUIDE.md) — architecture, Web services, builder,
-  configuration details, troubleshooting.
+- [`docs/GO_MIGRATION.md`](docs/GO_MIGRATION.md) — Go architecture, parity decisions,
+  commands, and known gaps.
+- [`docs/CUTOVER.md`](docs/CUTOVER.md) — the completed Phase 5 cutover checklist and the
+  coverage ratchet.
 - [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — providers, series IDs, units,
   frequencies, and the keys each source needs.
+- [`docs/CI.md`](docs/CI.md) — required checks and the coverage gate.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — operational runbook.
-- [`EXPLAINER.md`](EXPLAINER.md) — architecture and codebase explainer.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history.
 
 ## Derived aggregates
 
-Metrics opt in via an `"aggregation": "sum" | "mean"` key in `config/metrics.json` (default `"none"`). For each aggregate entity in `config/entities.json` memberships, the pipeline computes rows from member observations when coverage is at least 50% of members with data. Membership references are validated on load: every aggregate and member must resolve to a declared entity, so a typo fails the load instead of silently dropping a member. Derived rows live in `dbe_derived_observations` and surface through `v_observations_all` with `source_kind = "derived"`; raw rows keep `source_kind = "raw"`. Analytics endpoints expose `source_kind` on series/snapshot points and separate derived counts in coverage; multi-entity series label derived rows too. Series and ranking order are deterministic: ties break on `entity_code`, `source_kind`, `end_date`, then `id`.
+Metrics opt in via an `"aggregation": "sum" | "mean"` key in `config/metrics.json`
+(default `"none"`). For each aggregate entity in `config/entities.json` memberships, the
+pipeline computes rows from member observations when coverage is at least 50% of members
+with data. Membership references are validated on load: every aggregate and member must
+resolve to a declared entity, so a typo fails the load instead of silently dropping a
+member. Derived rows live in `dbe_derived_observations` and surface through
+`v_observations_all` with `source_kind = "derived"`; raw rows keep
+`source_kind = "raw"`. Analytics endpoints expose `source_kind` on series/snapshot points
+and separate derived counts in coverage; multi-entity series label derived rows too.
+Series and ranking order are deterministic: ties break on `entity_code`, `source_kind`,
+`end_date`, then `id`.
 
 Derived rows are part of the read surface: growth, ranking, and correlation queries read
 `v_observations_all`, so aggregate entities participate. Ranking still excludes inactive,
-aggregate, and placeholder entities; freshness stays raw-only; the latest snapshot keeps one
-row per series and prefers a raw row over a derived row at the same newest period.
+aggregate, and placeholder entities; freshness stays raw-only; the latest snapshot keeps
+one row per series and prefers a raw row over a derived row at the same newest period.
 
 Schema changes are versioned in `dbe_schema_meta` (`schema_version = 2`). Opening a v1
 database backs it up to `<db>.pre-v2.bak`, rebuilds `dbe_entities`/`dbe_metrics` without
 vocabulary CHECK constraints in one transaction, verifies foreign keys, and is a no-op on
 later runs. `entity_type`, `category`, and `frequency` are validated from the JSON catalogs
-(`Configuration/Vocabulary.cs`) when the config loads; adding a value is a config change,
-not a table rebuild. Fresh DDL intentionally has no vocabulary CHECKs either, so fresh and
-migrated databases behave the same. `check-db`/`doctor` require `schema_version = 2` and the
-full expected table/view set; an old version or dropped view is a blocker.
+in `internal/config` when the config loads; adding a value is a config change, not a
+table rebuild. Fresh DDL intentionally has no vocabulary CHECKs either, so fresh and
+migrated databases behave the same. `check-db`/`doctor` require `schema_version = 2` and
+the full expected table/view set; an old version or dropped view is a blocker.
